@@ -11,6 +11,10 @@ bool captive_dungeon_runtime_init(CaptiveDungeonRuntime *r,
     if (!slots || slots->cursor >= sizeof(slots->slots) || (slots->cursor & 7u) ||
         !captive_dungeon_schedule_init(&r->schedule, generated, clock)) return false;
     r->slots = *slots;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        r->passages[i].position = UINT16_MAX;
+        r->passages[i].direction = r->passages[i].flags = UINT8_MAX;
+    }
     /* GM copy descriptor 13 maps its 0x3592 buffer to CAPPO 0x7C2F. */
     uint16_t doors = captive_gm_wget(generated, 0x3590u);
     if ((size_t)doors + sizeof(r->door_links) > sizeof(generated->b)) return false;
@@ -173,7 +177,7 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
 enum { RUNTIME_OLD_HEADER = 262, RUNTIME_V3_HEADER = 265,
        RUNTIME_V4_HEADER = 271, RUNTIME_V8_HEADER = 367,
        RUNTIME_V10_HEADER = 373, RUNTIME_V11_HEADER = 501,
-       RUNTIME_HEADER = 502, RUNTIME_VERSION = 13 };
+       RUNTIME_V13_HEADER = 502, RUNTIME_HEADER = 522, RUNTIME_VERSION = 14 };
 
 size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     uint8_t *output, size_t capacity) {
@@ -220,6 +224,15 @@ size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     output[372] = (uint8_t)(r->route_aux >> 8u);
     memcpy(output + RUNTIME_V10_HEADER, r->door_links, sizeof(r->door_links));
     output[RUNTIME_V11_HEADER] = r->selected_panel;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        const CaptivePassageRecord *p = &r->passages[i];
+        uint8_t *entry = output + RUNTIME_V13_HEADER + 5u * i;
+        entry[0] = (uint8_t)p->position;
+        entry[1] = (uint8_t)(p->position >> 8u);
+        entry[2] = p->direction;
+        entry[3] = p->flags;
+        entry[4] = p->active;
+    }
     return RUNTIME_HEADER + schedule_size;
 }
 
@@ -228,7 +241,7 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     if (!r || !input || size < RUNTIME_OLD_HEADER ||
         (input[0] < 1u || input[0] > RUNTIME_VERSION))
         return false;
-    size_t header = input[0] >= 13u ? RUNTIME_HEADER : input[0] >= 11u ? RUNTIME_V11_HEADER : input[0] >= 9u ? RUNTIME_V10_HEADER :
+    size_t header = input[0] >= 14u ? RUNTIME_HEADER : input[0] >= 13u ? RUNTIME_V13_HEADER : input[0] >= 11u ? RUNTIME_V11_HEADER : input[0] >= 9u ? RUNTIME_V10_HEADER :
         input[0] >= 8u ? RUNTIME_V8_HEADER :
         input[0] >= 4u ? RUNTIME_V4_HEADER :
         input[0] == 3u ? RUNTIME_V3_HEADER : RUNTIME_OLD_HEADER;
@@ -240,6 +253,18 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     unsigned cursor = input[4];
     if (cursor >= 256u || (cursor & 7u)) return false;
     CaptiveDungeonRuntime candidate = {0};
+    for (unsigned i = 0u; i < 4u; ++i) {
+        CaptivePassageRecord *p = &candidate.passages[i];
+        p->position = UINT16_MAX;
+        p->direction = p->flags = UINT8_MAX;
+        if (input[0] >= 14u) {
+            const uint8_t *entry = input + RUNTIME_V13_HEADER + 5u * i;
+            p->position = (uint16_t)(entry[0] | ((unsigned)entry[1] << 8u));
+            p->direction = entry[2];
+            p->flags = entry[3];
+            p->active = entry[4];
+        }
+    }
     candidate.selected_panel = input[0] >= 13u ? input[RUNTIME_V11_HEADER] : 0u;
     if (candidate.selected_panel > 9u) return false;
     if (!captive_dungeon_schedule_decode(&candidate.schedule,

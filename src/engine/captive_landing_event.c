@@ -78,6 +78,29 @@ uint8_t captive_landing_passage_ordinal(uint16_t depth, uint8_t random_high,
     return (uint8_t)(value > 255u ? 255u : value);
 }
 
+void captive_landing_passages_reset(CaptivePassageRecord records[4]) {
+    if (!records) return;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        records[i].position = UINT16_MAX;
+        records[i].direction = records[i].flags = UINT8_MAX;
+        records[i].active = 0u;
+    }
+}
+
+bool captive_landing_passage_allocate(CaptivePassageRecord records[4],
+    uint16_t position, uint8_t direction, uint8_t raw_bh, uint8_t *cell) {
+    if (!records || !cell) return false;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        if (records[i].active) continue;
+        records[i].active = 1u;
+        if (raw_bh == 0x20u) *cell |= 4u;
+        records[i].position = position;
+        records[i].direction = direction;
+        return true;
+    }
+    return false;
+}
+
 bool captive_landing_passage_continue(uint16_t position, bool gate,
     uint16_t selected_busy, uint8_t selected_counter,
     CaptivePassageRecord records[4], uint8_t *cell, CaptivePassageContinuation *out) {

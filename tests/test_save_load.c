@@ -3411,9 +3411,18 @@ static void test_dungeon_runtime_round_trip(void) {
     size_t marker_bytes = MAP_WIDTH * MAP_HEIGHT / 8u;
     size_t magic = (size_t)length - binding_bytes - marker_bytes -
                    CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES - 6u;
-    assert(memcmp(bytes + magic, "CDR9", 4u) == 0);
+    assert(memcmp(bytes + magic, "CDRA", 4u) == 0);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_runtime.selected_panel == 9u);
+    /* Convert the passage table extension to the preceding CDR9 format. */
+    memmove(bytes + magic + 6u + 502u, bytes + magic + 6u + 522u,
+            (size_t)length - (magic + 6u + 522u));
+    length -= 20;
+    bytes[magic + 3u] = '9';
+    bytes[magic + 6u] = 13u;
+    size_t passage_size = (bytes[magic + 4u] | ((size_t)bytes[magic + 5u] << 8u)) - 20u;
+    bytes[magic + 4u] = (unsigned char)passage_size;
+    bytes[magic + 5u] = (unsigned char)(passage_size >> 8u);
     /* Convert to the preceding CDR8 format before testing older fixtures. */
     memmove(bytes + magic + 6u + 501u, bytes + magic + 6u + 502u,
             (size_t)length - (magic + 6u + 502u));

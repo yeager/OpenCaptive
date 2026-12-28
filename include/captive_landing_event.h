@@ -47,6 +47,14 @@ typedef struct {
     uint8_t direction, flags, active;
 } CaptivePassageRecord;
 
+/* CAPPO 4B95 initializes the four 93AE records and 93BE activity bytes. */
+void captive_landing_passages_reset(CaptivePassageRecord records[4]);
+/* CAPPO 6E51 allocates the first inactive entry. 69C5 sets bit 2 of
+ * the current cell when the caller's raw BH is 20h. The fourth record
+ * byte is retained. A full table leaves the cell and records unchanged. */
+bool captive_landing_passage_allocate(CaptivePassageRecord records[4],
+    uint16_t position, uint8_t direction, uint8_t raw_bh, uint8_t *cell);
+
 typedef struct {
     unsigned index;
     uint8_t ordinal;

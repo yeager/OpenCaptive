@@ -3846,3 +3846,13 @@ random raw maps and drains the CAPPO drawing queue before comparing the map.
 The oracle checks the special 92D8 source pairs and their final map
 effects. The save-pause fixture uses
 an out-of-bounds pending slot to exercise recovery independently of map layout.
+
+The four 93AE/93BE passage records now have a runtime lifetime and are
+preserved in CDR A saves. Older saves initialize an empty table. Opening a
+passage runs the gated 6EA3 continuation and queues each matching record's
+placement after the initial 985C placement. The allocation helper models
+6E51/69C5 and is compared with local CAPPO in 600 synthetic cases by
+`tools/verify_captive_passage_allocation.py`. The bridge regression supplies
+matching records to exercise retirement and placement order. The upstream
+6D9F/6E3D allocation trigger and the other 8933 effects of the placement
+writer remain to be connected and verified.

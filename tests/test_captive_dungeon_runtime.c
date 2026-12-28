@@ -530,6 +530,7 @@ static void test_level_initialization(void) {
     runtime.return_position = 0x0a0bu;
     runtime.landing_record_used = 3u;
     runtime.selected_panel = 9u;
+    runtime.passages[2] = (CaptivePassageRecord){0x1234u, 2u, 7u, 1u};
     size_t snapshot_size = captive_dungeon_runtime_encode(&runtime, snapshot, sizeof(snapshot));
     CaptiveDungeonRuntime restored;
     assert(snapshot_size && captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
@@ -541,6 +542,9 @@ static void test_level_initialization(void) {
            restored.route_aux == 0x9876u);
     assert(restored.placement_gate && restored.landing_record_used == 3u);
     assert(restored.selected_panel == 9u);
+    assert(restored.passages[2].position == 0x1234u &&
+           restored.passages[2].direction == 2u && restored.passages[2].flags == 7u &&
+           restored.passages[2].active == 1u);
     snapshot[501] = 10u;
     assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     snapshot[501] = 9u;
@@ -558,6 +562,8 @@ static void test_level_initialization(void) {
     assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     snapshot[265] = 4u;
     snapshot[266] = 0u;
+    memmove(snapshot + 502u, snapshot + 522u, snapshot_size - 522u);
+    snapshot_size -= 20u;
     memmove(snapshot + 501u, snapshot + 502u, snapshot_size - 502u);
     --snapshot_size;
     /* Version 11 has the same header and no consumed-record bits. */
@@ -565,6 +571,7 @@ static void test_level_initialization(void) {
     snapshot[5] &= (uint8_t)~0x60u;
     assert(captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     assert(!restored.landing_record_used);
+    assert(restored.passages[2].position == UINT16_MAX && !restored.passages[2].active);
     snapshot[5] |= 0x20u;
     assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     snapshot[0] = 12u;
@@ -773,6 +780,19 @@ static void test_return_map_bridge(void) {
     cell->captive_code = 0x1fu;
     assert(game_state_captive_redraw_party_cell(gs, module, 0x19000u));
     assert(cell->captive_code == 0x1eu);
+    /* Matching passage records generate additional placements in table order. */
+    assert(captive_cappo_placement_reset(&gs->captive_runtime.slots, 0u));
+    gs->captive_runtime.passages[0] = (CaptivePassageRecord){0x0a0au, 1u, 2u, 1u};
+    gs->captive_runtime.passages[1] = (CaptivePassageRecord){0x0a0au, 3u, 4u, 1u};
+    gs->captive_runtime.passages[2] = (CaptivePassageRecord){0x0909u, 0u, 0u, 1u};
+    cell->captive_code = 0x22u;
+    assert(game_state_captive_redraw_party_cell(gs, module, 0x19000u));
+    assert(gs->captive_runtime.slots.cursor == 24u);
+    assert(gs->captive_runtime.slots.slots[20] == 25u &&
+           gs->captive_runtime.slots.slots[28] == 25u);
+    assert(!gs->captive_runtime.passages[0].active &&
+           !gs->captive_runtime.passages[1].active &&
+           gs->captive_runtime.passages[2].active);
     free(module);
     gs->captive_runtime_active = 0u;
     assert(!game_state_captive_return_entry_map(gs, 0x0a0au));

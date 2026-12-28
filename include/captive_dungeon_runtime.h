@@ -5,8 +5,9 @@
 #include "captive_cappo_spawn_data.h"
 #include "captive_gm_spawn_placement.h"
 #include "captive_navigation.h"
+#include "captive_landing_event.h"
 
-#define CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES (502u + 16u + CAPTIVE_DUNGEON_RECORD_CAPACITY)
+#define CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES (522u + 16u + CAPTIVE_DUNGEON_RECORD_CAPACITY)
 
 /* Mutable CAPPO group state. Clock and slot initialization must come from
  * the caller's handoff. The placement ring is retained across scans. */
@@ -17,6 +18,7 @@ typedef struct {
     uint8_t door_links[128];
     uint8_t links[96]; /* CAPPO DS:7C2F, sixteen six-byte records. */
     CaptiveCappoPlacementSlots slots;
+    CaptivePassageRecord passages[4];
     uint16_t selector_random;
     uint16_t special_counter;
     uint16_t return_context; /* CAPPO 8D75 */

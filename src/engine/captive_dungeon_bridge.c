@@ -69,14 +69,13 @@ bool game_state_captive_return_view_open(GameState *gs, uint16_t target, bool *o
 
 /* 985C calls 9881/6EFF after opening a passage. Keep the same writer for
  * both the camera and the group scan so the next placement pass sees it. */
-static bool queue_passage_placement(GameState *gs, uint16_t position,
-    const uint8_t *module, size_t size, uint8_t gate) {
+static bool queue_passage_ordinal(GameState *gs, uint16_t position,
+    const uint8_t *module, size_t size, uint8_t ordinal) {
     const size_t data = 0x0e3fu * 16u;
     if (!gs || !module || size <= data + 0x9c72u) return false;
     CaptiveCappoSpawnPlacement placement = {
         .source = module[data + 0x9c71u],
-        .ordinal = captive_landing_passage_ordinal(gs->captive_gm_ax,
-            (uint8_t)(gs->captive_runtime.schedule.clock.random_word >> 8u), gate),
+        .ordinal = ordinal,
         .packed_placement = 4u,
         .value = 0x1401u
     };
@@ -86,13 +85,34 @@ static bool queue_passage_placement(GameState *gs, uint16_t position,
     return true;
 }
 
+static bool queue_passage_placement(GameState *gs, uint16_t position,
+    const uint8_t *module, size_t size, uint8_t gate, uint8_t *cell) {
+    if (!gs || !cell) return false;
+    uint8_t ordinal = captive_landing_passage_ordinal(gs->captive_gm_ax,
+        (uint8_t)(gs->captive_runtime.schedule.clock.random_word >> 8u), gate);
+    if (!queue_passage_ordinal(gs, position, module, size, ordinal)) return false;
+    /* 985C sets 8D73 before entering 6EA3. Each matching 93AE entry
+     * therefore emits ordinal 25 and is retired, even if the ring is full. */
+    CaptivePassageContinuation next;
+    for (unsigned i = 0u; i < 4u && captive_landing_passage_continue(position,
+            true, 0u, 0u, gs->captive_runtime.passages, cell, &next); ++i) {
+        if (!queue_passage_ordinal(gs, position, module, size, next.ordinal)) return false;
+    }
+    return true;
+}
+
+static uint8_t *passage_live_cell(GameState *gs, uint16_t position) {
+    return &gs->levels[0].cells[position >> 8u][position & 255u].captive_code;
+}
+
 bool game_state_captive_return_view_open_with_placement(GameState *gs, uint16_t target,
     const uint8_t *module, size_t size, bool *opened) {
     const size_t data = 0x0e3fu * 16u;
     if (!module || size <= data + 0x9c72u || !opened || !return_map_available(gs) ||
         (target & 255u) >= MAP_WIDTH || (target >> 8u) >= MAP_HEIGHT) return false;
     if (!game_state_captive_return_view_open(gs, target, opened)) return false;
-    return !*opened || queue_passage_placement(gs, target, module, size, 0u);
+    return !*opened || queue_passage_placement(gs, target, module, size, 0u,
+                                              passage_live_cell(gs, target));
 }
 
 bool game_state_captive_redraw_party_cell(GameState *gs, const uint8_t *module, size_t size) {
@@ -106,7 +126,8 @@ bool game_state_captive_redraw_party_cell(GameState *gs, const uint8_t *module, 
         uint16_t position = (uint16_t)((gs->party_y << 8u) | gs->party_x);
         bool opened;
         return game_state_captive_return_view_open(gs, position, &opened) && opened &&
-            queue_passage_placement(gs, position, module, size, 0xffu);
+            queue_passage_placement(gs, position, module, size, 0xffu,
+                                    passage_live_cell(gs, position));
     }
     uint8_t before = cell->captive_code;
     cell->captive_code = captive_landing_redraw_cell(before);
@@ -328,11 +349,13 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
                     gs->captive_runtime = original;
                     return CAPTIVE_BRIDGE_INVALID;
                 }
-                if (!queue_passage_placement(gs, step->special.position, module, module_size, 0u)) {
+                uint8_t opened_cell = step->special.cell;
+                if (!queue_passage_placement(gs, step->special.position, module, module_size,
+                                             0u, &opened_cell)) {
                     gs->captive_runtime = original;
                     return CAPTIVE_BRIDGE_INVALID;
                 }
-                bridge->map[at] = step->special.cell;
+                bridge->map[at] = opened_cell;
                 continue;
             }
             if (rollback_event) {

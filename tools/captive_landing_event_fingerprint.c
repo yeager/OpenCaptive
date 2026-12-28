@@ -5,6 +5,31 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--passage-allocate")) {
+        unsigned position, direction, bh, raw_cell;
+        while (scanf("%u %u %u %u", &position, &direction, &bh, &raw_cell) == 4) {
+            CaptivePassageRecord records[4];
+            if (position > 65535u || direction > 255u || bh > 255u || raw_cell > 255u)
+                return 2;
+            for (unsigned i = 0u; i < 4u; ++i) {
+                unsigned p, d, f, a;
+                if (scanf("%u %u %u %u", &p, &d, &f, &a) != 4 ||
+                    p > 65535u || d > 255u || f > 255u || a > 255u) return 2;
+                records[i] = (CaptivePassageRecord){(uint16_t)p, (uint8_t)d,
+                                                    (uint8_t)f, (uint8_t)a};
+            }
+            uint8_t cell = (uint8_t)raw_cell;
+            int allocated = captive_landing_passage_allocate(records, (uint16_t)position,
+                (uint8_t)direction, (uint8_t)bh, &cell);
+            printf("%d %u", allocated, (unsigned)cell);
+            for (unsigned i = 0u; i < 4u; ++i)
+                printf(" %u %u %u %u", (unsigned)records[i].position,
+                    (unsigned)records[i].direction, (unsigned)records[i].flags,
+                    (unsigned)records[i].active);
+            putchar('\n');
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--passage-continue")) {
         unsigned position, gate, busy, counter, raw_cell;
         while (scanf("%u %u %u %u %u", &position, &gate, &busy, &counter, &raw_cell) == 5) {

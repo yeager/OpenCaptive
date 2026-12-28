@@ -20,6 +20,24 @@ int main(void) {
         {0x1234u, 1u, 2u, 1u}, {0x1234u, 3u, 4u, 1u},
         {0xffffu, 0xffu, 0xffu, 0u}, {0xffffu, 0xffu, 0xffu, 0u}
     };
+    CaptivePassageRecord allocated[4];
+    memset(allocated, 0, sizeof(allocated));
+    captive_landing_passages_reset(allocated);
+    uint8_t allocation_cell = 0x20u;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        assert(allocated[i].position == 0xffffu && allocated[i].flags == 0xffu);
+        assert(captive_landing_passage_allocate(allocated, (uint16_t)i, (uint8_t)i,
+                                                i == 1u ? 0x20u : 0u, &allocation_cell));
+        assert(allocated[i].active == 1u && allocated[i].direction == i);
+    }
+    assert(allocation_cell == 0x24u);
+    allocation_cell = 0x20u;
+    assert(!captive_landing_passage_allocate(allocated, 9u, 2u, 0x20u, &allocation_cell));
+    assert(allocation_cell == 0x20u);
+    allocated[2].active = 0u;
+    allocated[2].flags = 42u;
+    assert(captive_landing_passage_allocate(allocated, 0x1234u, 3u, 0u, &allocation_cell));
+    assert(allocated[2].position == 0x1234u && allocated[2].flags == 42u);
     CaptivePassageContinuation continuation;
     uint8_t passage_cell = 0xa5u;
     assert(!captive_landing_passage_continue(0x1234u, false, 1u, 50u,
