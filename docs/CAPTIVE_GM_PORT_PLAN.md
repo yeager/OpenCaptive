@@ -3898,3 +3898,13 @@ placement after the initial 985C placement. The allocation helper models
 matching records to exercise retirement and placement order. The upstream
 6D9F/6E3D allocation trigger and the other 8933 effects of the placement
 writer remain to be connected and verified.
+
+### Passage command classification
+
+The native 6DCF–6E49 classifier preserves the command latch, byte-sized
+horizontal direction adjustment, active-marker checks and allocation-probe
+boundary. The local `tools/verify_captive_passage_input.py` comparison runs
+5,000 synthetic inputs against CAPPO. It supplies the 2AAD cell and 69AD
+comparison result at their call boundaries. This verifies the classifier
+alone. The live command state and 69AD result still need to be connected
+before the allocator can be called from normal play.

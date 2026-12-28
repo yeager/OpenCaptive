@@ -5,6 +5,20 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--passage-input")) {
+        unsigned cell, x, direction, latch, command, both, equal;
+        while (scanf("%u %u %u %u %u %u %u", &cell, &x, &direction, &latch,
+                     &command, &both, &equal) == 7) {
+            if (cell > 255u || x > 65535u || direction > 255u || latch > 1u ||
+                command > 255u || both > 1u || equal > 1u) return 2;
+            uint8_t raw = 0xfeu;
+            unsigned branch = captive_landing_passage_input((uint8_t)cell, (uint16_t)x,
+                (uint8_t)direction, latch != 0u, (uint8_t)command, both != 0u,
+                equal != 0u, &raw);
+            printf("%u %u\n", branch, (unsigned)raw);
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--passage-allocate")) {
         unsigned position, direction, bh, raw_cell;
         while (scanf("%u %u %u %u", &position, &direction, &bh, &raw_cell) == 4) {

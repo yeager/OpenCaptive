@@ -55,6 +55,22 @@ void captive_landing_passages_reset(CaptivePassageRecord records[4]);
 bool captive_landing_passage_allocate(CaptivePassageRecord records[4],
     uint16_t position, uint8_t direction, uint8_t raw_bh, uint8_t *cell);
 
+typedef enum {
+    CAPTIVE_PASSAGE_INPUT_REDRAW,
+    CAPTIVE_PASSAGE_INPUT_LATCHED,
+    CAPTIVE_PASSAGE_INPUT_EMPTY,
+    CAPTIVE_PASSAGE_INPUT_MARK,
+    CAPTIVE_PASSAGE_INPUT_REDRAW_DIRECTION,
+    CAPTIVE_PASSAGE_INPUT_ALLOCATE
+} CaptivePassageInputBranch;
+
+/* CAPPO 6DCF..6E49 classifies a command before its redraw or allocation.
+ * The caller supplies the raw cell at the party position and the 69AD
+ * comparison result for the allocation probe. */
+CaptivePassageInputBranch captive_landing_passage_input(uint8_t party_cell,
+    uint16_t canvas_x, uint8_t direction, bool latched, uint8_t command,
+    bool both_active_markers, bool allocation_probe_equal, uint8_t *raw_direction);
+
 typedef struct {
     unsigned index;
     uint8_t ordinal;

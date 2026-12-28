@@ -4,6 +4,21 @@
 #include <string.h>
 
 int main(void) {
+    uint8_t direction = 0xfeu;
+    assert(captive_landing_passage_input(0x17u, 0u, 2u, false, 0x1eu, false,
+                                        false, &direction) == CAPTIVE_PASSAGE_INPUT_REDRAW);
+    assert(direction == 0xfeu);
+    assert(captive_landing_passage_input(0x28u, 0x67u, 0u, true, 0x1eu, false,
+                                        false, &direction) == CAPTIVE_PASSAGE_INPUT_LATCHED);
+    assert(direction == 0xfeu);
+    assert(captive_landing_passage_input(0x28u, 0x67u, 0u, false, 0x1eu, false,
+                                        false, &direction) == CAPTIVE_PASSAGE_INPUT_ALLOCATE);
+    assert(direction == 0xffu);
+    assert(captive_landing_passage_input(0x28u, 0x68u, 2u, false, 0x1eu, false,
+                                        true, &direction) == CAPTIVE_PASSAGE_INPUT_REDRAW);
+    assert(direction == 2u);
+    assert(captive_landing_passage_input(0x28u, 0x68u, 2u, false, 0x1eu, true,
+                                        false, &direction) == CAPTIVE_PASSAGE_INPUT_REDRAW_DIRECTION);
     uint16_t discovery = 1u;
     assert(!captive_landing_discover(&discovery, false) && discovery == 1u);
     for (unsigned bit = 1u; bit < 11u; ++bit) {
