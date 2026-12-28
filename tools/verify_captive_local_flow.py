@@ -330,7 +330,8 @@ def main():
                     print(f"{name} failed with exit status {result.returncode}")
                     lines = result.stdout.splitlines()
                     errors = [line for line in lines if any(word in line.lower() for word in
-                              ("sanitizer", "runtime error", "timed out", "failed", "could not"))]
+                              ("sanitizer", "runtime error", "timed out", "failed", "could not",
+                               "ended early", "unexpected", "assertion"))]
                     print("\n".join(dict.fromkeys(errors + lines[-12:])))
                     return 1
                 if name == "probe restart":

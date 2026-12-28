@@ -91,6 +91,9 @@ def main():
                 bytes(cpu.mem_read(0x1E3F0 + 0x7CB3, 2048)) != grid):
                 raise ValueError("Expiration differs from CAPPO")
             count += 1
+    draw_cells = (*range(0x14, 0x18), *range(0x1c, 0x1e),
+                  *range(0x2a, 0x30), 0x33, *range(0x38, 0x60),
+                  *range(0x62, 0x80))
     # Classify every remaining cell by the actual continuation. Stop before
     # effects that need live queue, passage or coordinate state.
     effects = []
@@ -124,7 +127,13 @@ def main():
                 redraws.clear()
                 cpu.emu_start(0x14C96, 0x17000, count=500)
                 needs_effect = bool(effects or redraws)
-                if needs_effect:
+                if needs_effect and cell in draw_cells:
+                    expected = bytearray(original)
+                    expected[0:2] = b"\xc0\xc0"
+                    expected[6] = 0
+                    if result != 1 or record != expected or bytes(grid) != original_grid:
+                        raise ValueError(f"Draw-only expiration differs: {cell:02x}/{mode}")
+                elif needs_effect:
                     if result != 2 or bytes(record) != original or bytes(grid) != original_grid:
                         raise ValueError(f"Unresolved effect mutated state: {cell:02x}/{mode}")
                 elif (cpu.reg_read(UC_X86_REG_IP) != 0x7000 or result != 1 or
@@ -135,22 +144,27 @@ def main():
     for hook in hooks:
         cpu.hook_del(hook)
     cpu.hook_del(redraw_hook)
-    for index in range(64):
+    redraw_cases = [(0x1b, i % 4, i & 1, 3) for i in range(64)]
+    redraw_cases += [(cell, 0, marker, mode) for cell in draw_cells
+                     for marker in (0, 0x80) for mode in range(4)]
+    for index, (cell, slot, marker, mode) in enumerate(redraw_cases):
         record = bytearray((4, 3, rng.randrange(0x67), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256), 1, rng.randrange(256)))
         grid = bytearray(rng.randbytes(2048))
-        grid[3 * 64 + 4] = 0x1b | (0x80 if index & 1 else 0)
+        grid[3 * 64 + 4] = cell | (0x80 if marker else 0)
         steps = StepRecords()
         ctypes.memset(ctypes.byref(steps), 0xff, ctypes.sizeof(steps))
         steps.valid = 1
-        steps.code_1b[index % 4].position = 0x0304
+        if cell == 0x1b:
+            steps.code_1b[slot].position = 0x0304
         native = (byte * 8).from_buffer(record)
         cells = (byte * 2048).from_buffer(grid)
         original = bytes(record)
         original_grid = bytes(grid)
         original_steps = bytes(steps)
-        if expire(native, image, len(module), cells, 2048, 3, ctypes.byref(steps)) != 1:
+        if expire(native, image, len(module), cells, 2048, mode, ctypes.byref(steps)) != 1:
             raise ValueError("Native matching-position expiration did not complete")
+        cpu.mem_write(0x1E3F0 + 0x8CFD, bytes((mode, 0)))
         cpu.mem_write(0x1E3F0 + 0x5EF5, original)
         cpu.mem_write(0x1E3F0 + 0x7CB3, original_grid)
         for i, entry in enumerate(steps.code_1b):
@@ -172,8 +186,8 @@ def main():
             bytes(cpu.mem_read(0x1E3F0 + 0x5EF5, 8)) != record or
             bytes(cpu.mem_read(0x1E3F0 + 0x7CB3, 2048)) != grid or
             bytes(steps) != original_steps):
-            raise ValueError("Matching-position redraw changed gameplay state")
-    print(f"Floor-cell expirations compared={count}, classified={classified}, completed matching redraws=64, differences=0")
+            raise ValueError(f"Redraw changed gameplay state: cell={cell:02x} mode={mode}")
+    print(f"Floor-cell expirations compared={count}, classified={classified}, completed redraws={len(redraw_cases)}, differences=0")
 
 
 if __name__ == "__main__":

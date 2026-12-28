@@ -80,6 +80,18 @@ static CaptivePlacementExpiry placement_deferred(CaptivePlacementDeferredReason 
     return CAPTIVE_PLACEMENT_DEFERRED;
 }
 
+/* These 71B1 branches reach 7237 without the passage, coordinate or
+ * special-cell effects. 7237/74A5 only draw these cells. The native
+ * renderer reads the live map, so no DOS drawing queue is required. */
+static bool placement_expiry_draw_only(uint8_t cell) {
+    unsigned code = cell & 0x7fu;
+    return (code >= 0x14u && code <= 0x17u) ||
+        (code >= 0x1cu && code <= 0x1du) ||
+        (code >= 0x2au && code <= 0x2fu) || code == 0x33u ||
+        (code >= 0x38u && code <= 0x5fu) ||
+        (code >= 0x62u && code <= 0x7fu);
+}
+
 static bool placement_cell_no_redraw(uint8_t cell, uint16_t dungeon_mode,
     uint16_t position, const CaptiveStepRecords *records) {
     cell &= 0x7fu;
@@ -126,7 +138,8 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
          * For 1Bh, neither 7237 nor 74A5 changes the map or step records.
          * The native renderer draws the live map directly. This shortcut
          * applies only to expiration, where 7169 is not called. */
-        bool draw_only = (cell & 0x7fu) == 0x1bu && records && records->valid;
+        bool draw_only = placement_expiry_draw_only(cell) ||
+            ((cell & 0x7fu) == 0x1bu && records && records->valid);
         if (placement_cell_no_redraw(cell, dungeon_mode, position, records) || draw_only) {
             record[6] = 0u;
             record[0] = record[1] = 0xc0u;

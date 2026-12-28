@@ -381,7 +381,8 @@ int main(void) {
             expiring[0] = 4u; expiring[1] = 3u; expiring[6] = 1u;
             map[196] = 0xacu;
             assert(captive_cappo_placement_expire_on_map(expiring, module, table + 160u,
-                map, sizeof(map), 2u, NULL) == CAPTIVE_PLACEMENT_DEFERRED);
+                map, sizeof(map), 2u, NULL) == CAPTIVE_PLACEMENT_EXPIRED);
+            expiring[0] = 4u; expiring[1] = 3u; expiring[6] = 1u;
             assert(captive_cappo_placement_expire_on_map(expiring, module, table + 160u,
                 map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_EXPIRED);
             assert(expiring[0] == 0xc0u && map[196] == 0xacu);
@@ -509,7 +510,7 @@ int main(void) {
             memcpy(pass.slots + 8u, stop, 8u);
             captive_step_records_init(&steps);
             map[3u * 64u + 3u] = 0x47u;
-            map[196] = 0x94u; /* This expiration still needs a map effect. */
+            map[196] = 0xa2u; /* Passage expiration still needs a map effect. */
             size_t deferred = 0u;
             CaptivePlacementDeferredReason reason = CAPTIVE_PLACEMENT_REASON_NONE;
             CaptivePlacementFailureSnapshot snapshot;
@@ -517,7 +518,7 @@ int main(void) {
                 module, table + 160u, map, sizeof(map), 3u, &steps, &reason, &snapshot));
             assert(deferred == 8u && reason == CAPTIVE_PLACEMENT_REASON_EXPIRATION_EFFECT);
             assert(snapshot.valid && snapshot.record[0] == 4u && snapshot.record[1] == 3u &&
-                snapshot.map_cell == 0x94u && snapshot.target_cell == map[196u - 64u]);
+                snapshot.map_cell == 0xa2u && snapshot.target_cell == map[196u - 64u]);
             pass.slots[8 + 5] = 0x10u;
             pass.slots[8 + 6] = 2u;
             assert(!captive_cappo_placement_expire_pass_detailed(&pass, 0u, &deferred,

@@ -3821,3 +3821,10 @@ without retaining the DOS drawing queue. This shortcut is restricted to
 expiration and requires valid step records. Other redraw effects remain
 unresolved. This checks the expiry boundary only and does not establish a
 complete live campaign.
+
+Additional expiry branches for 14h–17h, 1Ch–1Dh, 2Ah–2Fh, 33h,
+38h–5Fh and 62h–7Fh now retire after draw-only processing. The local
+CAPPO comparison runs 7237 and 73D1 for each supported cell, both
+marker states and four dungeon modes. It checks the entire map and
+placement record. Passage, coordinate and map-bit-changing branches
+remain deferred. The native renderer reads the live map directly.
