@@ -98,8 +98,9 @@ int main(void) {
         occupied[1] = 12u;
         occupied[5] = 0x02u;
         occupied[9] = 7u;
-        module[data + 0x9c90u] = 0x00u;
-        module[data + 0x9c91u] = 0x03u;
+        module[data + 0x9c79u] = 4u;
+        module[data + 0x9c98u] = 0x00u;
+        module[data + 0x9c99u] = 0x03u;
         module[data + 0x300u] = 0u;
         module[data + 0x301u] = 3u;
         uint8_t dispatch = 0x21u;

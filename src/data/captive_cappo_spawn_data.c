@@ -536,23 +536,17 @@ static bool placement_group_lookup(const uint8_t *module, size_t size,
             length > p->groups_size - at) return false;
         if (pos == position && *header == SIZE_MAX) {
             if (!p->dispatch_state) return false;
-            /* The source template's selector is mutable scratch. A value
-             * outside the nibble range requires proof for every selector. */
-            unsigned first = selector < 16u ? selector : 0u;
-            unsigned end = selector < 16u ? selector + 1u : 16u;
-            for (unsigned s = first; s < end; ++s) {
-                size_t pointer = pointers + 2u * s;
-                unsigned list = module[pointer] | ((unsigned)module[pointer + 1u] << 8u);
-                if (list >= size - data) return false;
-                unsigned count = module[data + list];
-                if (count > 128u) count = 0u;
-                if (count + 1u > size - data - list - 1u) return false;
-                for (size_t instance = 8u; instance < length; instance += 8u) {
-                    uint8_t candidate = g[instance + 1u] & 15u;
-                    for (unsigned j = 0u; j <= count; ++j)
-                        if (module[data + list + 1u + j] == candidate)
-                            return false; /* 8A57 requires the full effect path. */
-                }
+            size_t pointer = pointers + 2u * (selector & 15u);
+            unsigned list = module[pointer] | ((unsigned)module[pointer + 1u] << 8u);
+            if (list >= size - data) return false;
+            unsigned count = module[data + list];
+            if (count > 128u) count = 0u;
+            if (count + 1u > size - data - list - 1u) return false;
+            for (size_t instance = 8u; instance < length; instance += 8u) {
+                uint8_t candidate = g[instance + 1u] & 15u;
+                for (unsigned j = 0u; j <= count; ++j)
+                    if (module[data + list + 1u + j] == candidate)
+                        return false; /* 8A57 requires the full effect path. */
             }
             *header = at;
         }
@@ -590,7 +584,7 @@ static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t
     const uint8_t *module, size_t size, uint8_t map[2048],
     const CaptivePlacementParty *party, const CaptivePlacementPassages *passages) {
     const size_t data = 0x0e3fu * 16u;
-    if (!module || size <= data + 0x9c72u || !party || party->position == UINT16_MAX ||
+    if (!module || size <= data + 0x9c79u || !party || party->position == UINT16_MAX ||
         !passages || !passages->records) return false;
     uint8_t *record = slots->slots + offset;
     if ((record[0] & 0x80u) || record[0] >= 64u || record[1] >= 32u ||
@@ -607,7 +601,10 @@ static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t
     } else if (!placement_passage_neighbour_clear(module, size, party, passages,
                                                    record[0], record[1],
                                                    &neighbour_header)) return false;
-    if (!placement_group_lookup(module, size, passages, position, 0xffu,
+    /* 98DE restores 9C79 to 4 after the player template is used.
+     * The passage writer at 9881 reuses that template. */
+    if (!placement_group_lookup(module, size, passages, position,
+                                module[data + 0x9c79u] & 15u,
                                 &source_header)) return false;
     unsigned level = passages->depth > 15u ? 15u : passages->depth;
     unsigned ordinal = level * 16u + 14u + ((0x81u | passages->random_high) >> 3u) + 32u;

@@ -2497,9 +2497,9 @@ horizontal test taking precedence.
 
 The pass also handles a group whose instances cannot match the 93D9
 selector. It commits the 29F3 header flags and 5D13 dispatch bit with the
-map, ring and passage bank. The source template's mutable selector is not
-tracked yet, so this path requires the absence of a match for all sixteen
-selectors there. A matching instance still defers the pass. The local
+map, ring and passage bank. The source template reuses the selector
+restored to four by 98DE; the neighbour receives its selector from 98E8.
+A matching instance still defers the pass. The local
 `tools/verify_captive_empty_group_effect.py` probe checks the original
 header and dispatch effects in 256 isolated executions. C tests cover
 commit, matching-instance deferral and rollback after a later failure.
