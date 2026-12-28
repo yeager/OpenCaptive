@@ -174,6 +174,8 @@ int main(int argc, char **argv) {
                 for (unsigned i = slot; i < slot + 8u; ++i) printf("%02x", slots.slots[i]);
                 printf(" %u", (unsigned)map[12u*64u+(neighbour_mode ? 19u : 20u)]);
                 printf(" %u", (unsigned)map[12u*64u+3u]);
+                putchar(' ');
+                for (unsigned i = slot + 8u; i < slot + 32u; ++i) printf("%02x", slots.slots[i]);
             } else for (unsigned i = 0; i < 8u + 8u*n; ++i) printf("%02x", groups[i]);
             putchar('\n');
         }

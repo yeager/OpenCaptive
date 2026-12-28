@@ -4185,9 +4185,12 @@ subsequent party selection. The verifier compares energy records and
 the state at entry to 835A. CAPPO's per-droid damage display feedback
 is still unmodeled on this path. Passage redraws now resolve nested nonlethal group effects and preserve the
 shared selector, damage accumulator and feedback ordinal. The death placement
-is written before the redraw. A further death during the nested lookup remains
-deferred. The local group-death verifier exercises both passage cell values
-and final-member and multi-member groups.
+is written before the redraw. Nested deaths can remove later instances while
+preserving the enclosing record addresses. Removal of an enclosing or earlier
+instance remains deferred because the original can invalidate its saved
+pointers. The local group-death verifier exercises both passage cell values,
+including `--nested-members` cases that compare the placement ring and count
+deaths executed inside 8F03.
 
 Short names now select the A4C5 block using the fourth name byte when
 the third is zero. The local component verifier exercises this selection,

@@ -258,7 +258,14 @@ typedef struct {
     const CaptiveStepRecords *redraw_records; /* Staged 1Bh position bank. */
     const uint8_t *redraw_tables; /* Live 36-byte GM quadrant and offset tables. */
     const CaptivePlacementParty *redraw_party;
-    bool opening_passage; /* Nested deaths require another redraw continuation. */
+    uint8_t opening_depth; /* Bound recursive 71A6 passage continuations. */
+    size_t protected_header; /* Enclosing group must keep its record address. */
+    unsigned protected_instance; /* Earlier instances must retain their addresses. */
+    bool removed_member;
+    size_t removed_header;
+    uint8_t removed_state;
+    bool passage_opened;
+    uint16_t opened_position;
     uint32_t last_accumulated; /* Live 8DB3/8DB5 after the most recent lookup. */
     uint8_t last_group_selector; /* 5E68 selector retained by nested 8933 calls. */
     uint16_t last_group_ordinal; /* 8DB1 is shared by nested group lookups. */

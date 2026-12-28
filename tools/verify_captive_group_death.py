@@ -23,6 +23,8 @@ def main():
     parser.add_argument("--cases", type=int, default=512)
     parser.add_argument("--all-states", action="store_true", help="Sample all six-bit instance states")
     parser.add_argument("--step-match", action="store_true", help="Match the neighbouring 1Bh step record")
+    parser.add_argument("--nested-members", action="store_true",
+                        help="Exercise a second member killed by the passage source lookup")
     parser.add_argument("--special-5354", action="store_true", help="Exercise the 5354 strength and selector mode")
     parser.add_argument("--special-no-match", action="store_true", help="Exercise a 5354 group without a matching selector")
     args = parser.parse_args()
@@ -32,6 +34,8 @@ def main():
         parser.error("--step-match requires --neighbour --cell 0x1b")
     if args.full and args.neighbour:
         parser.error("--full requires the source group")
+    if args.nested_members and not (args.neighbour and args.cell in (0x22, 0x23) and not args.last):
+        parser.error("--nested-members requires a multi-member passage neighbour")
     if args.special_5354 and (args.full or args.neighbour):
         parser.error("--special-5354 requires the direct source group")
     if args.special_no_match and not args.special_5354:
@@ -46,6 +50,14 @@ def main():
     count = data[ptr] if data[ptr] <= 128 else 0
     candidates = set(data[ptr+1:ptr+2+count]) & set(range(16))
     absent = sorted(set(range(16)) - candidates)
+    if args.nested_members:
+        source_selector = data[0x9c79] & 15
+        source_ptr = struct.unpack_from("<H", data, 0x9c90 + 2*source_selector)[0]
+        source_count = data[source_ptr] if data[source_ptr] <= 128 else 0
+        source = set(data[source_ptr+1:source_ptr+2+source_count]) & set(range(16))
+        outer_only, inner_only = sorted(candidates & source), sorted(source-candidates)
+        if not outer_only or not inner_only:
+            parser.error("The local selector tables do not contain distinct members")
     rng = random.Random(0x8e21)
     cases = []
     states = tuple(range(64)) if args.all_states else (6, 8, 0, 3)
@@ -56,6 +68,9 @@ def main():
         items += [(rng.choice(states), rng.choice(absent), 30000, 0)
                   for _ in range(0 if args.last else rng.choice((1, 2)))]
         rng.shuffle(items)
+        if args.nested_members:
+            items = [(rng.choice(states), rng.choice(outer_only), 1, rng.randrange(128)),
+                     (rng.choice(states), rng.choice(inner_only), 1, rng.randrange(128))]
         cases.append((depth, high, sr, er, items))
     lines = [" ".join(map(str, (d, h, s, e, len(items), *(v for item in items for v in item))))
              for d, h, s, e, items in cases]
@@ -73,11 +88,17 @@ def main():
     uc.mem_write(0, image)
     deaths = [0]
     redraws = [0]
+    redraw_depth = [0]
+    nested_deaths = [0]
     def trace(machine, address, _size, _context):
         if address == 0x8e21:
             deaths[0] += 1
+            nested_deaths[0] += redraw_depth[0] > 0
         if address == 0x8f03:
             redraws[0] += 1
+            redraw_depth[0] += 1
+        if address == 0x8f26:
+            redraw_depth[0] -= 1
     uc.hook_add(UC_HOOK_CODE, trace)
     def put(offset, value):
         uc.mem_write(base + offset, value)
@@ -85,7 +106,7 @@ def main():
         return struct.unpack("<H", uc.mem_read(base + offset, 2))[0]
     def dword(offset):
         return struct.unpack("<I", uc.mem_read(base + offset, 4))[0]
-    resolved = two_member = deferred = 0
+    resolved = two_member = deferred = nested = 0
     for case, line in zip(cases, output):
         if not int(line.split()[0]):
             if not (args.neighbour and args.cell in (0x22, 0x23)):
@@ -104,13 +125,15 @@ def main():
         put(0x5ff5, b"\0\0")
         cell = (args.cell | (0x80 if args.last else 0)) if args.neighbour else (0x22 if args.full else 0x20)
         put(0x7cb3 + 12*64 + group_x, bytes([cell]))
+        if args.neighbour:
+            put(0x7cb3 + 12*64 + 20, b"\x22")
         if args.neighbour and 0x30 <= args.cell <= 0x32:
             quadrant = bytearray(16)
             quadrant[4], quadrant[5] = 2, 3
             put(0x7c8f, bytes(quadrant))
             put(0x7c9f, struct.pack("<8H", 0, 16, 0, 0, 0, 0, 0, 0))
             put(0x7cb3 + 12*64 + 3, b"\xa1")
-        put(0x5e95, struct.pack("<H", 0x0c00 | group_x))
+        put(0x5e95, struct.pack("<H", 0x0c00 | (20 if args.neighbour else group_x)))
         put(0x929b, b"\0")
         put(0x9c74, data[0x9c74:0x9c7c])
         put(0x93ae, (b"\xff\xff\xff\xff") * 4 + bytes(4))
@@ -119,7 +142,7 @@ def main():
         put(0x6207, bytes(0x100))
         put(0x6207, bytes.fromhex("0001f80082888188"))
         put(0xa163, data[0xa163:0xa164])
-        put(0x5e80, b"\x01"); put(0x5e82, b"\x01")
+        put(0x5e80, b"\x13" if args.neighbour else b"\x01"); put(0x5e82, b"\x01")
         for offset in (0x8d7b, 0x9306, 0x92ad, 0x8daf, 0x8dad, 0x92f6):
             put(offset, b"\0\0")
         if args.special_5354:
@@ -140,14 +163,16 @@ def main():
                                 25 if args.special_5354 else depth*16+14,
                                 16 if args.special_5354 else 0x81 | high))
         for reg, value in ((UC_X86_REG_CS, 0), (UC_X86_REG_DS, 0xe3f),
-                           (UC_X86_REG_DI, 0x7cb3+12*64+group_x if args.full else 0xb000),
+                           (UC_X86_REG_DI, 0x7cb3+12*64+20 if args.neighbour else
+                            0x7cb3+12*64+group_x if args.full else 0xb000),
                            (UC_X86_REG_SS, 0x7000),
                            (UC_X86_REG_SP, 0xfffc), (UC_X86_REG_AX, 0), (UC_X86_REG_CX, 0)):
             uc.reg_write(reg, value)
         uc.mem_write(0x7fffc, b"\x00\x01")
         deaths[0] = 0
         redraws[0] = 0
-        uc.emu_start(0x71a6 if args.full else 0x8933, 0x100, count=50000)
+        redraw_depth[0] = nested_deaths[0] = 0
+        uc.emu_start(0x71a6 if args.full or args.neighbour else 0x8933, 0x100, count=50000)
         if uc.reg_read(UC_X86_REG_IP) != 0x100:
             raise SystemExit(f"CAPPO did not return: IP={uc.reg_read(UC_X86_REG_IP):04x}, case={case}")
         if redraws[0]:
@@ -187,6 +212,7 @@ def main():
                 raise SystemExit(f"Redraw destination mismatch: {destination} / {fields[group_index+9]}, {case}")
         if deaths[0]:
             resolved += 1
+            nested += nested_deaths[0]
             two_member += len(items) == 2
             slot_offset = 16 if args.full else 8
             actual_slot = bytearray(uc.mem_read(base+0x5ef5+slot_offset, 8))
@@ -194,9 +220,21 @@ def main():
             actual_slot[6] -= 1
             if actual_slot != bytes.fromhex(fields[group_index+7]):
                 raise SystemExit(f"Death placement mismatch: {actual_slot.hex()} / {fields[group_index+7]}")
+            if args.nested_members:
+                extra = bytearray(uc.mem_read(base + 0x5ef5 + slot_offset + 8, 24))
+                native_extra = bytearray.fromhex(fields[group_index+10])
+                # The native harness runs the enclosing 5042 slot pass.
+                for offset in range(0, 24, 8):
+                    if extra[offset] < 0x80 and native_extra[offset+6]:
+                        native_extra[offset+6] = (native_extra[offset+6]+1) & 255
+                if extra != native_extra:
+                    raise SystemExit(f"Nested placements mismatch {case}: "
+                                     f"{extra.hex()} / {native_extra.hex()}")
     assert resolved > 0 or args.special_no_match
+    if args.nested_members:
+        assert nested > 0, "No nested deaths were verified"
     print(f"CAPPO placement deaths verified: {resolved} ({two_member} in two-member groups); "
-          f"{deferred} redraw cases deferred, {len(cases)} total cases")
+          f"{nested} nested, {deferred} redraw cases deferred, {len(cases)} total cases")
 
 
 if __name__ == "__main__":
