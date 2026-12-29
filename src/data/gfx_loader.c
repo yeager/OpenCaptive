@@ -15,6 +15,7 @@ void gfx_free(GfxData *gfx) {
     for (int i = 0; i < gfx->num_textures; i++) {
         free(gfx->textures[i].pixels);
         free(gfx->textures[i].indices);
+        free(gfx->textures[i].packed);
     }
     memset(gfx, 0, sizeof(*gfx));
 }
@@ -37,7 +38,6 @@ int gfx_load_pl5_hash(GfxData *gfx, const char expected_sha256[65]) {
         free(raw);
         return -1;
     }
-    free(raw);
 
     int id = gfx->num_textures++;
     Texture *tex = &gfx->textures[id];
@@ -45,6 +45,7 @@ int gfx_load_pl5_hash(GfxData *gfx, const char expected_sha256[65]) {
     tex->pixels = malloc(PL5_PIXEL_COUNT * sizeof(uint32_t));
     tex->indices = malloc(PL5_PIXEL_COUNT);
     if (!tex->pixels || !tex->indices) {
+        free(raw);
         free(tex->pixels);
         free(tex->indices);
         tex->pixels = NULL;
@@ -54,6 +55,7 @@ int gfx_load_pl5_hash(GfxData *gfx, const char expected_sha256[65]) {
         return -1;
     }
 
+    tex->packed = raw;
     for (int i = 0; i < PL5_PIXEL_COUNT; i++) {
         uint8_t idx = img.pixel_data[i];
         tex->indices[i] = idx;

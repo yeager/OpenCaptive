@@ -1,6 +1,7 @@
 #include "viewport.h"
 #include "opencaptive.h"
 #include "gfx_loader.h"
+#include "pl5_decoder.h"
 #include "object_sprite.h"
 #include "creature_stats.h"
 #include "creature_sprite.h"
@@ -544,17 +545,39 @@ static void descriptor_blit_sheet(const CaptiveDosDescriptor *desc,
     const Texture *tex = gfx_get(&atlas->gfx, sheet);
     if (!tex || !tex->indices || !tex->pixels) return;
 
-    int src_row = (int)(desc->source_offset / 200U);
-    int src_col = (int)((desc->source_offset % 200U) * 8 / 5);
     int pixel_w = (int)desc->width_bytes * 8;
     bool mirror = (desc->flags & CAPTIVE_DESC_FLAG_MIRROR_H) != 0;
     bool mask_zero = (desc->flags & CAPTIVE_DESC_FLAG_MASK_ZERO) != 0;
-
     int dst_x, dst_y;
-    if (desc->destination_offset >= CAPTIVE_DOS_VIEW_STRIDE * CAPTIVE_DOS_VIEW_HEIGHT)
+    if (!captive_dos_descriptor_destination_xy(desc->destination_offset, &dst_x, &dst_y))
         return;
-    dst_x = (int)(desc->destination_offset % CAPTIVE_DOS_VIEW_STRIDE);
-    dst_y = (int)(desc->destination_offset / CAPTIVE_DOS_VIEW_STRIDE);
+
+    /* Descriptor sources are byte addresses. A source may start inside a
+     * five-byte PL5 group, where slicing the decoded sheet changes the colors.
+     * Decode from the actual byte address when the original bytes are present. */
+    if (tex->packed && tex->width == PL5_WIDTH && tex->height == PL5_HEIGHT) {
+        for (int y = 0; y < (int)desc->height && dst_y + y < (int)CAPTIVE_DOS_VIEW_HEIGHT; ++y) {
+            for (int group = 0; group < desc->width_bytes; ++group) {
+                size_t at = (size_t)desc->source_offset +
+                    (size_t)y * CAPTIVE_DOS_PACKED_SOURCE_STRIDE + (size_t)group * 5u;
+                if (at > PL5_FILE_SIZE - 5u) continue;
+                uint8_t indices[8];
+                pl5_decode_group(tex->packed + at, indices);
+                for (int pixel = 0; pixel < 8; ++pixel) {
+                    int x = group * 8 + pixel;
+                    int dx = dst_x + (mirror ? pixel_w - 1 - x : x);
+                    if (dx >= CAPTIVE_VIEWPORT_WIDTH || (mask_zero && indices[pixel] == 0))
+                        continue;
+                    vp_buf[(dst_y + y) * vp_stride + dx] = pl5_default_palette[indices[pixel]];
+                }
+            }
+        }
+        return;
+    }
+    /* Synthetic textures without packed bytes can represent aligned groups. */
+    if (desc->source_offset % 5u != 0u) return;
+    int src_row = (int)(desc->source_offset / CAPTIVE_DOS_PACKED_SOURCE_STRIDE);
+    int src_col = (int)((desc->source_offset % CAPTIVE_DOS_PACKED_SOURCE_STRIDE) * 8U / 5U);
 
     for (int y = 0; y < (int)desc->height; y++) {
         int sy = src_row + y;

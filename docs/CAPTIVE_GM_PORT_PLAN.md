@@ -4548,3 +4548,13 @@ without a route if its 65,536-state memory bound is reached.
 First-person guidance now replans immediately if its cached next step is
 blocked by a live map change. The native guide fixture changes a corridor
 within the same tick and checks that the obsolete walking action disappears.
+
+### Byte-addressed descriptor sources
+
+Native descriptor copies now decode PL5 groups from the descriptor's exact
+byte offset. Some active wall and roof descriptors start inside a five-byte
+group, so a coordinate into the globally decoded sheet loses the original
+byte alignment. The atlas retains the locally loaded packed bytes for these
+copies. A synthetic viewport test covers unaligned sources, row stride,
+horizontal mirroring and zero transparency. Full live-frame parity remains
+a separate verification requirement.

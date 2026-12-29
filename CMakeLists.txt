@@ -308,6 +308,8 @@ target_include_directories(test_captive_compositor PRIVATE ${CMAKE_SOURCE_DIR}/i
 add_test(NAME captive_compositor COMMAND test_captive_compositor)
 
 add_executable(test_viewport
+    src/data/pl5_decoder.c
+    src/data/captive_dos_descriptor.c
     tests/test_viewport.c
     src/render/viewport.c
     src/engine/captive_iris.c

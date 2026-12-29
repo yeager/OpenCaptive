@@ -162,6 +162,33 @@ static void test_feedback_follows_preview_camera(void) {
     }
 }
 
+static void test_unaligned_descriptor_source(const TextureAtlas *atlas, uint32_t *framebuffer) {
+    TextureAtlas test_atlas = *atlas;
+    static uint8_t packed[PL5_FILE_SIZE];
+    memset(packed, 0, sizeof(packed));
+    const uint8_t group[] = {0x21, 0x42, 0x63, 0x84, 0xa5};
+    const uint8_t expected[] = {1, 2, 9, 6, 4, 17, 5, 22};
+    memcpy(packed + 1, group, sizeof(group));
+    packed[201] = 3;
+    test_atlas.gfx.textures[0].packed = packed;
+    CaptiveDosDescriptor saved = captive_cappo_descriptors[0];
+    captive_cappo_descriptors[0] = (CaptiveDosDescriptor){
+        .source_offset = 1, .width_bytes = 1, .height = 2,
+        .flags = CAPTIVE_DESC_FLAG_MIRROR_H | CAPTIVE_DESC_FLAG_MASK_ZERO,
+        .source_bank = 0
+    };
+    CaptiveViewWindow window = {0};
+    for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) window.hidden[i] = true;
+    viewport_render_original_descriptors(&window, &test_atlas, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    size_t base = CAPTIVE_VIEWPORT_Y * CAPTIVE_ORIGINAL_WIDTH + CAPTIVE_VIEWPORT_X;
+    for (int x = 0; x < 8; ++x)
+        assert(framebuffer[base + x] == pl5_default_palette[expected[7 - x]]);
+    assert(framebuffer[base + CAPTIVE_ORIGINAL_WIDTH + 7] == pl5_default_palette[3]);
+    assert(framebuffer[base + CAPTIVE_ORIGINAL_WIDTH] == 0u);
+    captive_cappo_descriptors[0] = saved;
+}
+
 static void test_original_descriptor_depth_bands(const TextureAtlas *atlas,
                                                  uint32_t *framebuffer) {
     TextureAtlas test_atlas = *atlas;
@@ -1312,6 +1339,7 @@ int main(void) {
     assert(captive_cappo_descriptors[CAPTIVE_CAPPO_DESCRIPTOR_COUNT - 1]
                .source_offset == 0x5678u);
 
+    test_unaligned_descriptor_source(&atlas, framebuffer);
     test_original_descriptor_depth_bands(&atlas, framebuffer);
     test_original_view_current_cell_objects(&atlas, framebuffer);
     test_current_cell_object_occludes_distant_sprite(&atlas, framebuffer);

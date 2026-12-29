@@ -56,6 +56,19 @@ const uint32_t pl5_default_palette[PL5_COLORS] = {
 //   pixel[6] = src[4] & 0x1F
 //   pixel[7] = (src[2] >> 4) & 0x03 | (src[4] >> 3) & 0x1C
 
+void pl5_decode_group(const uint8_t source[5], uint8_t pixels[8]) {
+    uint8_t s0 = source[0], s1 = source[1], s2 = source[2];
+    uint8_t s3 = source[3], s4 = source[4];
+    pixels[0] = s0 & 0x1F;
+    pixels[1] = s1 & 0x1F;
+    pixels[2] = ((s0 >> 5) & 0x07) | ((s1 >> 3) & 0x18);
+    pixels[3] = ((s2 << 1) | ((s1 >> 5) & 1)) & 0x1F;
+    pixels[4] = s3 & 0x1F;
+    pixels[5] = ((s2 >> 6) & 0x03) | ((s3 >> 3) & 0x1C);
+    pixels[6] = s4 & 0x1F;
+    pixels[7] = ((s2 >> 4) & 0x03) | ((s4 >> 3) & 0x1C);
+}
+
 bool pl5_decode(const uint8_t *data, size_t size, PL5Image *out) {
     if (!data || !out) return false;
     if (size != PL5_FILE_SIZE) return false;
@@ -72,20 +85,7 @@ bool pl5_decode(const uint8_t *data, size_t size, PL5Image *out) {
 
     int si = 0, di = 0;
     while (si + 4 < (int)size) {
-        uint8_t s0 = data[si];
-        uint8_t s1 = data[si + 1];
-        uint8_t s2 = data[si + 2];
-        uint8_t s3 = data[si + 3];
-        uint8_t s4 = data[si + 4];
-
-        out->pixel_data[di + 0] = s0 & 0x1F;
-        out->pixel_data[di + 1] = s1 & 0x1F;
-        out->pixel_data[di + 2] = ((s0 >> 5) & 0x07) | ((s1 >> 3) & 0x18);
-        out->pixel_data[di + 3] = ((s2 << 1) | ((s1 >> 5) & 1)) & 0x1F;
-        out->pixel_data[di + 4] = s3 & 0x1F;
-        out->pixel_data[di + 5] = ((s2 >> 6) & 0x03) | ((s3 >> 3) & 0x1C);
-        out->pixel_data[di + 6] = s4 & 0x1F;
-        out->pixel_data[di + 7] = ((s2 >> 4) & 0x03) | ((s4 >> 3) & 0x1C);
+        pl5_decode_group(data + si, out->pixel_data + di);
 
         si += 5;
         di += 8;

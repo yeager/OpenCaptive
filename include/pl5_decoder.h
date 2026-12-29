@@ -19,6 +19,8 @@ typedef struct {
     size_t data_size;
 } PL5Image;
 
+/* Expand one packed five-byte group in source order. */
+void pl5_decode_group(const uint8_t source[5], uint8_t pixels[8]);
 bool pl5_decode(const uint8_t *data, size_t size, PL5Image *out);
 void pl5_free(PL5Image *img);
 

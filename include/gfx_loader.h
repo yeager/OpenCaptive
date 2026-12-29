@@ -14,6 +14,7 @@ typedef struct {
        background; compositor commands can therefore use this array directly
        as a per-pixel mask without guessing from RGB values. */
     uint8_t  *indices;  // Original palette indices, 320x200
+    uint8_t  *packed;   // Original PL5 bytes for byte-addressed panel copies
     int       width;
     int       height;
     char      name[32];
