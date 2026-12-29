@@ -8880,13 +8880,45 @@ static void captive_trace_placement_selection(const GameState *gs,
             (unsigned)inactive, (unsigned)active_matches, (unsigned)matching_directions);
 }
 
-/* Finish the non-dispatch portions of a live tick during a walking audit.
- * The scheduler advances the tick before this point. Bound groups move in
- * the scheduler, while combat still runs for unbound actors in play. */
-static void captive_audit_finish_tick(GameState *walk, CreatureList *actors, uint16_t frame) {
+/* Walking audits keep the current dungeon checkpoint. Stop if the live
+ * dispatcher would replace it, leaving reentry to the dedicated edge check. */
+static bool captive_audit_finish_tick(GameState *walk, CreatureList *actors, uint16_t frame) {
     game_state_tick_move_cooldown(walk);
-    captive_native_update_camera(walk, frame);
+    if (!walk->captive_runtime.navigation_dirty)
+        (void)game_state_captive_mark_return_edge(walk);
+    if (walk->captive_runtime.navigation_dirty) {
+        uint16_t phase;
+        switch (walk->captive_gm_cx) {
+            case 0u: case 1u: phase = 3u; break;
+            case 2u: phase = 1u; break;
+            case 6u: phase = 2u; break;
+            default: return false;
+        }
+        CaptiveNavigationReturnState state = {
+            .dirty = walk->captive_runtime.navigation_dirty, .phase = phase,
+            .return_phase = walk->captive_runtime.return_clock.phase,
+            .context = walk->captive_runtime.return_context,
+            .result = walk->captive_runtime.return_result,
+            .route_aux = walk->captive_runtime.route_aux,
+            .selector = walk->captive_gm_cx,
+            .special_counter = walk->captive_runtime.special_counter,
+            .marked_count = walk->captive_marked_count,
+            .point_index = walk->captive_route_index, .seed = (uint16_t)walk->mission_seed
+        };
+        CaptiveNavigationPointSets points = captive_holamap.navigation_points;
+        CaptiveNavigationReturnBoundary boundary = captive_navigation_return_dispatch(&points, &state);
+        if (boundary != CAPTIVE_RETURN_SELECT && boundary != CAPTIVE_RETURN_REFRESH &&
+            boundary != CAPTIVE_RETURN_CLEAR_CONTEXT) return false;
+    }
+    bool saved_edge = captive_edge_recovery;
+    captive_edge_recovery = false;
+    PuzzleList local_puzzles = {0};
+    CaptiveWorldDispatch dispatch = captive_native_finish_world_tick(walk, actors, &local_puzzles,
+                                                                       NULL, frame);
+    captive_edge_recovery = saved_edge;
+    if (dispatch != CAPTIVE_WORLD_CONTINUE) return false;
     (void)combat_native_tick(actors, walk);
+    return walk->mode == STATE_GAME;
 }
 
 static bool captive_check_audit_tick(void) {
@@ -8901,12 +8933,12 @@ static bool captive_check_audit_tick(void) {
     walk->move_cooldown = 2u;
     walk->droids[0].hp = 10;
     walk->droids[0].poison_timer = 2;
-    captive_audit_finish_tick(walk, actors, 0u);
-    bool ok = walk->move_cooldown == 1u && walk->droids[0].hp == 8 &&
+    bool ok = captive_audit_finish_tick(walk, actors, 0u) &&
+              walk->move_cooldown == 1u && walk->droids[0].hp == 8 &&
               walk->droids[0].poison_timer == 1;
     walk->tick = 11u;
-    captive_audit_finish_tick(walk, actors, 0u);
-    ok = ok && walk->move_cooldown == 0u && walk->droids[0].hp == 8 &&
+    ok = ok && captive_audit_finish_tick(walk, actors, 0u) &&
+         walk->move_cooldown == 0u && walk->droids[0].hp == 8 &&
          walk->droids[0].poison_timer == 1;
     free(actors);
     free(walk);
@@ -8949,7 +8981,7 @@ static bool captive_replay_setup_wait(GameState *walk, CaptiveDungeonBridge *bri
             }
             return false;
         }
-        captive_audit_finish_tick(walk, actors, frame);
+        if (!captive_audit_finish_tick(walk, actors, frame)) return false;
     }
     return true;
 }
@@ -12600,7 +12632,7 @@ static bool captive_check_native_step(GameState *walk, int dx, int dy,
             }
             return false;
         }
-        captive_audit_finish_tick(walk, actors, frame);
+        if (!captive_audit_finish_tick(walk, actors, frame)) return false;
     } while (walk->move_cooldown);
     Direction facing = dx == 1 ? DIR_EAST : dx == -1 ? DIR_WEST :
                        dy == 1 ? DIR_SOUTH : DIR_NORTH;
