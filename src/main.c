@@ -14208,6 +14208,8 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     }
     unsigned return_recoveries = 0u, return_adjustments = 0u;
     unsigned return_attempts = 0u;
+    unsigned return_retreats = 0u;
+    int previous_x = -1, previous_y = -1;
     while (ok && length && return_attempts++ < MAP_WIDTH * MAP_HEIGHT) {
         if (live && captive_audit_start_adjacent_carving(walk, bridge)) {
             /* The command changes terrain on later ticks. Walking the old
@@ -14236,6 +14238,13 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                 ok = false;
                 break;
             }
+            /* Give a narrow corridor room to clear before exhausting the
+             * full wait budget at the same position. */
+            if (ticks >= 31u && return_retreats < 16u && previous_x >= 0 &&
+                abs(previous_x - walk->party_x) + abs(previous_y - walk->party_y) == 1 &&
+                game_state_can_move_party(walk, previous_x - walk->party_x,
+                                          previous_y - walk->party_y))
+                break;
             /* A different corridor may open before the selected cell does.
              * Follow it from the actual tick state instead of waiting for a
              * marker that can remain in place indefinitely. */
@@ -14264,6 +14273,38 @@ static bool captive_check_phase_three_edge(const GameState *gs,
             }
             if (captive_waypoint_blocker_hint(walk, moving))
                 printf("Native point %u occupied return waypoint hint verified\n", walk->captive_route_index);
+            /* A moving occupant can be held in a narrow corridor by the
+             * party. Step back through the last walked cell so the native
+             * simulation can advance it, then plan from the new position. */
+            if (return_retreats < 16u && previous_x >= 0 &&
+                abs(previous_x - walk->party_x) + abs(previous_y - walk->party_y) == 1 &&
+                game_state_can_move_party(walk, previous_x - walk->party_x,
+                                          previous_y - walk->party_y)) {
+                int rx = previous_x - walk->party_x, ry = previous_y - walk->party_y;
+                if (getenv("OPEN_CAPTIVE_TRACE_RETURN_PATH"))
+                    fprintf(stderr, "Return retreat: from=(%d,%d) delta=(%d,%d)\n",
+                            walk->party_x, walk->party_y, rx, ry);
+                previous_x = previous_y = -1;
+                ++return_retreats;
+                if (!captive_check_native_step(walk, rx, ry, bridge, moving)) {
+                    ok = false;
+                    break;
+                }
+                ++steps;
+                if (every_step_save && !captive_route_check_save_roundtrip(walk, moving, puzzles,
+                        gs->captive_route_index)) {
+                    save_failed = true;
+                    ok = false;
+                    break;
+                }
+                if (every_step_save) ++return_saves;
+                ok = captive_check_replan(walk, moving, goal, path, &length, true) && length > 0u;
+                for (unsigned tick = 0u; !ok && tick < wait_limit; ++tick) {
+                    if (!captive_replay_setup_wait(walk, bridge, moving, 1u)) break;
+                    ok = captive_check_replan(walk, moving, goal, path, &length, true) && length > 0u;
+                }
+                continue;
+            }
             ok = false;
         }
         if (ok && live && !game_state_can_move_party(walk, sx, sy)) {
@@ -14278,8 +14319,12 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                         (unsigned)walk->captive_runtime.return_clock.phase);
             }
         }
-        if (ok) ok = captive_check_native_step(walk, pos % MAP_WIDTH - walk->party_x,
-            pos / MAP_WIDTH - walk->party_y, bridge, moving);
+        if (ok) {
+            int from_x = walk->party_x, from_y = walk->party_y;
+            ok = captive_check_native_step(walk, pos % MAP_WIDTH - from_x,
+                pos / MAP_WIDTH - from_y, bridge, moving);
+            if (ok) { previous_x = from_x; previous_y = from_y; }
+        }
         if (ok && live) ++steps;
         if (ok && every_step_save) {
             ok = captive_route_check_save_roundtrip(walk, moving, puzzles,

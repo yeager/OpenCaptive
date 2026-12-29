@@ -5850,3 +5850,10 @@ and verifies successful discoveries through save and reload.
 
 The save/load test uses process-specific filenames, allowing concurrent
 test runs in the same build directory.
+
+The live return-walk verifier now backs up through the last walked cell
+when a corridor remains occupied for 32 ticks. It advances the native
+simulation and replans from the actual position. Seed 512, point 64 now
+reaches the return edge with the full 4096-tick wait budget. This is a
+verifier improvement and does not establish a natural campaign reentry.
+The occupied setup goals on seed 65535, points 59 and 113 remain unresolved.
