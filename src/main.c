@@ -1024,6 +1024,17 @@ static bool captive_flow_push_canvas_click(const OpenCaptiveRenderer *renderer,
                                             SDL_BUTTON_LEFT);
 }
 
+/* Drive the visible touch keyboard through the SDL pointer path. */
+static bool captive_flow_push_touch_name_key(const OpenCaptiveRenderer *renderer, int key) {
+    for (int y = 48; y < 152; y += 26)
+        for (int x = 10; x < 310; x += 30)
+            if (droid_ui_touch_name_key_at(x + 1, y + 1) == key)
+                return captive_flow_push_canvas_click(renderer, (float)x + 1.5f, (float)y + 1.5f);
+    if (key == 0x0d) return captive_flow_push_canvas_click(renderer, 80.5f, 179.5f);
+    if (key == 0x1b) return captive_flow_push_canvas_click(renderer, 230.5f, 179.5f);
+    return false;
+}
+
 static bool captive_flow_push_probe_handoff(const OpenCaptiveRenderer *renderer,
                                             float end_x, float end_y) {
     SDL_Event start, via, end, motion = {0};
@@ -17902,10 +17913,13 @@ static void captive_droid_name_handle_text(DroidUIState *ui, GameState *gs,
     }
 }
 
+static bool captive_touch_pause_enabled(void);
+
 static void captive_droid_name_sync_input(SDL_Window *window, const DroidUIState *ui,
                                          const GameState *gs, bool *active) {
     bool wanted = gs->game_type == GAME_CAPTIVE && gs->mode == STATE_INVENTORY &&
-                  ui->entering_name && captive_password_dialog.result != CAPTIVE_DIALOG_OPEN;
+                  ui->entering_name && !captive_touch_pause_enabled() &&
+                  captive_password_dialog.result != CAPTIVE_DIALOG_OPEN;
     if (wanted && !*active) *active = SDL_StartTextInput(window);
     else if (!wanted && *active) {
         SDL_StopTextInput(window);
@@ -24274,7 +24288,21 @@ int main(int argc, char *argv[]) {
                 captive_flow_check_stage = 17u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 17u && droid_ui.entering_name) {
-                if (!captive_flow_chip_cancel_checked) {
+                if (captive_touch_pause_enabled()) {
+                    if (!captive_flow_chip_cancel_checked) {
+                        pushed = captive_flow_push_touch_name_key(&renderer, 'X') &&
+                            captive_flow_push_touch_name_key(&renderer, 0x1b);
+                        if (pushed) captive_flow_check_stage = 260u;
+                    } else {
+                        const char *name = captive_flow_check_names[captive_flow_check_droid];
+                        pushed = captive_flow_push_touch_name_key(&renderer, 'X') &&
+                            captive_flow_push_touch_name_key(&renderer, 0x08);
+                        for (const char *p = name; pushed && *p; ++p)
+                            pushed = captive_flow_push_touch_name_key(&renderer, *p);
+                        pushed = pushed && captive_flow_push_touch_name_key(&renderer, 0x0d);
+                        if (pushed) captive_flow_check_stage = 18u;
+                    }
+                } else if (!captive_flow_chip_cancel_checked) {
                     pushed = captive_flow_push_text("x") &&
                         captive_flow_push_canvas_click(&renderer, 210.0f, 122.0f);
                     if (pushed) captive_flow_check_stage = 260u;
@@ -26641,11 +26669,33 @@ int main(int argc, char *argv[]) {
                 droid_ui.entering_name && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                 event.button.button == SDL_BUTTON_LEFT) {
                 float x, y;
-                if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y))
-                    (void)droid_ui_name_click(&droid_ui, &gs, (int)x, (int)y);
+                if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y)) {
+                    if (captive_touch_pause_enabled()) {
+                        int key = droid_ui_touch_name_key_at((int)x, (int)y);
+                        if (key) (void)droid_ui_name_key(&droid_ui, &gs, key);
+                    } else {
+                        (void)droid_ui_name_click(&droid_ui, &gs, (int)x, (int)y);
+                    }
+                }
                 captive_droid_name_sync_input(renderer.window, &droid_ui, &gs,
                                               &droid_name_text_active);
                 continue;
+            }
+            if (gs.mode == STATE_INVENTORY && gs.game_type == GAME_CAPTIVE &&
+                droid_ui.entering_name && captive_touch_pause_enabled()) {
+                if (event.type == SDL_EVENT_KEY_DOWN) {
+                    SDL_Keycode key = event.key.key;
+                    int input = key == SDLK_ESCAPE ? 0x1b : key == SDLK_BACKSPACE ? 0x08 :
+                        (key == SDLK_RETURN || key == SDLK_KP_ENTER) ? 0x0d :
+                        (key >= 32 && key < 127) ? (int)key : 0;
+                    if (input) (void)droid_ui_name_key(&droid_ui, &gs, input);
+                    continue;
+                }
+                if (event.type == SDL_EVENT_KEY_UP || event.type == SDL_EVENT_TEXT_INPUT)
+                    continue;
+                if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+                    event.type == SDL_EVENT_WINDOW_MINIMIZED)
+                    (void)droid_ui_name_key(&droid_ui, &gs, 0x1b);
             }
             if (droid_name_text_active) {
                 if (event.type == SDL_EVENT_TEXT_INPUT) {
@@ -31604,6 +31654,10 @@ int main(int argc, char *argv[]) {
             (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT))
             captive_draw_touch_navigation(framebuffer, gs.mode,
                                            captive_orbit_resume_available(&gs));
+        if (captive_touch_pause_enabled() && gs.game_type == GAME_CAPTIVE &&
+            gs.mode == STATE_INVENTORY && droid_ui.entering_name)
+            droid_ui_render_touch_name(&droid_ui, framebuffer,
+                                       CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
         renderer_present(&renderer, framebuffer);
         if (config.fps_limit > 0 || custom.speed_control) {
             uint64_t elapsed = SDL_GetTicks() - frame_started;

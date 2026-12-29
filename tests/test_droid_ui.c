@@ -249,6 +249,33 @@ static void test_captive_chip_drop_on_head(void) {
     assert(!droid_ui_drop_chip_on_head(&ui, &gs, 0, 3, 30, 48));
 }
 
+static void test_touch_name_keyboard(void) {
+    const char keys[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -";
+    for (int i = 0; i < 39; ++i) {
+        int x = 10 + (i % 10) * 30, y = 48 + (i / 10) * 26;
+        assert(droid_ui_touch_name_key_at(x, y) == (i == 38 ? 8 : keys[i]));
+        assert(droid_ui_touch_name_key_at(x + 27, y + 23) == (i == 38 ? 8 : keys[i]));
+        assert(!droid_ui_touch_name_key_at(x + 28, y));
+        assert(!droid_ui_touch_name_key_at(x, y + 24));
+    }
+    assert(!droid_ui_touch_name_key_at(280, 130));
+    assert(!droid_ui_touch_name_key_at(9, 48));
+    assert(droid_ui_touch_name_key_at(10, 164) == 13);
+    assert(droid_ui_touch_name_key_at(166, 164) == 27);
+    assert(!droid_ui_touch_name_key_at(154, 164));
+    assert(!droid_ui_touch_name_key_at(10, 194));
+    DroidUIState ui;
+    droid_ui_init(&ui, 0);
+    static uint32_t pixels[320 * 200];
+    pixels[0] = 123;
+    droid_ui_render_touch_name(&ui, pixels, 320, 200);
+    assert(pixels[0] == 123);
+    ui.entering_name = true;
+    droid_ui_render_touch_name(&ui, pixels, 320, 200);
+    assert(pixels[0] == 0xFF0A0A2A);
+    assert(pixels[48 * 320 + 10] == 0xFF222266);
+}
+
 static void test_captive_name_dialog_buttons(void) {
     static GameState gs;
     memset(&gs, 0, sizeof(gs));
@@ -998,6 +1025,7 @@ int main(void) {
     test_captive_carried_chip_transaction();
     test_captive_primary_packed_chip();
     test_captive_chip_drop_on_head();
+    test_touch_name_keyboard();
     test_captive_name_dialog_buttons();
     test_pending_chip_removed_before_socket_selection();
     test_inactive_ui_cannot_mutate_state();

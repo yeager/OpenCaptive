@@ -248,7 +248,9 @@ focus until you pan manually or select a flight.
 Returning to orbit from the dungeon centers the retained landing point,
 even if you browsed elsewhere on the dungeon map.
 The buttons are also available on desktop by setting
-`OPEN_CAPTIVE_TOUCH_CONTROLS=1`.
+`OPEN_CAPTIVE_TOUCH_CONTROLS=1`. The character name dialog also provides
+a touch keyboard with letters, digits, space, hyphen and delete. Use
+**CONFIRM** to accept the name or **CANCEL** to return without saving it.
 
 ### Movement
 
