@@ -5842,3 +5842,11 @@ The return-edge interaction audit also accepts independently clickable
 south-facing commands, doors and shops when present on the generated map.
 The expanded walking sweep still has unresolved occupied-cell cases,
 including seed 512, point 64 and seed 65535, points 59 and 113.
+
+Password discoveries now commit only after the dungeon redraw succeeds.
+A failed passage redraw preserves the one-use record, discovery mask and
+waypoint. The local password flow checks rollback with an unavailable module
+and verifies successful discoveries through save and reload.
+
+The save/load test uses process-specific filenames, allowing concurrent
+test runs in the same build directory.

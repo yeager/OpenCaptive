@@ -5020,6 +5020,40 @@ static bool captive_redraw_live_passage_at_party(GameState *gs, uint8_t source,
         captive_runtime_module_size, &creatures, &opened) && opened;
 }
 
+/* A failed redraw must leave the one-use record and discovery available.
+ * Passage effects already stage actor changes until their own commit. */
+static bool captive_commit_landing_password(GameState *gs, unsigned record,
+                                             uint16_t position, bool *discovered) {
+    if (!gs || !discovered || record >= 2u || !gs->captive_runtime_active ||
+        gs->current_level != 0 || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return false;
+    GameState *staged = malloc(sizeof(*staged));
+    if (!staged) return false;
+    *staged = *gs;
+    staged->captive_runtime.landing_record_used |= (uint8_t)(1u << record);
+    bool found = captive_landing_discover(&staged->captive_discovery_mask, true);
+    const MapCell *cell = &staged->levels[0].cells[staged->party_y][staged->party_x];
+    bool redraw_ok;
+    if ((cell->captive_code & 0x7eu) == 0x22u) {
+        size_t data = 0x0e3fu * 16u;
+        redraw_ok = captive_runtime_module && captive_runtime_module_size > data + 0x9c72u &&
+            captive_redraw_live_passage_at_party(staged, captive_runtime_module[data + 0x9c71u],
+                captive_runtime_module[data + 0x9c72u]);
+    } else {
+        redraw_ok = game_state_captive_redraw_party_cell(staged, captive_runtime_module,
+                                                          captive_runtime_module_size);
+    }
+    if (redraw_ok) {
+        *gs = *staged;
+        *discovered = found;
+        captive_clear_interaction_waypoint(position);
+        if (captive_holamap.seed == gs->mission_seed)
+            holamap_set_discovery_mask(&captive_holamap, gs->captive_discovery_mask);
+    }
+    free(staged);
+    return redraw_ok;
+}
+
 static void captive_finish_landing_password(GameState *gs) {
     int record = captive_password_pending_record;
     captive_password_pending_record = -1;
@@ -5027,29 +5061,11 @@ static void captive_finish_landing_password(GameState *gs) {
     if (captive_password_dialog.result == CAPTIVE_DIALOG_ACCEPTED &&
         captive_password_dialog.event.event == 0x5bu &&
         captive_password_dialog.event.records[record] == UINT16_MAX) {
-        if (gs->current_level != 0 || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
-            gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return;
-        gs->captive_runtime.landing_record_used |= (uint8_t)(1u << record);
-        captive_clear_interaction_waypoint(captive_password_dialog.event.position);
         /* CAPPO 90FC handles 5Bh by setting the first undiscovered mask
          * bit. It does not place an item on the dungeon floor. */
-        bool discovered = captive_landing_discover(&gs->captive_discovery_mask, true);
-        if (captive_holamap.seed == gs->mission_seed)
-            holamap_set_discovery_mask(&captive_holamap, gs->captive_discovery_mask);
-        /* 7831 jumps to 71A1 at the party position. Complete its
-         * map effects before the next native simulation tick. */
-        bool redraw_ok;
-        const MapCell *cell = &gs->levels[0].cells[gs->party_y][gs->party_x];
-        if ((cell->captive_code & 0x7eu) == 0x22u) {
-            size_t data = 0x0e3fu * 16u;
-            redraw_ok = captive_runtime_module && captive_runtime_module_size > data + 0x9c72u &&
-                captive_redraw_live_passage_at_party(gs, captive_runtime_module[data + 0x9c71u],
-                    captive_runtime_module[data + 0x9c72u]);
-        } else {
-            redraw_ok = game_state_captive_redraw_party_cell(gs, captive_runtime_module,
-                                                              captive_runtime_module_size);
-        }
-        if (!redraw_ok) {
+        bool discovered;
+        if (!captive_commit_landing_password(gs, (unsigned)record,
+                captive_password_dialog.event.position, &discovered)) {
             captive_show_notice(_("Dungeon redraw could not be completed."), 0xFFFFFF44);
             return;
         }
@@ -16973,6 +16989,35 @@ static bool captive_check_landing_password(const GameState *source, uint16_t ini
     if (initial_discovery == 0x03ffu) base->captive_marked_count = 10u;
     /* This generated audit fixture bypasses normal native initialization. */
     captive_apply_starting_components(base);
+    /* A missing module must not consume a password record or discovery when
+     * the party cell requires a passage redraw. */
+    *probe = *base;
+    probe->levels[0].cells[probe->party_y][probe->party_x].captive_code = 0x22u;
+    GameState *before_failure = malloc(sizeof(*before_failure));
+    if (!before_failure) { free(probe); free(base); free(work); return false; }
+    *before_failure = *probe;
+    size_t saved_module_size = captive_runtime_module_size;
+    int saved_x = captive_waypoint_x, saved_y = captive_waypoint_y;
+    uint64_t saved_session = captive_waypoint_session;
+    unsigned saved_generation = captive_map_guide_generation;
+    captive_waypoint_x = 5; captive_waypoint_y = 6;
+    captive_waypoint_session = captive_input_reset_generation;
+    captive_runtime_module_size = 0u;
+    bool untouched_discovery = false;
+    bool rejected = !captive_commit_landing_password(probe, 0u, 0x0605u, &untouched_discovery);
+    captive_runtime_module_size = saved_module_size;
+    bool rollback_ok = rejected && !untouched_discovery && !memcmp(probe, before_failure, sizeof(*probe)) &&
+        captive_waypoint_x == 5 && captive_waypoint_y == 6 &&
+        captive_waypoint_session == captive_input_reset_generation &&
+        captive_map_guide_generation == saved_generation;
+    captive_waypoint_x = saved_x; captive_waypoint_y = saved_y;
+    captive_waypoint_session = saved_session;
+    captive_map_guide_generation = saved_generation;
+    free(before_failure);
+    if (!rollback_ok) {
+        fprintf(stderr, "Landing password redraw rollback failed\n");
+        free(probe); free(base); free(work); return false;
+    }
     if (!captive_check_computer_panel(base, work)) {
         fprintf(stderr, "Native computer panel interaction failed\n");
         free(probe); free(base); free(work); return false;

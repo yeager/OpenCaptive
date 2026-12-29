@@ -15,14 +15,19 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifndef _WIN32
+#ifdef _WIN32
+#include <process.h>
+#define test_process_id _getpid
+#else
 #include <signal.h>
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#define test_process_id getpid
 #endif
 
-static const char save_path[] = "opencaptive-test-save.bin";
+/* Separate concurrent CTest runs sharing a build directory. */
+static char save_path[80];
 
 /* Convert a new save with no selected bank probe to the v24 layout. */
 static void strip_bank_probe_view(unsigned char *bytes, size_t *length) {
@@ -2601,7 +2606,9 @@ static void test_save_rejects_state_load_would_reject(void) {
 }
 
 static void test_save_header_identifies_dungeon_continue(void) {
-    const char *path = "test_captive_continue_header.sav";
+    char path[100];
+    int length = snprintf(path, sizeof(path), "%s.header", save_path);
+    assert(length > 0 && (size_t)length < sizeof(path));
     GameState gs;
     CreatureList creatures = {0};
     PuzzleList puzzles = {0};
@@ -4352,6 +4359,9 @@ static void test_native_single_actor_kill(void) {
 }
 
 int main(void) {
+    int length = snprintf(save_path, sizeof(save_path), "opencaptive-test-save-%ld.bin",
+                          (long)test_process_id());
+    assert(length > 0 && (size_t)length < sizeof(save_path));
     test_carried_floor_round_trip();
     test_native_single_actor_kill();
 #ifndef _WIN32
