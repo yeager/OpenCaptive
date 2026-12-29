@@ -463,6 +463,7 @@ direction, how to open a door or iris, and the interaction needed at a selected 
 Click a walking hint to take one ordinary step toward the waypoint. Reopen the map
 to change or clear the waypoint. Opening help or the probe map preserves it.
 Navigation help also preserves the partial flight or orbit tick when closed.
+Window focus loss and minimization preserve that tick phase as well.
 Loading a save clears the previous session's route guide. A saved waypoint
 is restored on the dungeon map without inheriting the old guide mode.
 Saving from the pause menu also preserves a waypoint when the map is closed.

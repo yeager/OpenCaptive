@@ -605,6 +605,9 @@ static GameMoveCooldownClock captive_placement_move_clock;
 static GameNativeTickClock captive_native_tick_clock;
 static int captive_disk_navigation_fraction = -1;
 static int captive_help_navigation_fraction = -1;
+static int captive_focus_navigation_fraction = -1;
+static int captive_focus_resumed_fraction = -1;
+static int captive_focus_check_fraction = -1;
 static int captive_help_resumed_fraction = -1;
 static int captive_help_check_fraction = -1;
 /* A modal may open and close between simulation frames, including after a
@@ -7316,6 +7319,7 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
 static void captive_reset_session_presentation(void) {
     captive_disk_navigation_fraction = -1;
     captive_help_navigation_fraction = -1;
+    captive_focus_navigation_fraction = -1;
     captive_disk_retry_pending = false;
     captive_abandon_confirmation = false;
     /* Guide modes belong to the previous session. A loaded waypoint is
@@ -22392,6 +22396,12 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 146u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 146u && native_navigation_focus_lost) {
+                if (captive_focus_navigation_fraction < 0) {
+                    fprintf(stderr, "Native flight focus did not capture clock phase\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_focus_check_fraction = captive_focus_navigation_fraction;
+                captive_focus_resumed_fraction = -1;
                 captive_flow_saved_flight = captive_native_flight;
                 captive_flow_check_cancel_start_ms = SDL_GetTicks();
                 captive_flow_check_stage = 147u;
@@ -22415,6 +22425,11 @@ int main(int argc, char *argv[]) {
                        captive_flow_check_stage == 30u &&
                        gs.mode == STATE_SPACE_FLIGHT &&
                        SDL_GetTicks() - captive_flow_check_cancel_start_ms >= 250u) {
+                if (captive_focus_resumed_fraction != captive_focus_check_fraction ||
+                    captive_focus_resumed_fraction < 0) {
+                    fprintf(stderr, "Native flight focus did not restore clock phase\n");
+                    running = false; exit_status = 1; break;
+                }
                 captive_flow_flight_view_scale = captive_holamap.navigation.scale;
                 const SDL_Keycode keys[] = {SDLK_MINUS};
                 pushed = captive_flow_push_keys(keys, 1u);
@@ -26184,6 +26199,20 @@ int main(int argc, char *argv[]) {
                 event.type == SDL_EVENT_WINDOW_MINIMIZED ||
                 event.type == SDL_EVENT_WINDOW_RESTORED) {
                 uint64_t now = SDL_GetTicks();
+                bool navigation_clock = gs.game_type == GAME_CAPTIVE &&
+                    !captive_live_session_active && !gs.paused && !captive_disk_dialog.open &&
+                    !runtime_popup.open && (gs.mode == STATE_SPACE_FLIGHT ||
+                    gs.mode == STATE_ORBIT || gs.mode == STATE_HOLAMAP);
+                bool losing_focus = event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+                                    event.type == SDL_EVENT_WINDOW_MINIMIZED;
+                /* Multiple window events may describe the same suspension.
+                 * Capture only the first edge, before reanchoring the clock. */
+                if (navigation_clock && losing_focus && captive_focus_navigation_fraction < 0 &&
+                    (captive_native_reveal.active || captive_native_flight_active || captive_orbit_arrived)) {
+                    captive_focus_navigation_fraction = captive_navigation_tick_fraction(
+                        captive_native_reveal.active ? captive_reveal_update_ms
+                                                     : captive_native_flight_update_ms, now);
+                }
                 if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active) {
                     /* A pause and resume can be processed before another
                      * simulation frame. Preserve the fractional dungeon tick
@@ -26198,6 +26227,19 @@ int main(int argc, char *argv[]) {
                 if (captive_native_reveal.active) captive_reveal_update_ms = now;
                 if (captive_native_flight_active || captive_orbit_arrived)
                     captive_native_flight_update_ms = now;
+                if (!native_navigation_focus_lost && !native_navigation_minimized &&
+                    captive_focus_navigation_fraction >= 0) {
+                    uint8_t fraction = (uint8_t)captive_focus_navigation_fraction;
+                    if (navigation_clock && captive_native_reveal.active)
+                        captive_reveal_update_ms = captive_navigation_reanchor_ticks(now, fraction);
+                    else if (navigation_clock && (captive_native_flight_active || captive_orbit_arrived))
+                        captive_native_flight_update_ms = captive_navigation_reanchor_ticks(now, fraction);
+                    if (navigation_clock)
+                        captive_focus_resumed_fraction = captive_navigation_tick_fraction(
+                            captive_native_reveal.active ? captive_reveal_update_ms
+                                                         : captive_native_flight_update_ms, now);
+                    captive_focus_navigation_fraction = -1;
+                }
             }
 
             /* Discard pending disk actions when focus is lost. The dungeon
