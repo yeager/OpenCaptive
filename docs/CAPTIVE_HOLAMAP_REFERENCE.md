@@ -766,6 +766,12 @@ The first-base iris sequence remains limited to its verified GM parameters.
 This does not establish how CAPPO advances the seed or mission after completing
 a base. That transition and later campaign routes still require verification.
 
+The local `captive_navigation_exe_check --landing-sweep CAPPO.EXE` exercises
+native GM entry construction for each marked route and both action flags over
+ten consecutive hypothetical navigation seeds. It also checks the interior
+handoff for entries that have a setup waypoint. The sweep reports counts only.
+These seeds and flags are test inputs, not verified campaign transitions.
+
 ### Return-state marker and seed update
 
 CAPPO's return dispatcher at 64A2..64D2 marks the selected point with flag

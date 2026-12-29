@@ -3,6 +3,7 @@
 #include "captive_cappo_spawn_data.h"
 
 #include "captive_dos_map.h"
+#include "captive_dos_map_load.h"
 #include "captive_navigation.h"
 
 #include <stdio.h>
@@ -141,6 +142,84 @@ static bool same_navigation_points(const CaptiveNavigationPointSets *a,
             return false;
     }
     return true;
+}
+
+/* Exercise the same GM entry builders used by native LAND. These are
+ * hypothetical seeds and action flags, not authenticated campaign saves. */
+static int check_landing_sweep(const char *path) {
+    size_t size = 0u;
+    uint8_t *exe = read_file(path, &size);
+    CaptiveNavigationPoint displacements[CAPTIVE_NAVIGATION_POINT_B_VARIANT_COUNT];
+    CaptiveNavigationPointSets points;
+    DungeonLevel *level = malloc(sizeof(*level));
+    uint16_t initial;
+    bool ready = exe && level && captive_cappo_navigation_data_from_exe(
+        exe, size, &initial, displacements);
+    free(exe);
+    if (!ready) {
+        free(level);
+        fprintf(stderr, "Could not decode local CAPPO navigation data\n");
+        return 1;
+    }
+    unsigned failed = 0u, setup_checked = 0u;
+    for (unsigned offset = 0u; offset < 10u; ++offset) {
+        uint16_t seed = (uint16_t)(initial + offset);
+        if (!captive_navigation_points_generate(seed, displacements, &points)) {
+            free(level);
+            return 1;
+        }
+        unsigned accepted[2] = {0u, 0u}, rejected[2] = {0u, 0u};
+        for (uint16_t route = 1u; route <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT; ++route) {
+            const CaptiveNavigationPointMetadata *marker =
+                route <= CAPTIVE_NAVIGATION_POINT_A_COUNT
+                ? &points.metadata_a[route - 1u]
+                : &points.metadata_b[route - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u];
+            if (!marker->type) continue;
+            for (unsigned action = 0u; action < 2u; ++action) {
+                CaptiveNavigationSurfaceSelection selection;
+                CaptiveNavigationGmHandoff handoff;
+                int x, y, wx, wy;
+                uint16_t target, restored;
+                bool ok = captive_navigation_surface_selection(seed, route, 0u,
+                    marker->type, action ? 2u : 0u, &selection) &&
+                    captive_navigation_gm_handoff(&selection, &handoff) &&
+                    captive_navigation_handoff_route(&points, &handoff, &restored) &&
+                    restored == route;
+                if (ok) {
+                    CaptiveDosGmParams params = {handoff.ax, handoff.bx, handoff.cx, handoff.dx};
+                    int result = handoff.cx == 2u
+                        ? captive_gm_build_level_with_waypoint(level, &params, true,
+                            &x, &y, &target, &wx, &wy)
+                        : captive_gm_build_level_with_return_target(level, &params, true,
+                            &x, &y, &target);
+                    ok = result == 0;
+                    if (ok && handoff.cx == 2u) {
+                        CaptiveNavigationGmHandoff interior;
+                        ++setup_checked;
+                        ok = captive_navigation_setup_handoff(1u, 0u,
+                            (uint16_t)wx, (uint16_t)wy, (uint16_t)wx, (uint16_t)wy,
+                            route, &handoff, &interior) &&
+                            interior.cx == 0u;
+                        if (ok) {
+                            params = (CaptiveDosGmParams){interior.ax, interior.bx,
+                                                         interior.cx, interior.dx};
+                            ok = captive_gm_build_level_with_return_target(level, &params,
+                                false, &x, &y, &target) == 0;
+                        }
+                    }
+                }
+                if (ok) ++accepted[action];
+                else { ++rejected[action]; ++failed; }
+            }
+        }
+        printf("Seed offset %u: action 1 %u accepted/%u rejected, "
+               "action 2 %u accepted/%u rejected\n", offset,
+               accepted[0], rejected[0], accepted[1], rejected[1]);
+    }
+    free(level);
+    printf("Landing sweep: %u setup continuations checked, "
+           "%u rejected generated handoffs\n", setup_checked, failed);
+    return failed ? 1 : 0;
 }
 
 static int check_flight_sweep(const char *path) {
@@ -446,6 +525,8 @@ static int report_spawn_templates(const char *path) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 3 && strcmp(argv[1], "--landing-sweep") == 0)
+        return check_landing_sweep(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--starting-components") == 0)
         return report_starting_components(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--spawn-templates") == 0)
@@ -473,7 +554,9 @@ int main(int argc, char **argv) {
                 "       %s --spawn-templates CAPPO.EXE\n"
                 "       %s --flight-route CAPPO.EXE\n"
                 "       %s --flight-sweep CAPPO.EXE\n"
+                "       %s --landing-sweep CAPPO.EXE\n"
                 "       %s --gm-handoff CAPPO.EXE MEMDUMP.BIN [navigation-DS-hex]\n",
+                argv[0],
                 argv[0],
                 argv[0],
                 argv[0],
