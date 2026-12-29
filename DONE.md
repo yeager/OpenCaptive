@@ -1,5 +1,9 @@
 # OpenCaptive — Completed work
 
+Dungeon guidance now refreshes when the destination or navigation transition
+changes within a simulation tick. The native guide check covers a target change
+without advancing the clock.
+
 Rejected LAND requests in native orbit now explain whether to find the
 landing point, find the selected route, or return to the map. The route
 check verifies that an inconsistent orbit remains unchanged after rejection.

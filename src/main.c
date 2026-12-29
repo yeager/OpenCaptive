@@ -3831,6 +3831,8 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         const bool *visible;
         uint32_t tick;
         unsigned generation, guide;
+        unsigned phase, dirty, special, selector, route_index;
+        int setup_x, setup_y, return_target;
         int x, y, direction;
         Direction facing;
         unsigned destination_kind;
@@ -3838,7 +3840,12 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
     } cache;
     if (cache.state != gs || cache.visible != visible || cache.guide != captive_map_guide ||
         cache.generation != captive_map_guide_generation || cache.x != gs->party_x ||
-        cache.y != gs->party_y || (uint32_t)(gs->tick - cache.tick) >= 8u) {
+        cache.y != gs->party_y || cache.phase != gs->captive_runtime.return_clock.phase ||
+        cache.dirty != gs->captive_runtime.navigation_dirty ||
+        cache.special != gs->captive_runtime.special_counter || cache.selector != gs->captive_gm_cx ||
+        cache.route_index != gs->captive_route_index || cache.setup_x != gs->captive_setup_x ||
+        cache.setup_y != gs->captive_setup_y || cache.return_target != gs->captive_return_target ||
+        (uint32_t)(gs->tick - cache.tick) >= 8u) {
         bool route[MAP_HEIGHT][MAP_WIDTH];
         int x, y;
         cache.direction = -1;
@@ -3877,12 +3884,20 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
          * or probe is reachable. Keep that route available after closing it. */
         bool search_allowed = captive_map_guide == 2u ? gs->captive_gm_cx == 0u :
             captive_map_guide == 3u && gs->captive_runtime.return_clock.phase <= 1u;
-        if (!cache.found && search_allowed && visible)
+        if (!cache.found && search_allowed && visible) {
             cache.found = captive_map_nearest_frontier_step(gs, visible, route, &x, &y,
                                                              &cache.direction);
+            if (cache.found) cache.destination_kind = 3u;
+        }
         cache.state = gs; cache.visible = visible; cache.tick = gs->tick;
         cache.generation = captive_map_guide_generation; cache.guide = captive_map_guide;
         cache.x = gs->party_x; cache.y = gs->party_y;
+        cache.phase = gs->captive_runtime.return_clock.phase;
+        cache.dirty = gs->captive_runtime.navigation_dirty;
+        cache.special = gs->captive_runtime.special_counter;
+        cache.selector = gs->captive_gm_cx; cache.route_index = gs->captive_route_index;
+        cache.setup_x = gs->captive_setup_x; cache.setup_y = gs->captive_setup_y;
+        cache.return_target = gs->captive_return_target;
     }
     if (!cache.found) return NULL;
     if (cache.direction >= 0 && cache.direction < 4) {
@@ -12034,6 +12049,15 @@ static bool captive_check_frontier_guide(const GameState *gs) {
     ++captive_map_guide_generation;
     ok = ok && captive_native_guide_hint(probe, visible, &step, &obstacle, &interaction) &&
         step == DIR_EAST;
+    /* A target can change within one simulation tick (for example after a
+     * restored handoff). The cached hint must follow the new destination. */
+    probe->levels[0].cells[10][9].type = CELL_FLOOR;
+    probe->levels[0].cells[10][9].captive_code = 0x20u;
+    visible[10 * MAP_WIDTH + 9] = true;
+    probe->captive_setup_x = 9;
+    ok = ok && captive_native_guide_hint(probe, visible, &step, &obstacle, &interaction) &&
+        step == DIR_WEST;
+    probe->captive_setup_x = 12;
     visible[10 * MAP_WIDTH + 12] = false;
     ++captive_map_guide_generation;
     ok = ok && captive_native_guide_hint(probe, visible, &step, &obstacle, &interaction) &&
