@@ -2951,11 +2951,25 @@ static const char *captive_waypoint_blocker_hint(const GameState *gs,
                                                const CreatureList *actors) {
     int direction = captive_waypoint_blocker_direction(gs, actors);
     if (direction < 0) return NULL;
+    if (captive_pause_can_leave_dungeon(gs))
+        return _("Waypoint blocked. Left acts, right pauses.");
     SDL_Keycode key = captive_waypoint_combat_key(gs, direction);
     if (key == SDLK_D) return _("Waypoint occupied. Tap to face it.");
     if (key == SDLK_SPACE) return _("Tap to fire.");
     if (key == SDLK_I) return _("Tap to open droid inventory.");
     return _("Tap to select armed droid.");
+}
+
+/* Keep the existing waypoint action on the left of the footer and offer
+ * the verified orbit recovery menu on the right. */
+static bool captive_blocker_pause_at(const GameState *gs, const CreatureList *actors,
+                                      float x, float y) {
+    return gs && !captive_live_session_active && !captive_sleeping &&
+        x >= 104.0f && x < 176.0f && y >= 180.0f && y < 198.0f &&
+        SDL_GetTicks() >= captive_save_notice_until && !gs->map_overlay &&
+        !captive_floor_item_hint(gs) && !captive_movement_hint(gs) &&
+        captive_waypoint_blocker_direction(gs, actors) >= 0 &&
+        captive_pause_can_leave_dungeon(gs);
 }
 
 static int captive_waypoint_blocker_hint_at(const GameState *gs, const CreatureList *actors,
@@ -9606,6 +9620,14 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                             captive_waypoint_blocker_hint_at(walk, &creatures, 80, 188) == direction &&
                             captive_waypoint_blocker_hint(walk, &creatures) != NULL &&
                             captive_check_waypoint_combat_actions(walk, direction);
+                        uint64_t notice = captive_save_notice_until;
+                        captive_save_notice_until = 0u;
+                        bool can_pause = captive_pause_can_leave_dungeon(walk);
+                        click_ok = click_ok &&
+                            !captive_blocker_pause_at(walk, &creatures, 80, 188) &&
+                            !captive_blocker_pause_at(walk, &creatures, 176, 188) &&
+                            captive_blocker_pause_at(walk, &creatures, 120, 188) == can_pause;
+                        captive_save_notice_until = notice;
                         walk->party_dir = saved_direction;
                         if (!click_ok) { ok = false; break; }
                         blocker_hint_checked = true;
@@ -9640,6 +9662,15 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                     }
                 }
                 if (goal_wait_ticks >= 4096u) {
+                    /* A permanently occupied waypoint must not strand the
+                     * player. Verify the actual pause/orbit/resume path on
+                     * a copy, while still reporting the walk as incomplete. */
+                    if (getenv("OPEN_CAPTIVE_VERIFY_ORBIT_RECOVERY")) {
+                        bool recovered = captive_check_retained_orbit_recovery(
+                            walk, &creatures, &puzzles);
+                        fprintf(stderr, "Native point %u occupied-goal orbit recovery: %s\n",
+                                gs->captive_route_index, recovered ? "verified" : "unavailable");
+                    }
                     fprintf(stderr, "Native setup goal remains occupied after %u ticks: "
                             "goal=(%d,%d) party=(%d,%d)\n", goal_wait_ticks,
                             goal % MAP_WIDTH, goal / MAP_WIDTH, walk->party_x, walk->party_y);
@@ -16425,6 +16456,18 @@ static bool captive_passage_pause_at(GameState *gs, const CreatureList *actors,
 static bool captive_open_passage_pause(GameState *gs, const CreatureList *actors,
                                        float x, float y) {
     if (!captive_passage_pause_at(gs, actors, x, y)) return false;
+    memcpy(pause_background, framebuffer, sizeof(pause_background));
+    captive_event_pause = false;
+    captive_abandon_confirmation = false;
+    pause_cursor = 3;
+    gs->mode = STATE_PAUSE;
+    gs->paused = true;
+    return true;
+}
+
+static bool captive_open_blocker_pause(GameState *gs, const CreatureList *actors,
+                                        float x, float y) {
+    if (runtime_popup.open || !captive_blocker_pause_at(gs, actors, x, y)) return false;
     memcpy(pause_background, framebuffer, sizeof(pause_background));
     captive_event_pause = false;
     captive_abandon_confirmation = false;
@@ -27199,6 +27242,10 @@ int main(int argc, char *argv[]) {
                             captive_power_hint_at(&gs, canvas_x, canvas_y)) {
                             if (captive_open_power_panel(&gs) && custom.replay_record)
                                 replay_record_input(&replay, gs.tick, CAPTIVE_REPLAY_POWER_PANEL, 0u);
+                        } else if (window_to_canvas(&renderer, event.button.x, event.button.y,
+                                             &canvas_x, &canvas_y) &&
+                            captive_open_blocker_pause(&gs, &creatures, canvas_x, canvas_y)) {
+                            native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
                         } else if (window_to_canvas(&renderer, event.button.x, event.button.y,
                                              &canvas_x, &canvas_y) &&
                             captive_waypoint_blocker_hint_at(&gs, &creatures, canvas_x, canvas_y) >= 0) {
