@@ -217,7 +217,7 @@ bool game_state_captive_redraw_passage_at_party(GameState *gs, uint8_t source,
     if (!game_state_captive_return_view_open(gs, position, &opened) || !opened)
         return false;
     uint8_t ordinal = captive_landing_passage_ordinal(gs->captive_gm_ax,
-        (uint8_t)(gs->captive_runtime.schedule.clock.random_word >> 8u), 0xffu);
+        (uint8_t)(gs->captive_runtime.schedule.clock.random_word >> 8u), 0u);
     if (!queue_passage_ordinal_values(gs, position, source, selector, ordinal))
         return false;
     CaptivePassageContinuation next;
@@ -244,8 +244,7 @@ bool game_state_captive_redraw_party_cell(GameState *gs, const uint8_t *module, 
         gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return false;
     MapCell *cell = &gs->levels[0].cells[gs->party_y][gs->party_x];
     if ((cell->captive_code & 0x7eu) == 0x22u) {
-        /* 71B1 enters 98E8 for a passage. At the party position 98E8
-         * has no adjacent-party branch and calls 985C with 929B set. */
+        /* 71B1 enters 98E8 directly for a passage, leaving 929B unchanged. */
         if (!module || size <= 0x0e3fu * 16u + 0x9c72u) return false;
         size_t data = 0x0e3fu * 16u;
         return game_state_captive_redraw_passage_at_party(gs, module[data + 0x9c71u],

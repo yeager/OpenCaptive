@@ -72,10 +72,11 @@ def main():
         record = bytes(cpu.mem_read(0x35efd, 8))
         if record != bytes((20, 12, 0x71, 0x18, actual, 4, 0x14, 1)):
             raise ValueError("Placement ring record mismatch")
-    # 71B1's 98E8 redraw at the party position skips the adjacent-party
-    # 8933 call and enters 985C with the passage gate set.
-    from unicorn.x86_const import UC_X86_REG_SI
+    # 71B1 calls 98E8 directly. It does not set 929B; the caller's
+    # current gate controls the 9887 calculation. 98E3 is a separate entry.
+    from unicorn.x86_const import UC_X86_REG_SI, UC_X86_REG_AX
     redraw = []
+    ordinals = []
 
     def observe_redraw(machine, address, size, _):
         if address == 0x18933:
@@ -84,19 +85,44 @@ def main():
             redraw.append((int.from_bytes(machine.mem_read(0x35e95, 2), "little"),
                            machine.mem_read(0x3929b, 1)[0],
                            machine.reg_read(UC_X86_REG_SI)))
+        if address == 0x16eff:
+            value = machine.reg_read(UC_X86_REG_AX)
+            ordinals.append(255 if value >> 8 else value & 255)
             machine.emu_stop()
 
     cpu.hook_add(UC_HOOK_CODE, observe_redraw)
-    for i in range(128):
+    expected_ordinals = dict(zip(cases, map(int, native)))
+    for i in range(256):
         position = ((i % 32) << 8) | (i % 64)
+        depth, high, gate = i % 18, (i * 73) & 255, (255 if i & 1 else 0)
         word(0x5e80, position & 255)
         word(0x5e82, position >> 8)
         word(0x5e95, position)
+        word(0x8d6b, 0x7cb3)
+        word(0x8d79, depth)
+        word(0x9309, high)
+        cpu.mem_write(0x3929b, bytes([gate]))
+        cpu.mem_write(0x30000 + 0x7cb3 + (position >> 8) * 64 + (position & 255), b"\x22")
+        cpu.reg_write(UC_X86_REG_AX, position)
         redraw.clear()
+        ordinals.clear()
         call(0x98e8)
-        if redraw != [(position, 255, 0x5e95)]:
+        if redraw != [(position, gate, 0x5e95)] or ordinals != [expected_ordinals[depth, high, gate]]:
             raise AssertionError("Unexpected party redraw boundary")
-    print(f"Passage placement ordinals compared={len(cases)}, party redraws=128, differences=0")
+        # A dropped item enters through 8419, which resolves the current
+        # party cell and calls 71A6 without setting the passage gate.
+        cpu.mem_write(0x3929b, b"\x00")
+        cpu.mem_write(0x30000 + 0x7cb3 + (position >> 8) * 64 + (position & 255), b"\x22")
+        # Keep the test record outside the map, which starts at DS:7CB3.
+        cpu.mem_write(0x31000, b"\x00\x5b\x00\x00")
+        cpu.reg_write(UC_X86_REG_SI, 0x1000)
+        redraw.clear()
+        ordinals.clear()
+        call(0x8419)
+        if redraw != [(position, 0, 0x5e95)] or ordinals != [expected_ordinals[depth, high, 0]]:
+            raise AssertionError(f"Unexpected dropped-item passage ordinal: {i}, {redraw}, {ordinals}")
+    print(f"Passage placement ordinals compared={len(cases)}, party redraws=256, "
+          "drop redraws=256, differences=0")
 
 
 if __name__ == "__main__":
