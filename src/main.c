@@ -5690,6 +5690,8 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
 
 /* Orbiting a retained dungeon is a resumable session. Keep its map, actors
  * and schedule alongside the orbit token when saving from this surface. */
+static void captive_render_orbit_view(const GameState *gs, uint32_t *pixels);
+
 static bool captive_save_navigation(const GameState *gs, const CreatureList *actors,
                                     const PuzzleList *level_puzzles, const char *path) {
     if (!gs || gs->mode != STATE_ORBIT || !gs->num_levels)
@@ -5730,9 +5732,13 @@ static bool captive_save_navigation(const GameState *gs, const CreatureList *act
     snapshot->captive_view_cursor_y = (uint8_t)captive_holamap.cursor_y;
     /* Apply the loader's checks before replacing a usable save, including
      * ship position and discovery consistency. */
-    if (ok) ok = captive_loaded_flight_valid(snapshot) &&
-        save_game_with_thumbnail(snapshot, actors, level_puzzles, path, framebuffer,
-                                CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    static uint32_t thumbnail[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+    if (ok) {
+        captive_render_orbit_view(gs, thumbnail);
+        ok = captive_loaded_flight_valid(snapshot) &&
+            save_game_with_thumbnail(snapshot, actors, level_puzzles, path, thumbnail,
+                                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    }
     int error = errno;
     free(snapshot);
     errno = error;
@@ -10984,8 +10990,22 @@ static bool captive_route_check_abandoned_orbit_save(const GameState *gs,
     captive_waypoint_x = gs->party_x;
     captive_waypoint_y = gs->party_y;
     captive_waypoint_session = captive_input_reset_generation;
-    bool ok = loaded && actors && puzzles && captive_save_navigation(gs, source_actors, source_puzzles, path) &&
-        load_game(loaded, actors, puzzles, path) &&
+    static uint32_t expected_view[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+    static uint32_t previous_frame[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+    static uint32_t preview[SAVE_THUMB_PIXELS];
+    captive_render_orbit_view(gs, expected_view);
+    memcpy(previous_frame, framebuffer, sizeof(previous_frame));
+    memset(framebuffer, 0, sizeof(previous_frame));
+    bool ok = loaded && actors && puzzles && captive_save_navigation(gs, source_actors, source_puzzles, path);
+    memcpy(framebuffer, previous_frame, sizeof(previous_frame));
+    if (ok) ok = save_read_thumbnail(path, preview);
+    for (int y = 0; ok && y < SAVE_THUMB_H; ++y)
+        for (int x = 0; x < SAVE_THUMB_W; ++x)
+            if (preview[y * SAVE_THUMB_W + x] !=
+                expected_view[(y * CAPTIVE_ORIGINAL_HEIGHT / SAVE_THUMB_H) *
+                              CAPTIVE_ORIGINAL_WIDTH + x * CAPTIVE_ORIGINAL_WIDTH / SAVE_THUMB_W])
+                ok = false;
+    ok = ok && load_game(loaded, actors, puzzles, path) &&
         loaded->mode == STATE_ORBIT && loaded->num_levels == 1 &&
         loaded->captive_runtime_active && loaded->captive_route_index == gs->captive_route_index &&
         loaded->party_x == gs->party_x && loaded->party_y == gs->party_y &&
@@ -20065,6 +20085,54 @@ static bool captive_check_passage_feedback(const GameState *original) {
     captive_save_notice_until = until;
     free(probe);
     return ok;
+}
+
+/* Use the same orbit composition for the live view and saved previews. */
+static void captive_render_orbit_view(const GameState *gs, uint32_t *pixels) {
+    if (!gs || !pixels) return;
+    memset(pixels, 0, CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT * sizeof(*pixels));
+    (void)captive_render_native_orbit(pixels,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    captive_draw_native_navigation_controls(pixels, true, true);
+    captive_draw_orbit_resume_button(pixels, gs);
+    draw_simple_text(pixels, CAPTIVE_ORIGINAL_WIDTH,
+        CAPTIVE_ORIGINAL_HEIGHT, 183, 161, _("L: find  Tab: browse"), 0xffccccccu, 1);
+    captive_draw_native_route_hint(pixels,
+        captive_touch_pause_enabled() && captive_orbit_resume_available(gs));
+    /* Use the same gate as the LAND input path. */
+    uint16_t landing_index;
+    CaptiveNavigationGmHandoff handoff;
+    CaptiveLandingStatus status = captive_native_landing_status(
+        gs, &landing_index, &handoff);
+    const char *label = status == CAPTIVE_LAND_READY ? _("KP9: LAND") :
+        status == CAPTIVE_LAND_RESERVED_LOCKED ? _("Special destination locked") :
+        status == CAPTIVE_LAND_SELECT_POINT ? _("L: FIND LANDING POINT") :
+        status == CAPTIVE_LAND_OTHER_ROUTE ? _("L: FIND SELECTED ROUTE") :
+        _("Landing data unavailable");
+    uint16_t selected_route;
+    if (captive_orbit_arrived &&
+        holamap_route_point_under_cursor(&captive_holamap, &selected_route) &&
+        selected_route != captive_native_flight.route_index)
+        label = captive_orbit_retarget_confirm_until &&
+            SDL_GetTicks() < captive_orbit_retarget_confirm_until &&
+            captive_orbit_retarget_confirm_route == selected_route
+            ? _("ORBIT again: discard dungeon") : _("ORBIT: selected route");
+    if (status == CAPTIVE_LAND_READY &&
+        captive_new_landing_confirmation_active(gs, landing_index))
+        label = _("LAND again: replace dungeon");
+    if (status == CAPTIVE_LAND_READY &&
+        SDL_GetTicks() < captive_landing_failure_until_ms)
+        label = captive_landing_failure_label
+            ? captive_landing_failure_label : _("Landing failed");
+    char coordinates[10], detail[48];
+    if (captive_navigation_cursor_label(captive_holamap.navigation.x,
+            captive_holamap.navigation.y, captive_holamap.navigation.scale,
+            coordinates))
+        captive_draw_navigation_panel_line(pixels, 172, coordinates,
+                                           0xFFFFFF44u);
+    if (captive_selected_target_detail(detail, sizeof(detail)))
+        captive_draw_navigation_panel_line(pixels, 180, detail, 0xFFFFFF44u);
+    captive_draw_navigation_panel_line(pixels, 190, label, 0xFFFFFF44u);
 }
 
 int main(int argc, char *argv[]) {
@@ -30396,53 +30464,14 @@ int main(int argc, char *argv[]) {
                         CAPTIVE_ORIGINAL_HEIGHT);
                 else
                 {
-                    memset(framebuffer, 0, sizeof(framebuffer));
-                    (void)captive_render_native_orbit(framebuffer,
-                        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
-                    captive_draw_native_navigation_controls(framebuffer, true, true);
-                    captive_draw_orbit_resume_button(framebuffer, &gs);
-                    draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                        CAPTIVE_ORIGINAL_HEIGHT, 183, 161, _("L: find  Tab: browse"), 0xffccccccu, 1);
-                    captive_draw_native_route_hint(framebuffer,
-                        captive_touch_pause_enabled() && captive_orbit_resume_available(&gs));
-                    /* Use the same gate as the LAND input path. */
-                    uint16_t landing_index;
-                    CaptiveNavigationGmHandoff handoff;
-                    CaptiveLandingStatus status = captive_native_landing_status(
-                        &gs, &landing_index, &handoff);
-                    if (captive_new_landing_confirm_until &&
-                        (status != CAPTIVE_LAND_READY ||
-                         landing_index != captive_new_landing_confirm_route))
-                        captive_new_landing_confirm_until = 0u;
-                    const char *label = status == CAPTIVE_LAND_READY ? _("KP9: LAND") :
-                        status == CAPTIVE_LAND_RESERVED_LOCKED ? _("Special destination locked") :
-                        status == CAPTIVE_LAND_SELECT_POINT ? _("L: FIND LANDING POINT") :
-                        status == CAPTIVE_LAND_OTHER_ROUTE ? _("L: FIND SELECTED ROUTE") :
-                        _("Landing data unavailable");
-                    uint16_t selected_route;
-                    if (captive_orbit_arrived &&
-                        holamap_route_point_under_cursor(&captive_holamap, &selected_route) &&
-                        selected_route != captive_native_flight.route_index)
-                        label = captive_orbit_retarget_confirm_until &&
-                            SDL_GetTicks() < captive_orbit_retarget_confirm_until &&
-                            captive_orbit_retarget_confirm_route == selected_route
-                            ? _("ORBIT again: discard dungeon") : _("ORBIT: selected route");
-                    if (status == CAPTIVE_LAND_READY &&
-                        captive_new_landing_confirmation_active(&gs, landing_index))
-                        label = _("LAND again: replace dungeon");
-                    if (status == CAPTIVE_LAND_READY &&
-                        SDL_GetTicks() < captive_landing_failure_until_ms)
-                        label = captive_landing_failure_label
-                            ? captive_landing_failure_label : _("Landing failed");
-                    char coordinates[10], detail[48];
-                    if (captive_navigation_cursor_label(captive_holamap.navigation.x,
-                            captive_holamap.navigation.y, captive_holamap.navigation.scale,
-                            coordinates))
-                        captive_draw_navigation_panel_line(framebuffer, 172, coordinates,
-                                                           0xFFFFFF44u);
-                    if (captive_selected_target_detail(detail, sizeof(detail)))
-                        captive_draw_navigation_panel_line(framebuffer, 180, detail, 0xFFFFFF44u);
-                    captive_draw_navigation_panel_line(framebuffer, 190, label, 0xFFFFFF44u);
+                    if (captive_new_landing_confirm_until) {
+                        uint16_t index;
+                        CaptiveNavigationGmHandoff handoff;
+                        if (captive_native_landing_status(&gs, &index, &handoff) != CAPTIVE_LAND_READY ||
+                            index != captive_new_landing_confirm_route)
+                            captive_new_landing_confirm_until = 0u;
+                    }
+                    captive_render_orbit_view(&gs, framebuffer);
                 }
                 break;
 
