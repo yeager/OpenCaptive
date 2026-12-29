@@ -210,6 +210,23 @@ static unsigned captive_shop_adjacent_option(const GameState *gs, int direction)
     return 255u;
 }
 
+/* Shop slots use the same numbering as the inventory panel. */
+static bool captive_shop_read_slot(const Droid *d, unsigned slot, uint8_t raw[4]) {
+    if (!d || !raw || !d->captive_components_valid || slot >= CAPTIVE_PROBE_TOTAL_SLOTS)
+        return false;
+    if (slot >= 10u) memcpy(raw, d->captive_carried_extra[slot - 10u], 4u);
+    else if (d->items[slot]) {
+        if (d->captive_components[slot][1]) return false;
+        return captive_carried_item_record(d->items[slot], raw);
+    } else memcpy(raw, d->captive_components[slot], 4u);
+    return true;
+}
+
+static bool captive_shop_slot_empty(const Droid *d, unsigned slot) {
+    uint8_t raw[4];
+    return captive_shop_read_slot(d, slot, raw) && !raw[1];
+}
+
 /* Commit the purchase and placement together so a save cannot lose a held item. */
 static bool captive_shop_purchase(GameState *gs, unsigned party, unsigned slot) {
     CaptiveShopRecord record;
@@ -217,9 +234,8 @@ static bool captive_shop_purchase(GameState *gs, unsigned party, unsigned slot) 
     int droid = droid_ui_party_record(gs, (int)party);
     if (!gs || gs->game_type != GAME_CAPTIVE ||
         (captive_computer.page != 7u && captive_computer.page != 6u) ||
-        droid < 0 || slot >= 10u || !gs->droids[droid].captive_components_valid ||
-        !game_state_captive_droid_active(&gs->droids[droid]) ||
-        droid_inventory_slot_occupied(&gs->droids[droid], slot) ||
+        droid < 0 || !game_state_captive_droid_active(&gs->droids[droid]) ||
+        !captive_shop_slot_empty(&gs->droids[droid], slot) ||
         !captive_shop_record(captive_runtime_module, captive_runtime_module_size,
                              captive_shop_selected, &record) ||
         !captive_shop_available(record, gs->captive_gm_ax, captive_computer.panel) ||
@@ -231,52 +247,73 @@ static bool captive_shop_purchase(GameState *gs, unsigned party, unsigned slot) 
     unsigned price = captive_shop_quote(record, gs->captive_gm_ax,
                                         (uint16_t)captive_shop_selection, (uint16_t)captive_shop_variant);
     if (!price || gs->gold < 0 || (unsigned)gs->gold < price) return false;
-    if (raw[1] >= 11u && raw[1] <= 20u && !combat_captive_components_ready()) return false;
-    memcpy(gs->droids[droid].captive_components[slot], raw, sizeof(raw));
-    if (raw[1] >= 11u && raw[1] <= 20u)
-        combat_captive_refresh_component_energy(&gs->droids[droid]);
+    if ((slot >= 10u || raw[1] > 24u) &&
+        droid_captive_carried_count(&gs->droids[droid]) >= CAPTIVE_CARRIED_SLOT_COUNT) return false;
+    if (slot < 10u && raw[1] >= 11u && raw[1] <= 20u && !combat_captive_components_ready()) return false;
+    if (slot >= 10u) memcpy(gs->droids[droid].captive_carried_extra[slot - 10u], raw, 4u);
+    else {
+        /* Canonical carried items use the same IDs as floor pickups. */
+        uint8_t id = captive_carried_record_item(raw);
+        if (id) {
+            gs->droids[droid].items[slot] = id;
+            memset(gs->droids[droid].captive_components[slot], 0, 4u);
+        } else memcpy(gs->droids[droid].captive_components[slot], raw, 4u);
+        if (raw[1] >= 11u && raw[1] <= 20u)
+            combat_captive_refresh_component_energy(&gs->droids[droid]);
+    }
     gs->gold -= (int)price;
     return true;
 }
 
 static uint16_t captive_shop_slot_offer(const GameState *gs, unsigned party, unsigned slot) {
     int droid = droid_ui_party_record(gs, (int)party);
-    if (!gs || gs->game_type != GAME_CAPTIVE || droid < 0 || slot >= 10u ||
-        !gs->droids[droid].captive_components_valid || gs->droids[droid].items[slot] ||
-        !game_state_captive_droid_active(&gs->droids[droid])) return 0u;
+    uint8_t raw[4];
+    if (!gs || gs->game_type != GAME_CAPTIVE || droid < 0 ||
+        !game_state_captive_droid_active(&gs->droids[droid]) ||
+        !captive_shop_read_slot(&gs->droids[droid], slot, raw)) return 0u;
     return captive_shop_sell_quote(captive_runtime_module, captive_runtime_module_size,
-        gs->droids[droid].captive_components[slot], gs->captive_gm_ax, captive_computer.panel);
+        raw, gs->captive_gm_ax, captive_computer.panel);
 }
 
 static bool captive_shop_sell_slot(GameState *gs, unsigned party, unsigned slot) {
     uint16_t offer = captive_shop_slot_offer(gs, party, slot);
     int droid = droid_ui_party_record(gs, (int)party);
     if (!offer || droid < 0 || gs->gold < 0 || gs->gold > 65500 - (int)offer) return false;
-    memset(gs->droids[droid].captive_components[slot], 0, 4u);
+    if (slot >= 10u) memset(gs->droids[droid].captive_carried_extra[slot - 10u], 0, 4u);
+    else {
+        gs->droids[droid].items[slot] = 0u;
+        memset(gs->droids[droid].captive_components[slot], 0, 4u);
+    }
     gs->gold += (int)offer;
     return true;
 }
 
 static uint16_t captive_shop_repair_cost(const GameState *gs, unsigned party, unsigned slot) {
     int droid = droid_ui_party_record(gs, (int)party);
-    if (!gs || gs->game_type != GAME_CAPTIVE || droid < 0 || slot >= 10u ||
-        !gs->droids[droid].captive_components_valid || gs->droids[droid].items[slot] ||
-        !game_state_captive_droid_active(&gs->droids[droid])) return 0u;
+    uint8_t raw[4];
+    if (!gs || gs->game_type != GAME_CAPTIVE || droid < 0 ||
+        !game_state_captive_droid_active(&gs->droids[droid]) ||
+        !captive_shop_read_slot(&gs->droids[droid], slot, raw)) return 0u;
+    if (slot < 10u && gs->droids[droid].items[slot]) return 0u;
     return captive_shop_repair_quote(captive_runtime_module, captive_runtime_module_size,
-        gs->droids[droid].captive_components[slot], gs->captive_gm_ax, captive_computer.panel);
+        raw, gs->captive_gm_ax, captive_computer.panel);
 }
 
 static bool captive_shop_fix_slot(GameState *gs, unsigned party, unsigned slot) {
     uint16_t cost = captive_shop_repair_cost(gs, party, slot);
     int droid = droid_ui_party_record(gs, (int)party);
-    if (!cost || droid < 0 || gs->gold < (int)cost) return false;
     uint8_t repaired[4];
-    memcpy(repaired, gs->droids[droid].captive_components[slot], 4u);
-    if (!captive_shop_repair(captive_runtime_module, captive_runtime_module_size, repaired)) return false;
-    if (repaired[1] >= 11u && repaired[1] <= 20u && !combat_captive_components_ready()) return false;
-    memcpy(gs->droids[droid].captive_components[slot], repaired, 4u);
-    if (repaired[1] >= 11u && repaired[1] <= 20u)
-        combat_captive_refresh_component_energy(&gs->droids[droid]);
+    if (!cost || droid < 0 || gs->gold < (int)cost ||
+        !captive_shop_read_slot(&gs->droids[droid], slot, repaired) ||
+        !captive_shop_repair(captive_runtime_module, captive_runtime_module_size, repaired)) return false;
+    if (slot < 10u && repaired[1] >= 11u && repaired[1] <= 20u && !combat_captive_components_ready())
+        return false;
+    if (slot >= 10u) memcpy(gs->droids[droid].captive_carried_extra[slot - 10u], repaired, 4u);
+    else {
+        memcpy(gs->droids[droid].captive_components[slot], repaired, 4u);
+        if (repaired[1] >= 11u && repaired[1] <= 20u)
+            combat_captive_refresh_component_energy(&gs->droids[droid]);
+    }
     gs->gold -= (int)cost;
     return true;
 }
@@ -303,7 +340,13 @@ static void captive_close_computer(GameState *gs) {
 
 /* Replay and keyboard use the same common controls as the pointer. */
 static bool captive_computer_command(GameState *gs, unsigned command) {
-    if (!captive_computer.panel || command > 67u) return false;
+    if (!captive_computer.panel || command > 68u) return false;
+    if (command == 68u) {
+        if (!captive_shop_placing) return false;
+        unsigned next = (captive_shop_slot / 10u + 1u) * 10u;
+        captive_shop_slot = next < CAPTIVE_PROBE_TOTAL_SLOTS ? next : 0u;
+        return true;
+    }
     if (command >= 49u) {
         if (!gs || captive_shop_placing) return false;
         if (command <= 58u && captive_computer.page == 5u) {
@@ -342,8 +385,8 @@ static bool captive_computer_command(GameState *gs, unsigned command) {
             if (!captive_shop_placing) return false;
             if (command == 29u) captive_shop_droid = (captive_shop_droid + 3u) % 4u;
             if (command == 30u) captive_shop_droid = (captive_shop_droid + 1u) % 4u;
-            if (command == 31u) captive_shop_slot = (captive_shop_slot + 9u) % 10u;
-            if (command == 32u) captive_shop_slot = (captive_shop_slot + 1u) % 10u;
+            if (command == 31u) captive_shop_slot = (captive_shop_slot + CAPTIVE_PROBE_TOTAL_SLOTS - 1u) % CAPTIVE_PROBE_TOTAL_SLOTS;
+            if (command == 32u) captive_shop_slot = (captive_shop_slot + 1u) % CAPTIVE_PROBE_TOTAL_SLOTS;
             if (command == 33u) {
                 if (captive_computer.page == 2u) {
                     if (!captive_shop_sell_slot(gs, captive_shop_droid, captive_shop_slot)) return false;
@@ -355,7 +398,11 @@ static bool captive_computer_command(GameState *gs, unsigned command) {
             }
             if (command == 34u) captive_shop_placing = false;
             if (command >= 35u && command <= 38u) captive_shop_droid = command - 35u;
-            if (command >= 39u && command <= 48u) captive_shop_slot = command - 39u;
+            if (command >= 39u && command <= 48u) {
+                unsigned slot = (captive_shop_slot / 10u) * 10u + command - 39u;
+                if (slot >= CAPTIVE_PROBE_TOTAL_SLOTS) return false;
+                captive_shop_slot = slot;
+            }
         }
         return true;
     }
@@ -16724,6 +16771,15 @@ static bool captive_check_shop_service(GameState *probe, bool repair) {
             bool ok = probe->gold == (repair ? 0 : (int)offer) &&
                 !memcmp(probe->droids[d].captive_components[0], expected, 4u) &&
                 !captive_shop_placing && captive_computer.page == (repair ? 3u : 2u);
+            memcpy(probe->droids[d].captive_carried_extra[22], raw, 4u);
+            probe->gold = repair ? (int)offer : 0;
+            ok = ok && captive_computer_command(probe, 28u) &&
+                captive_computer_command(probe, 35u + party) &&
+                captive_computer_command(probe, 68u) && captive_computer_command(probe, 68u) &&
+                captive_computer_command(probe, 68u) && captive_computer_command(probe, 41u) &&
+                captive_computer_command(probe, 33u) &&
+                probe->gold == (repair ? 0 : (int)offer) &&
+                !memcmp(probe->droids[d].captive_carried_extra[22], expected, 4u);
             probe->droids[d] = previous;
             probe->gold = gold;
             return ok;
@@ -16834,8 +16890,32 @@ static bool captive_check_shop_purchase(GameState *probe) {
         captive_computer.page = 7u;
         probe->gold = (int)price;
         bool rejected = !captive_shop_purchase(probe, party, slot) && probe->gold == (int)price;
+        /* Exercise the last carried page through the same commands as the UI. */
+        Droid saved = probe->droids[d];
+        memset(probe->droids[d].items, 0, sizeof(probe->droids[d].items));
+        memset(probe->droids[d].captive_components, 0, sizeof(probe->droids[d].captive_components));
+        memset(probe->droids[d].captive_carried_extra, 0, sizeof(probe->droids[d].captive_carried_extra));
+        probe->gold = (int)price;
+        bool bank = captive_computer_command(probe, 28u) &&
+            captive_computer_command(probe, 35u + party) &&
+            captive_computer_command(probe, 68u) && captive_computer_command(probe, 68u) &&
+            captive_computer_command(probe, 68u) && captive_computer_command(probe, 41u) &&
+            captive_shop_slot == 32u && !captive_computer_command(probe, 42u) &&
+            captive_computer_command(probe, 33u) && !probe->gold &&
+            !memcmp(probe->droids[d].captive_carried_extra[22], expected, 4u);
+        if (bank) {
+            probe->droids[d].items[0] = ITEM_ID_DROID_CHIP;
+            for (unsigned n = 0u; n < CAPTIVE_CARRIED_SLOT_COUNT; ++n)
+                probe->droids[d].captive_carried_extra[n][1] = 42u;
+            memset(probe->droids[d].captive_carried_extra[21], 0, 4u);
+            probe->gold = (int)price;
+            captive_computer.page = 7u;
+            bank = !captive_shop_purchase(probe, party, 31u) && probe->gold == (int)price;
+        }
+        probe->droids[d] = saved;
+        captive_shop_placing = false;
         captive_computer.page = 1u;
-        return committed && rejected;
+        return committed && rejected && bank;
     }
     return false;
 }
@@ -17446,18 +17526,21 @@ static void captive_computer_render(const GameState *gs, uint32_t *fb, int w, in
             draw_simple_text(fb, w, h, x, 90, text, 0xffaaffbbu, 1);
         }
         int droid = droid_ui_party_record(gs, (int)captive_shop_droid);
-        for (unsigned i = 0; i < 10u; ++i) {
+        unsigned first = (captive_shop_slot / 10u) * 10u;
+        snprintf(text, sizeof(text), _("[Page %u]"), first / 10u + 1u);
+        draw_simple_text(fb, w, h, 248, 80, text, 0xffaaffbbu, 1);
+        for (unsigned i = 0; i < 10u && first + i < CAPTIVE_PROBE_TOTAL_SLOTS; ++i) {
+            unsigned slot = first + i;
             int x = 80 + (int)(i / 5u) * 112, y = 101 + (int)(i % 5u) * 8;
-            if (i == captive_shop_slot) draw_rect(fb, w, h, x, y, 108, 8, 0xff245037u);
-            bool occupied = droid < 0 || !gs->droids[droid].captive_components_valid ||
-                droid_inventory_slot_occupied(&gs->droids[droid], i);
+            if (slot == captive_shop_slot) draw_rect(fb, w, h, x, y, 108, 8, 0xff245037u);
+            bool occupied = droid < 0 || !captive_shop_slot_empty(&gs->droids[droid], slot);
             if (fixing)
-                snprintf(text, sizeof(text), _("Slot %u: %u"), i + 1u,
-                         (unsigned)captive_shop_repair_cost(gs, captive_shop_droid, i));
+                snprintf(text, sizeof(text), _("Slot %u: %u"), slot + 1u,
+                         (unsigned)captive_shop_repair_cost(gs, captive_shop_droid, slot));
             else if (selling)
-                snprintf(text, sizeof(text), _("Slot %u: %u"), i + 1u,
-                         (unsigned)captive_shop_slot_offer(gs, captive_shop_droid, i));
-            else snprintf(text, sizeof(text), _("Slot %u %s"), i + 1u, occupied ? _("occupied") : _("empty"));
+                snprintf(text, sizeof(text), _("Slot %u: %u"), slot + 1u,
+                         (unsigned)captive_shop_slot_offer(gs, captive_shop_droid, slot));
+            else snprintf(text, sizeof(text), _("Slot %u %s"), slot + 1u, occupied ? _("occupied") : _("empty"));
             draw_simple_text(fb, w, h, x, y, text, 0xffaaffbbu, 1);
         }
         const char *placement_status = fixing ?
@@ -17465,7 +17548,7 @@ static void captive_computer_render(const GameState *gs, uint32_t *fb, int w, in
             (captive_shop_slot_offer(gs, captive_shop_droid, captive_shop_slot) ? NULL : _("No offer")) :
             droid < 0 || !gs->droids[droid].captive_components_valid ||
             !game_state_captive_droid_active(&gs->droids[droid]) ? _("Droid unavailable") :
-            droid_inventory_slot_occupied(&gs->droids[droid], captive_shop_slot) ? _("Slot occupied") : NULL;
+            !captive_shop_slot_empty(&gs->droids[droid], captive_shop_slot) ? _("Slot occupied") : NULL;
         if (placement_status)
             draw_simple_text(fb, w, h, 80, 135, placement_status, 0xffffaa77u, 1);
         draw_simple_text(fb, w, h, 80, 143, fixing ? _("Enter: fix") : selling ? _("Enter: sell") : _("Enter: confirm"), 0xffcccc99u, 1);
@@ -25571,6 +25654,7 @@ int main(int argc, char *argv[]) {
                     }
                     if (captive_shop_placing) {
                         if (event.key.key == SDLK_ESCAPE) command = 34u;
+                        else if (event.key.key == SDLK_RIGHTBRACKET) command = 68u;
                         else if (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) command = 33u;
                         else if (event.key.key == SDLK_LEFT || event.key.key == SDLK_A) command = 29u;
                         else if (event.key.key == SDLK_RIGHT || event.key.key == SDLK_D) command = 30u;
@@ -25625,7 +25709,9 @@ int main(int argc, char *argv[]) {
                     if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y)) {
                         CaptiveComputer before = captive_computer;
                         if (captive_shop_placing) {
-                            if (y >= 90 && y < 99 && x >= 80 && x < 296)
+                            if (y >= 78 && y < 89 && x >= 248 && x < 304)
+                                command = 68u;
+                            else if (y >= 90 && y < 99 && x >= 80 && x < 296)
                                 command = 35u + ((unsigned)x - 80u) / 54u;
                             else if (y >= 101 && y < 141 && x >= 80 && x < 304)
                                 command = 39u + (((unsigned)x - 80u) / 112u) * 5u + ((unsigned)y - 101u) / 8u;
@@ -25651,7 +25737,7 @@ int main(int argc, char *argv[]) {
                         }
                     }
                 }
-                if (command <= 67u && captive_computer_command(&gs, command) && custom.replay_record)
+                if (command <= 68u && captive_computer_command(&gs, command) && custom.replay_record)
                     replay_record_input(&replay, gs.tick, CAPTIVE_REPLAY_COMPUTER, (uint8_t)command);
                 continue;
             }

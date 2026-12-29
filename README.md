@@ -590,6 +590,10 @@ energy byte. The encoding is checked with
 `python3 tools/verify_captive_energy_encoding.py /path/to/Captive_DOS_EN.zip`.
 Weapon energy cost and recharge amounts still use compatibility rules.
 
+The native computer's buy, sell and repair slot selector also covers the
+carried bank. Press ] or click the page indicator to cycle its pages.
+Purchases respect the carried-item capacity.
+
 Inventory pages can be changed with [ and ]. Drag a component between
 primary slots and carried-bank slots, or between droids using their numbered
 tabs. The destination page can be selected while holding the item. Swaps
