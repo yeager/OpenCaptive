@@ -18117,18 +18117,6 @@ static bool all_droids_dead(const GameState *gs) {
     return true;
 }
 
-/* CAPPO's disabled status is independent of the legacy scalar health.
- * Unconnected starting droids remain available for chip activation. */
-static bool captive_party_defeated(const GameState *gs) {
-    bool all_native_disabled = true;
-    for (int i = 0; i < 4; ++i)
-        all_native_disabled &= gs->droids[i].captive_components_valid &&
-                               gs->droids[i].captive_disabled;
-    if (all_native_disabled) return true;
-    for (int i = 0; i < 4; ++i)
-        if (gs->droids[i].hp_max > 0) return all_droids_dead(gs);
-    return false;
-}
 
 static void liberation_handle_input(GameState *gs, const SDL_Event *event) {
     if (event->type != SDL_EVENT_KEY_DOWN) return;
@@ -18785,7 +18773,8 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 snprintf(atk_msg, sizeof(atk_msg), _("Droid %d fires!"),
                          gs->selected_droid + 1);
                 msg_push(atk_msg, 0xFF44FF44);
-                if (all_droids_dead(gs)) gs->mode = STATE_GAMEOVER;
+                if (gs->game_type == GAME_CAPTIVE ? game_state_captive_party_defeated(gs)
+                                                : all_droids_dead(gs)) gs->mode = STATE_GAMEOVER;
             }
             return;
         case SDLK_F:
@@ -19199,7 +19188,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 }
                 msg_push(_("Fell into a pit!"), 0xFFFF4444);
                 sfx_play(&sfx, SFX_HIT);
-                if (gs->game_type == GAME_CAPTIVE ? captive_party_defeated(gs)
+                if (gs->game_type == GAME_CAPTIVE ? game_state_captive_party_defeated(gs)
                                                  : all_droids_dead(gs))
                     gs->mode = STATE_GAMEOVER;
             } else if (landed_cell == CELL_PRESSURE_PLATE) {
@@ -28444,12 +28433,12 @@ int main(int argc, char *argv[]) {
         /* Native defeat remains recoverable through the load action. Stale
          * prototype results still return to navigation. */
         if (gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active &&
-            gs.mode == STATE_GAME && captive_party_defeated(&gs)) {
+            gs.mode == STATE_GAME && game_state_captive_party_defeated(&gs)) {
             gs.mode = STATE_GAMEOVER;
             gs.paused = false;
         }
         if (gs.game_type == GAME_CAPTIVE &&
-            ((gs.mode == STATE_GAMEOVER && !captive_party_defeated(&gs)) || gs.mode == STATE_VICTORY)) {
+            ((gs.mode == STATE_GAMEOVER && !game_state_captive_party_defeated(&gs)) || gs.mode == STATE_VICTORY)) {
             captive_holamap_reset(&gs);
             gs.mode = STATE_HOLAMAP;
         }

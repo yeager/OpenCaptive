@@ -378,6 +378,7 @@ bool game_state_move_party_guarded(GameState *gs, int dx, int dy,
 /* Until Captive's health fields are mapped, a connected chip identifies an
  * active droid when no health capacity is available. */
 bool game_state_captive_droid_active(const Droid *droid);
+bool game_state_captive_party_defeated(const GameState *gs);
 /* Count damaged legs only when the legacy body slot is populated.
  * Unmapped Captive body slots start at zero and carry no health evidence. */
 unsigned game_state_captive_known_leg_damage(const Droid *droid);

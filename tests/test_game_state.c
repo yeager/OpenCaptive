@@ -2887,6 +2887,30 @@ static void test_native_component_damage(void) {
     assert(!combat_captive_configure_components(NULL, 0u));
 }
 
+static void test_captive_party_defeat_uses_native_droid_state(void) {
+    GameState gs = {0};
+    assert(!game_state_captive_party_defeated(&gs));
+    gs.droids[0].hp_max = 100;
+    gs.droids[0].hp = 0;
+    gs.droids[1].chip_installed = true;
+    gs.droids[1].captive_components_valid = true;
+    assert(game_state_captive_party_defeated(&gs) == false);
+    gs.droids[1].captive_disabled = true;
+    assert(game_state_captive_party_defeated(&gs));
+    gs.droids[0].hp = 10;
+    gs.droids[0].captive_components_valid = true;
+    gs.droids[0].captive_disabled = true;
+    assert(game_state_captive_party_defeated(&gs));
+    gs.droids[0].captive_disabled = false;
+    assert(!game_state_captive_party_defeated(&gs));
+    memset(&gs, 0, sizeof(gs));
+    for (unsigned i = 0; i < 4; ++i) {
+        gs.droids[i].captive_components_valid = true;
+        gs.droids[i].captive_disabled = true;
+    }
+    assert(game_state_captive_party_defeated(&gs));
+}
+
 static void test_captive_combat_random_is_dungeon_owned(void) {
     GameState *first = calloc(1u, sizeof(*first));
     GameState *second = calloc(1u, sizeof(*second));
@@ -4958,6 +4982,7 @@ int main(void) {
     test_native_component_damage();
     test_native_carried_disable_drop();
     test_native_component_floor_transfer();
+    test_captive_party_defeat_uses_native_droid_state();
     test_captive_combat_random_is_dungeon_owned();
     test_captive_map_route();
     test_map_route_link_landing();

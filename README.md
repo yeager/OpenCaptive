@@ -541,6 +541,8 @@ verified slot cache and condition arithmetic. Check the cache with
 This path currently uses the compatibility attack amount and a randomly
 chosen starting slot. CAPPO 8D69's disable decision is now applied after
 component damage and energy changes. Disabled droids cannot move or fire.
+Party defeat checks use native droid availability, including after firing, so
+legacy zero health cannot end a session while a connected droid remains active.
 The decision is checked with
 `python3 tools/verify_captive_disabled.py /path/to/Captive_DOS_EN.zip`.
 Saves 24 and 25 preserve the disabled flag. On disable, packed inventory

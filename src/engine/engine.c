@@ -836,6 +836,21 @@ bool game_state_captive_droid_active(const Droid *droid) {
     return droid->chip_installed;
 }
 
+/* Unconnected starting droids can still receive a chip. Native disabled
+ * records and legacy scalar health must be evaluated independently. */
+bool game_state_captive_party_defeated(const GameState *gs) {
+    if (!gs) return false;
+    bool all_native_disabled = true;
+    bool has_scalar_health = false;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        const Droid *droid = &gs->droids[i];
+        if (game_state_captive_droid_active(droid)) return false;
+        all_native_disabled &= droid->captive_components_valid && droid->captive_disabled;
+        has_scalar_health |= droid->hp_max > 0;
+    }
+    return all_native_disabled || has_scalar_health;
+}
+
 unsigned game_state_captive_known_leg_damage(const Droid *droid) {
     if (!droid) return 0u;
     unsigned count = 0u;
