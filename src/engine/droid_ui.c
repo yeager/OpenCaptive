@@ -163,6 +163,18 @@ bool droid_ui_transfer_inventory_slot(GameState *gs, int source_droid, int sourc
     uint8_t *to = &b->items[destination];
     bool native_from = a->captive_components_valid && a->captive_components[source][1];
     bool native_to = b->captive_components_valid && b->captive_components[destination][1];
+    /* Starting utility items can occupy a UI slot over a native component.
+     * Moving the item to an empty slot must leave that component in place. */
+    uint8_t utility_record[4];
+    if (*from && !*to && native_from && !native_to &&
+        captive_carried_item_record(*from, utility_record)) {
+        bool adds_slot = a != b || (native_from && a->captive_components[source][1] > 24u);
+        if (adds_slot && droid_captive_carried_count(b) >= CAPTIVE_CARRIED_SLOT_COUNT)
+            return false;
+        *to = *from;
+        *from = 0u;
+        return true;
+    }
     if ((!*from && !native_from) || (*from && native_from) || (*to && native_to) ||
         (native_from && !b->captive_components_valid) ||
         (native_to && !a->captive_components_valid)) return false;
@@ -223,6 +235,17 @@ bool droid_ui_transfer_carried_slot(GameState *gs, int sd, int source, int dd, i
         return droid_ui_transfer_inventory_slot(gs, sd, source, dd, dest);
     Droid *a = &gs->droids[sd], *b = &gs->droids[dd];
     if (!a->captive_components_valid || !b->captive_components_valid) return false;
+    /* Preserve installed components beneath utility items when crossing banks. */
+    if (source < 10 && dest >= 10 && a->items[source] &&
+        a->captive_components[source][1] && !b->captive_carried_extra[dest - 10][1]) {
+        uint8_t raw[4];
+        if (!captive_carried_item_record(a->items[source], raw) ||
+            ((sd != dd || a->captive_components[source][1] > 24u) &&
+             droid_captive_carried_count(b) >= CAPTIVE_CARRIED_SLOT_COUNT)) return false;
+        memcpy(b->captive_carried_extra[dest - 10], raw, 4u);
+        a->items[source] = 0u;
+        return true;
+    }
     uint8_t outgoing[4], incoming[4];
     if (!droid_ui_read_carried_slot(a, source, outgoing) || !outgoing[1] ||
         !droid_ui_read_carried_slot(b, dest, incoming)) return false;

@@ -717,6 +717,19 @@ static void test_captive_component_inventory_transfer(void) {
     before = gs;
     assert(!droid_ui_transfer_inventory_slot(&gs, 0, 2, 1, 4));
     assert(!memcmp(&gs, &before, sizeof(gs)));
+    /* A starting utility item can move without removing the native part
+     * underneath its UI slot. */
+    gs.droids[0].items[2] = ITEM_ID_PLANET_PROBE;
+    assert(droid_ui_transfer_inventory_slot(&gs, 0, 2, 1, 5));
+    assert(!gs.droids[0].items[2] && gs.droids[1].items[5] == ITEM_ID_PLANET_PROBE);
+    assert(!memcmp(gs.droids[0].captive_components[2], component, 4u));
+    assert(!gs.droids[1].captive_components[5][1]);
+    gs.droids[0].items[2] = ITEM_ID_PLANET_PROBE;
+    assert(droid_ui_transfer_carried_slot(&gs, 0, 2, 1, 32));
+    assert(!gs.droids[0].items[2] && !memcmp(gs.droids[0].captive_components[2], component, 4u) &&
+           gs.droids[1].captive_carried_extra[22][1] == 91u);
+    assert(droid_ui_transfer_carried_slot(&gs, 1, 32, 0, 6));
+    assert(gs.droids[0].items[6] == ITEM_ID_PLANET_PROBE);
 }
 
 static void test_captive_clipboard_slots(void) {
