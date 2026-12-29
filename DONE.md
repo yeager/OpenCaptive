@@ -5827,3 +5827,13 @@ An occupied setup waypoint now displays a combat hint when a real creature
 stands on the adjacent waypoint. The live route audit exercises this on
 seed 65535, point 59. That route can still require combat or a return to
 orbit; the walking-only audit does not prove a combat-assisted handoff.
+
+The same combat hint now appears beside an occupied return waypoint.
+Tapping the hint turns the party toward the occupant through the normal
+input path. The live audit checks the hint's click bounds and direction.
+The live audit exercises it on seed 4, point 48. A separate trace identifies
+occupied intermediate cells without changing the map or bypassing combat.
+The return-edge interaction audit also accepts independently clickable
+south-facing commands, doors and shops when present on the generated map.
+The expanded walking sweep still has unresolved occupied-cell cases,
+including seed 512, point 64 and seed 65535, points 59 and 113.

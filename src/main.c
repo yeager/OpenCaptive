@@ -2863,30 +2863,47 @@ static int captive_carving_hint_direction(GameState *gs, const CreatureList *act
     return -1;
 }
 
-/* A scheduled creature can remain on the setup waypoint in a closed cell.
+/* A scheduled creature can remain on a required waypoint in a closed cell.
  * Show the combat action while the party is beside that actual actor. */
-static const char *captive_setup_blocker_hint(const GameState *gs,
+static int captive_waypoint_blocker_direction(const GameState *gs,
                                                const CreatureList *actors) {
     if (!gs || !actors || gs->game_type != GAME_CAPTIVE ||
         gs->mode != STATE_GAME || gs->paused || !gs->captive_runtime_active ||
-        gs->captive_gm_cx != 2u || !gs->captive_route_index) return NULL;
-    int x = gs->captive_setup_x, y = gs->captive_setup_y;
+        !gs->captive_route_index) return -1;
+    int x, y;
+    if (gs->captive_gm_cx == 2u) {
+        x = gs->captive_setup_x;
+        y = gs->captive_setup_y;
+    } else if (gs->captive_gm_cx == 0u && game_state_captive_return_ready(gs)) {
+        x = gs->captive_return_target;
+        y = 0;
+    } else return -1;
     int dx = x - gs->party_x, dy = y - gs->party_y;
     if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
         abs(dx) + abs(dy) != 1 || !combat_cell_occupied(actors, 0, x, y))
-        return NULL;
+        return -1;
     int direction = dx > 0 ? DIR_EAST : dx < 0 ? DIR_WEST :
                     dy > 0 ? DIR_SOUTH : DIR_NORTH;
-    return gs->party_dir == direction
-        ? _("Waypoint occupied. Equip a weapon and press Space.")
-        : _("Waypoint occupied. Face it and press Space to fire.");
+    return direction;
 }
+
+static const char *captive_waypoint_blocker_hint(const GameState *gs,
+                                               const CreatureList *actors) {
+    int direction = captive_waypoint_blocker_direction(gs, actors);
+    if (direction < 0) return NULL;
+    return (int)gs->party_dir == direction
+        ? _("Waypoint occupied. Equip a weapon and press Space.")
+        : _("Waypoint occupied. Tap to face it.");
+}
+
+static int captive_waypoint_blocker_hint_at(const GameState *gs, const CreatureList *actors,
+                                             float x, float y);
 
 static const char *captive_passage_hint_impl(GameState *gs, const CreatureList *actors,
                                                bool cache_component) {
     if (!gs || gs->mode != STATE_GAME || gs->paused) return NULL;
     if (captive_can_recover_landing(gs)) return captive_blocked_passage_notice(gs);
-    const char *blocker_hint = captive_setup_blocker_hint(gs, actors);
+    const char *blocker_hint = captive_waypoint_blocker_hint(gs, actors);
     if (blocker_hint) return blocker_hint;
     /* Setup and alternate landing maps can be sealed before a normal
      * dungeon return becomes available. Keep their verified exit visible. */
@@ -9476,8 +9493,15 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
              * live simulation before retrying it, with a bounded wait. */
             if (walk->levels[0].cells[goal / MAP_WIDTH][goal % MAP_WIDTH].flags & 0x80u) {
                 if (!blocker_hint_checked) {
-                    const char *hint = captive_setup_blocker_hint(walk, &creatures);
+                    const char *hint = captive_waypoint_blocker_hint(walk, &creatures);
                     if (hint) {
+                        int direction = captive_waypoint_blocker_direction(walk, &creatures);
+                        Direction saved_direction = walk->party_dir;
+                        walk->party_dir = (Direction)((direction + 1) % 4);
+                        bool click_ok = captive_waypoint_blocker_hint_at(walk, &creatures, 80, 188) == direction &&
+                            captive_waypoint_blocker_hint_at(walk, &creatures, 31, 188) < 0;
+                        walk->party_dir = saved_direction;
+                        if (!click_ok) { ok = false; break; }
                         blocker_hint_checked = true;
                         printf("Native point %u occupied waypoint hint verified\n",
                                walk->captive_route_index);
@@ -14092,10 +14116,31 @@ static bool captive_check_phase_three_edge(const GameState *gs,
             }
         }
         if (return_replanned) continue;
-        if (live && captive_audit_cell_blocked(walk, moving, pos % MAP_WIDTH, pos / MAP_WIDTH))
+        if (live && captive_audit_cell_blocked(walk, moving, pos % MAP_WIDTH, pos / MAP_WIDTH)) {
+            if (getenv("OPEN_CAPTIVE_TRACE_RETURN_PATH")) {
+                fprintf(stderr, "Return cell remains blocked: from=(%d,%d) to=(%d,%d) "
+                        "actor=%u underlay=%u flags=%u\n", walk->party_x, walk->party_y,
+                        pos % MAP_WIDTH, pos / MAP_WIDTH,
+                        (unsigned)combat_cell_occupied(moving, 0, pos % MAP_WIDTH, pos / MAP_WIDTH),
+                        (unsigned)walk->captive_runtime.party_marker_underlay,
+                        (unsigned)walk->levels[0].cells[pos / MAP_WIDTH][pos % MAP_WIDTH].flags);
+            }
+            if (captive_waypoint_blocker_hint(walk, moving))
+                printf("Native point %u occupied return waypoint hint verified\n", walk->captive_route_index);
             ok = false;
-        if (ok && live && !game_state_can_move_party(walk, sx, sy))
+        }
+        if (ok && live && !game_state_can_move_party(walk, sx, sy)) {
             ok = captive_check_open_passage(walk, pos % MAP_WIDTH, pos / MAP_WIDTH, bridge, moving);
+            if (!ok && getenv("OPEN_CAPTIVE_TRACE_RETURN_PATH")) {
+                const MapCell *cell = &walk->levels[0].cells[pos / MAP_WIDTH][pos % MAP_WIDTH];
+                fprintf(stderr, "Return opening failed: from=(%d,%d) to=(%d,%d) type=%u raw=%u "
+                        "flags=%u iris=%u phase=%u\n", walk->party_x, walk->party_y,
+                        pos % MAP_WIDTH, pos / MAP_WIDTH, (unsigned)cell->type,
+                        (unsigned)cell->captive_code, (unsigned)cell->flags,
+                        (unsigned)cell->captive_iris_index,
+                        (unsigned)walk->captive_runtime.return_clock.phase);
+            }
+        }
         if (ok) ok = captive_check_native_step(walk, pos % MAP_WIDTH - walk->party_x,
             pos / MAP_WIDTH - walk->party_y, bridge, moving);
         if (ok && live) ++steps;
@@ -14169,6 +14214,12 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         }
     }
     if (length || return_attempts >= MAP_WIDTH * MAP_HEIGHT) ok = false;
+    if (!ok && live && getenv("OPEN_CAPTIVE_TRACE_RETURN_PATH"))
+        fprintf(stderr, "Return walk stopped: position=(%d,%d) goal=%d attempts=%u remaining=%u "
+                "mode=%u phase=%u dirty=%u cooldown=%u\n", walk->party_x, walk->party_y,
+                goal, return_attempts, length, (unsigned)walk->mode,
+                (unsigned)walk->captive_runtime.return_clock.phase,
+                (unsigned)walk->captive_runtime.navigation_dirty, (unsigned)walk->move_cooldown);
     if (ok && live)
         ok = captive_check_walked_auto_edge(walk, moving, puzzles, bridge, false, true);
     /* An idle clock cannot perform native reentry. Verify the separately
@@ -14283,9 +14334,22 @@ static bool captive_check_phase_three_edge(const GameState *gs,
             ok = hit_x >= 0 && captive_front_interaction_at(walk, hit_x, hit_y) &&
                 walk->captive_runtime.navigation_dirty == before;
             walk->party_dir = DIR_SOUTH;
-            /* A south-facing door remains independently clickable. */
-            if (ok && !viewport_front_door_at(walk, hit_x, hit_y) &&
-                captive_front_interaction_at(walk, hit_x, hit_y)) ok = false;
+            /* The opposite cell can itself be a door, shop or CAPPO command.
+             * Check the actual forward-cell rules for this generated map. */
+            if (ok) {
+                int x = walk->party_x, y = walk->party_y + 1;
+                uint8_t raw = y < MAP_HEIGHT ? walk->levels[0].cells[y][x].captive_code & 0x7fu : 0u;
+                bool expected = viewport_front_door_at(walk, hit_x, hit_y) ||
+                    viewport_front_shop_at(walk, hit_x, hit_y) ||
+                    (y < MAP_HEIGHT && walk->mode == STATE_GAME && !walk->paused &&
+                     walk->captive_runtime_active &&
+                     ((raw == 0x2eu && walk->captive_runtime.return_clock.phase <= 1u) ||
+                      (walk->captive_gm_cx == 0u && (raw & 0x7eu) == 0x28u) ||
+                      ((walk->captive_gm_cx == 0u || walk->captive_gm_cx == 1u) &&
+                       (raw & 0x7eu) == 0x2cu)));
+                ok = captive_front_interaction_at(walk, hit_x, hit_y) == expected &&
+                    walk->captive_runtime.navigation_dirty == before;
+            }
             walk->party_dir = DIR_NORTH;
             if (!ok) fprintf(stderr, "Return edge interaction hit test failed\n");
         }
@@ -16201,6 +16265,16 @@ static void captive_draw_dungeon_message(uint32_t *fb, int w, int h,
 
 /* The persistent passage hint doubles as a way to open recovery on touch
  * devices. Only the displayed hint may intercept a viewport click. */
+static int captive_waypoint_blocker_hint_at(const GameState *gs, const CreatureList *actors,
+                                             float x, float y) {
+    if (!gs || captive_live_session_active || runtime_popup.open || gs->map_overlay ||
+        x < 32.0f || x >= 176.0f || y < 180.0f || y >= 198.0f ||
+        SDL_GetTicks() < captive_save_notice_until || captive_sleeping ||
+        captive_floor_item_hint(gs)) return -1;
+    int direction = captive_waypoint_blocker_direction(gs, actors);
+    return direction != (int)gs->party_dir ? direction : -1;
+}
+
 static bool captive_carving_hint_at(GameState *gs, const CreatureList *actors,
                                      float x, float y) {
     return x >= 32.0f && x < 176.0f && y >= 180.0f && y < 198.0f &&
@@ -26911,6 +26985,21 @@ int main(int argc, char *argv[]) {
                                 replay_record_input(&replay, gs.tick, CAPTIVE_REPLAY_POWER_PANEL, 0u);
                         } else if (window_to_canvas(&renderer, event.button.x, event.button.y,
                                              &canvas_x, &canvas_y) &&
+                            captive_waypoint_blocker_hint_at(&gs, &creatures, canvas_x, canvas_y) >= 0) {
+                            int facing = captive_waypoint_blocker_hint_at(&gs, &creatures, canvas_x, canvas_y);
+                            SDL_Event control = {0};
+                            control.type = SDL_EVENT_KEY_DOWN;
+                            control.key.key = SDLK_D;
+                            for (unsigned turns = 0u; (int)gs.party_dir != facing && turns < 4u; ++turns) {
+                                if (custom.replay_record) {
+                                    uint8_t action;
+                                    if (captive_replay_encode_key(control.key.key, &action))
+                                        replay_record_input(&replay, gs.tick, action, 0u);
+                                }
+                                game_handle_input(&gs, &control, &automap_state);
+                            }
+                        } else if (window_to_canvas(&renderer, event.button.x, event.button.y,
+                                             &canvas_x, &canvas_y) &&
                             (captive_carving_hint_at(&gs, &creatures, canvas_x, canvas_y) ||
                              captive_return_hint_at(&gs, &creatures, canvas_x, canvas_y))) {
                             SDL_Event control = {0};
@@ -30299,7 +30388,7 @@ int main(int argc, char *argv[]) {
             SDL_GetTicks() >= captive_save_notice_until) {
             const char *hint = captive_sleeping ? _("Sleeping. Click or press a key to wake.") :
                 captive_floor_item_hint(&gs);
-            if (!hint) hint = captive_setup_blocker_hint(&gs, &creatures);
+            if (!hint) hint = captive_waypoint_blocker_hint(&gs, &creatures);
             if (!hint) hint = captive_movement_hint(&gs);
             int step_direction = -1, obstacle_direction = -1;
             if (!hint) hint = captive_waypoint_hint_step(&gs,
