@@ -4428,3 +4428,11 @@ passage returns to its starting cell. An unchanged position alone cannot
 prove that the input succeeded. The link regression also checks that the
 record is consumed and the landing cell is cleared. This does not establish
 natural campaign reentry.
+
+The walking audit now runs the native combat tick after each scheduler
+tick, including waits and movement cooldowns. Previously unbound actors
+and timed droid effects could remain frozen during these walks. The audit
+still checks automatic navigation dispatch separately at the return edge.
+The strict seed 7, point 25 run reached the edge with an idle return clock
+and found no reachable carving command from the sampled interior endpoints.
+Natural reentry for that route remains unverified.

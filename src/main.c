@@ -8880,6 +8880,39 @@ static void captive_trace_placement_selection(const GameState *gs,
             (unsigned)inactive, (unsigned)active_matches, (unsigned)matching_directions);
 }
 
+/* Finish the non-dispatch portions of a live tick during a walking audit.
+ * The scheduler advances the tick before this point. Bound groups move in
+ * the scheduler, while combat still runs for unbound actors in play. */
+static void captive_audit_finish_tick(GameState *walk, CreatureList *actors, uint16_t frame) {
+    game_state_tick_move_cooldown(walk);
+    captive_native_update_camera(walk, frame);
+    (void)combat_native_tick(actors, walk);
+}
+
+static bool captive_check_audit_tick(void) {
+    GameState *walk = calloc(1u, sizeof(*walk));
+    CreatureList *actors = calloc(1u, sizeof(*actors));
+    if (!walk || !actors) { free(walk); free(actors); return false; }
+    walk->game_type = GAME_CAPTIVE;
+    walk->mode = STATE_GAME;
+    walk->captive_runtime_active = 1u;
+    walk->num_levels = 1;
+    walk->tick = 10u;
+    walk->move_cooldown = 2u;
+    walk->droids[0].hp = 10;
+    walk->droids[0].poison_timer = 2;
+    captive_audit_finish_tick(walk, actors, 0u);
+    bool ok = walk->move_cooldown == 1u && walk->droids[0].hp == 8 &&
+              walk->droids[0].poison_timer == 1;
+    walk->tick = 11u;
+    captive_audit_finish_tick(walk, actors, 0u);
+    ok = ok && walk->move_cooldown == 0u && walk->droids[0].hp == 8 &&
+         walk->droids[0].poison_timer == 1;
+    free(actors);
+    free(walk);
+    return ok;
+}
+
 static bool captive_replay_setup_wait(GameState *walk, CaptiveDungeonBridge *bridge,
                                       CreatureList *actors, unsigned ticks) {
     size_t scratch = 0x0e3fu * 16u + 0xa16cu;
@@ -8916,8 +8949,7 @@ static bool captive_replay_setup_wait(GameState *walk, CaptiveDungeonBridge *bri
             }
             return false;
         }
-        captive_native_update_camera(walk, frame);
-        game_state_tick_move_cooldown(walk);
+        captive_audit_finish_tick(walk, actors, frame);
     }
     return true;
 }
@@ -12568,7 +12600,7 @@ static bool captive_check_native_step(GameState *walk, int dx, int dy,
             }
             return false;
         }
-        game_state_tick_move_cooldown(walk);
+        captive_audit_finish_tick(walk, actors, frame);
     } while (walk->move_cooldown);
     Direction facing = dx == 1 ? DIR_EAST : dx == -1 ? DIR_WEST :
                        dy == 1 ? DIR_SOUTH : DIR_NORTH;
@@ -24760,6 +24792,10 @@ int main(int argc, char *argv[]) {
                 }
                 if (!captive_check_waypoint_obstacle(&gs) || !captive_check_native_guide_click(&gs)) {
                     fprintf(stderr, "Native waypoint obstacle hint failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                if (!captive_check_audit_tick()) {
+                    fprintf(stderr, "Native walking audit tick failed\n");
                     running = false; exit_status = 1; break;
                 }
                 printf("Native waypoint obstacle clicks verified\n");
