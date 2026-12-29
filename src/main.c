@@ -21230,6 +21230,9 @@ int main(int argc, char *argv[]) {
     bool native_probe_dragging = false;
     bool native_probe_handoff_drag = false;
     bool native_navigation_minimized = false;
+    int native_lifecycle_navigation_fraction = -1;
+    int native_lifecycle_resumed_fraction = -1;
+    bool native_lifecycle_navigation_reveal = false;
     bool captive_flow_lifecycle_suspended = false;
     uint64_t captive_flow_lifecycle_ms = 0u;
     uint32_t captive_flow_lifecycle_tick = 0u;
@@ -21247,7 +21250,42 @@ int main(int argc, char *argv[]) {
         int lifecycle = captive_app_lifecycle_take(&app_lifecycle);
         if (lifecycle & CAPTIVE_APP_LIFECYCLE_CHANGED) {
             if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active) {
+                bool navigation_clock = !gs.paused && !captive_disk_dialog.open &&
+                    !runtime_popup.open &&
+                    ((gs.mode == STATE_HOLAMAP && captive_native_reveal.active) ||
+                     (gs.mode == STATE_SPACE_FLIGHT && captive_native_flight_active) ||
+                     (gs.mode == STATE_ORBIT && captive_orbit_arrived));
+                if ((lifecycle & CAPTIVE_APP_BACKGROUND) && navigation_clock &&
+                    native_lifecycle_navigation_fraction < 0) {
+                    native_lifecycle_navigation_reveal = captive_native_reveal.active;
+                    native_lifecycle_navigation_fraction = captive_focus_navigation_fraction >= 0
+                        ? captive_focus_navigation_fraction
+                        : captive_navigation_tick_fraction(captive_native_reveal.active
+                            ? captive_reveal_update_ms : captive_native_flight_update_ms,
+                            frame_started);
+                    native_lifecycle_resumed_fraction = -1;
+                }
                 captive_reanchor_modal_clocks(frame_started);
+                if (!(lifecycle & CAPTIVE_APP_BACKGROUND) &&
+                    native_lifecycle_navigation_fraction >= 0) {
+                    uint8_t fraction = (uint8_t)native_lifecycle_navigation_fraction;
+                    bool same_clock = navigation_clock &&
+                        native_lifecycle_navigation_reveal == captive_native_reveal.active;
+                    if (same_clock && (native_navigation_focus_lost || native_navigation_minimized)) {
+                        captive_focus_navigation_fraction = fraction;
+                    } else if (same_clock) {
+                        if (captive_native_reveal.active)
+                            captive_reveal_update_ms = captive_navigation_reanchor_ticks(frame_started, fraction);
+                        else
+                            captive_native_flight_update_ms = captive_navigation_reanchor_ticks(frame_started, fraction);
+                        native_lifecycle_resumed_fraction = captive_navigation_tick_fraction(
+                            captive_native_reveal.active ? captive_reveal_update_ms
+                                                         : captive_native_flight_update_ms,
+                            frame_started);
+                        captive_focus_navigation_fraction = -1;
+                    }
+                    native_lifecycle_navigation_fraction = -1;
+                }
                 native_map_drag.active = false;
                 native_pan_held = CAPTIVE_NAV_ACTION_NONE;
                 native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
@@ -21269,6 +21307,29 @@ int main(int argc, char *argv[]) {
             }
         }
         if (lifecycle & CAPTIVE_APP_BACKGROUND) {
+            if (captive_native_flow_check_requested && captive_flow_check_stage == 262u) {
+                if (native_lifecycle_navigation_fraction < 0 ||
+                    native_lifecycle_navigation_reveal) {
+                    fprintf(stderr, "Native flight background did not capture clock phase\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_focus_check_fraction = native_lifecycle_navigation_fraction;
+                captive_flow_saved_flight = captive_native_flight;
+                captive_flow_check_cancel_start_ms = frame_started;
+                captive_flow_check_stage = 264u;
+            } else if (captive_native_flow_check_requested && captive_flow_check_stage == 264u &&
+                       frame_started - captive_flow_check_cancel_start_ms >= 250u) {
+                if (!captive_flight_states_equal(&captive_flow_saved_flight, &captive_native_flight)) {
+                    fprintf(stderr, "Native flight advanced in background\n");
+                    running = false; exit_status = 1; break;
+                }
+                SDL_Event foreground = {0};
+                foreground.type = SDL_EVENT_DID_ENTER_FOREGROUND;
+                if (!SDL_PushEvent(&foreground)) {
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_check_stage = 263u;
+            }
             if (captive_native_flow_check_requested && captive_flow_check_stage == 239u) {
                 if (!captive_flow_lifecycle_suspended) {
                     captive_flow_lifecycle_suspended = true;
@@ -22684,6 +22745,19 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native flight focus did not restore clock phase\n");
                     running = false; exit_status = 1; break;
                 }
+                SDL_Event background = {0};
+                background.type = SDL_EVENT_WILL_ENTER_BACKGROUND;
+                pushed = SDL_PushEvent(&background);
+                if (pushed) captive_flow_check_stage = 262u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 263u && gs.mode == STATE_SPACE_FLIGHT &&
+                       !(lifecycle & CAPTIVE_APP_BACKGROUND)) {
+                if (native_lifecycle_resumed_fraction != captive_focus_check_fraction ||
+                    native_lifecycle_resumed_fraction < 0) {
+                    fprintf(stderr, "Native flight background did not restore clock phase\n");
+                    running = false; exit_status = 1; break;
+                }
+                printf("Native flight background clock restoration verified\n");
                 captive_flow_flight_view_scale = captive_holamap.navigation.scale;
                 const SDL_Keycode keys[] = {SDLK_MINUS};
                 pushed = captive_flow_push_keys(keys, 1u);

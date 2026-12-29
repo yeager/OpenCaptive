@@ -781,6 +781,12 @@ Automatic discovery focus clamps its coarse-zoom fallback to the navigable
 map bounds after rounding to the pan lattice. The holomap test checks that
 an edge-focused view survives restoration without shifting.
 
+An observed app-background transition retains the navigation tick fraction
+for an active flight, orbit or map reveal. Foreground restoration reanchors
+the clock without advancing it through the suspended interval. If the
+window is still unfocused, the fraction is handed to the focus-resume path.
+The SDL flow check exercises background and foreground events during flight.
+
 ### Return-state marker and seed update
 
 CAPPO's return dispatcher at 64A2..64D2 marks the selected point with flag
