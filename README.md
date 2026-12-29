@@ -568,6 +568,8 @@ direction tables. The destination retains the component until collected there.
 The oracle compares 2,000 position and table combinations with original code.
 Installed equipment outside the ten
 represented records and exact pickup slot selection remain incomplete.
+Energy records collected into a component slot or moved from the carried bank
+now update the droid’s live energy immediately.
 Firing, energy drain, battery use and power-socket recharge encode the
 fixed-point energy back into the component record using CAPPO 5DFC.
 Saves 22 and 23 retain the fractional

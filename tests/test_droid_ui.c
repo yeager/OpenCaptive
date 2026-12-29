@@ -727,7 +727,9 @@ static void test_carried_bank_pages(void) {
     assert(ui.inventory_page == 0 && ui.cursor == 2);
     size_t size = 0xe3f0u + 0x9c73u;
     uint8_t *module = calloc(size, 1u);
-    assert(module && combat_captive_configure_components(module, size));
+    assert(module);
+    module[0xe3f0u + 0x9ba8u + 3u] = 20u;
+    assert(combat_captive_configure_components(module, size));
     free(module);
     memset(gs.droids[0].captive_components[2], 0, 4u);
     gs.droids[0].captive_components[2][1] = 1u;
@@ -739,6 +741,11 @@ static void test_carried_bank_pages(void) {
     assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
     assert(gs.droids[0].items[2] == ITEM_ID_PLANET_PROBE &&
            gs.droids[0].captive_carried_extra[22][1] == 1u);
+    gs.droids[0].items[2] = 0u;
+    memset(gs.droids[0].captive_components[2], 0, 4u);
+    memcpy(gs.droids[0].captive_carried_extra[22], (uint8_t[]){0u, 11u, 0u, 0xc0u}, 4u);
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(gs.droids[0].energy == 120 && gs.droids[0].energy_max == 5120);
     assert(!combat_captive_configure_components(NULL, 0u));
 }
 

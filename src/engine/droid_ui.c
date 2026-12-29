@@ -585,12 +585,13 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
                 memcpy(previous, d->captive_components[anchor], 4u);
                 if (installed && !combat_captive_prepare_energy_transfer(d, previous)) return false;
             }
+            bool incoming_energy = incoming[1] >= 11u && incoming[1] <= 20u;
             uint8_t id = captive_carried_record_item(incoming);
             d->items[anchor] = id;
             if (id) memset(d->captive_components[anchor], 0, 4u);
             else memcpy(d->captive_components[anchor], incoming, 4u);
             memcpy(incoming, previous, 4u);
-            if (installed) combat_captive_refresh_component_energy(d);
+            if (installed || incoming_energy) combat_captive_refresh_component_energy(d);
             return true;
         }
         if (key != 0x09) return false;

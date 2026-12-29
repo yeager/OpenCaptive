@@ -10,6 +10,7 @@
 #include "captive_iris.h"
 #include "captive_navigation.h"
 #include "captive_combat_math.h"
+#include "captive_components.h"
 #include "captive_map_reveal.h"
 #include "inventory.h"
 #include "captive_carried_items.h"
@@ -934,9 +935,11 @@ CaptivePickupResult game_state_captive_collect_floor_item(GameState *gs) {
                 bool restore_mark = drop->restore_mark;
                 uint8_t carried_id = captive_carried_record_item(drop->raw);
                 if (carried_id) droid->items[slot] = carried_id;
-                else if (captive_floor_record_supported(drop->raw))
+                else if (captive_floor_record_supported(drop->raw)) {
                     memcpy(droid->captive_components[slot], drop->raw, 4u);
-                else return CAPTIVE_PICKUP_UNAVAILABLE;
+                    if (drop->raw[1] >= 11u && drop->raw[1] <= 20u)
+                        (void)combat_captive_apply_component_energy(droid, drop->raw);
+                } else return CAPTIVE_PICKUP_UNAVAILABLE;
                 memmove(drop, drop + 1, (gs->captive_floor_component_count - i - 1u) * sizeof(*drop));
                 --gs->captive_floor_component_count;
                 if (!game_state_captive_has_floor_component(gs) && restore_mark)
