@@ -132,6 +132,10 @@ typedef struct Droid {
     uint32_t captive_disable_energy; /* Energy at the disable transition, for transfer encoding. */
     uint8_t captive_energy_fraction; /* low byte of CAPPO's fixed-point energy */
     uint8_t captive_components[10][4];
+    /* Transient 835A forced component transfers, resolved before returning
+     * to play. A rejected placement retains the prepared record. */
+    uint16_t captive_pending_drop_mask;
+    uint8_t captive_pending_drop_prepared[10][4];
     /* Additional carried catalogue records beyond the ten visible slots. */
     uint8_t captive_carried_extra[23][4];
     int16_t hp;

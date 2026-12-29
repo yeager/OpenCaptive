@@ -41,18 +41,18 @@ int run(const uint8_t *module, size_t size, uint8_t *items, uint8_t *raw,
     gs->num_levels = 1;
     gs->party_x = gs->party_y = 10;
     gs->levels[0].cells[10][10].captive_code = 0x20;
-    gs->captive_floor_component_count = CAPTIVE_FLOOR_COMPONENT_CAPACITY - limit;
+    gs->captive_floor_component_count = CAPTIVE_FLOOR_COMPONENT_GENERAL_CAPACITY - limit;
     Droid *d = &gs->droids[0];
     d->captive_components_valid = d->captive_disabled = true;
     d->captive_disable_energy = energy;
     memcpy(d->items, items, 10);
     memcpy(d->captive_components, raw, 40);
     combat_captive_resolve_disabled(gs);
-    unsigned count = gs->captive_floor_component_count - (CAPTIVE_FLOOR_COMPONENT_CAPACITY - limit);
+    unsigned count = gs->captive_floor_component_count - (CAPTIVE_FLOOR_COMPONENT_GENERAL_CAPACITY - limit);
     memcpy(items, d->items, 10);
     memcpy(raw, d->captive_components, 40);
     for (unsigned i = 0; i < count; ++i)
-        memcpy(drops + 4*i, gs->captive_floor_components[CAPTIVE_FLOOR_COMPONENT_CAPACITY - limit + i].raw, 4);
+        memcpy(drops + 4*i, gs->captive_floor_components[CAPTIVE_FLOOR_COMPONENT_GENERAL_CAPACITY - limit + i].raw, 4);
     free(gs);
     return (int)count;
 }
@@ -66,18 +66,18 @@ int run_full(const uint8_t *module, size_t size, uint8_t *carried, uint8_t *raw,
     gs->num_levels = 1;
     gs->party_x = gs->party_y = 10;
     gs->levels[0].cells[10][10].captive_code = 0x20;
-    gs->captive_floor_component_count = CAPTIVE_FLOOR_COMPONENT_CAPACITY - limit;
+    gs->captive_floor_component_count = CAPTIVE_FLOOR_COMPONENT_GENERAL_CAPACITY - limit;
     Droid *d = &gs->droids[0];
     d->captive_components_valid = d->captive_disabled = true;
     d->captive_disable_energy = energy;
     memcpy(d->captive_carried_extra, carried, 23 * 4);
     memcpy(d->captive_components, raw, 10 * 4);
     combat_captive_resolve_disabled(gs);
-    unsigned count = gs->captive_floor_component_count - (CAPTIVE_FLOOR_COMPONENT_CAPACITY - limit);
+    unsigned count = gs->captive_floor_component_count - (CAPTIVE_FLOOR_COMPONENT_GENERAL_CAPACITY - limit);
     memcpy(carried, d->captive_carried_extra, 23 * 4);
     memcpy(raw, d->captive_components, 10 * 4);
     for (unsigned i = 0; i < count; ++i)
-        memcpy(drops + 4*i, gs->captive_floor_components[CAPTIVE_FLOOR_COMPONENT_CAPACITY - limit + i].raw, 4);
+        memcpy(drops + 4*i, gs->captive_floor_components[CAPTIVE_FLOOR_COMPONENT_GENERAL_CAPACITY - limit + i].raw, 4);
     free(gs);
     return (int)count;
 }

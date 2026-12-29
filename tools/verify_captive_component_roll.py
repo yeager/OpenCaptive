@@ -36,7 +36,7 @@ def main():
             '{return captive_combat_component_target((const uint8_t (*)[4])r,s,t,10,n,f,w,z,b,v);}'
             'int apply(uint8_t (*r)[4],uint8_t*s,uint8_t*t,uint8_t n,uint8_t f,'
             'uint16_t w,uint32_t e,uint16_t*z,uint8_t*b,uint32_t*x,uint8_t*c,_Bool*h)'
-            '{return captive_combat_component_apply(r,s,t,10,n,f,w,e,z,b,x,c,h);}'
+            '{return captive_combat_component_apply(r,s,t,10,n,f,w,e,z,b,x,c,h,0);}'
             'unsigned offset(uint8_t a,uint8_t b){return captive_combat_scratch_offset(a,b);}'
             'int disable(uint8_t c,uint32_t e){'
             'return captive_combat_should_disable(0,c,e);}')

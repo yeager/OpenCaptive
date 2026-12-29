@@ -240,5 +240,8 @@ void captive_placement_commit_party(GameState *gs, const CaptivePlacementPartyHi
         else
             gs->droids[i].xp = rewards->party[i].xp;
     }
-    if (newly_disabled) combat_captive_resolve_disabled(gs);
+    /* Forced component transfers can also occur while a droid stays active. */
+    if (newly_disabled || gs->droids[0].captive_pending_drop_mask ||
+        gs->droids[1].captive_pending_drop_mask || gs->droids[2].captive_pending_drop_mask ||
+        gs->droids[3].captive_pending_drop_mask) combat_captive_resolve_disabled(gs);
 }

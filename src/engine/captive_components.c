@@ -121,6 +121,7 @@ bool combat_captive_apply_component_hit_pending(Droid *droid, uint16_t strength,
 bool combat_captive_apply_component_hit_source(Droid *droid, uint16_t strength,
     uint16_t *random, const uint8_t scratch[16], bool *forced_disable,
     uint8_t source_type, uint8_t source_variant) {
+    (void)source_variant;
     if (!captive_components_configured || !droid || !random || !scratch || !forced_disable ||
         !droid->captive_components_valid || !droid->chip_installed ||
         droid->captive_disabled || droid->energy < 0 || droid->energy > UINT16_MAX ||
@@ -135,17 +136,27 @@ bool combat_captive_apply_component_hit_source(Droid *droid, uint16_t strength,
     uint32_t energy = ((uint32_t)(uint16_t)droid->energy << 8u) |
                       droid->captive_energy_fraction;
     uint8_t second_current;
+    uint8_t selected_slot = UINT8_MAX;
     bool rolled;
     unsigned shift = source_type == 'n' ? captive_component_shift_n : captive_component_shift;
     strength = (uint16_t)(strength >> shift);
     bool applied = captive_combat_component_apply(droid->captive_components, captive_component_scales,
         captive_component_steps, sizeof(captive_component_steps), (uint8_t)droid->name[0],
         droid->character_values[1], strength, energy, random, staged_scratch, &droid->xp,
-        &second_current, &rolled);
+        &second_current, &rolled, &selected_slot);
     if (applied) {
         if (source_type == 'h') *forced_disable = true;
         if (rolled && *forced_disable) {
-            second_current = 0u;
+            /* 835A takes the single 83EE path while 92AE is set.
+             * Placement is resolved by the caller after its staged hit commits. */
+            uint8_t *raw = droid->captive_components[selected_slot];
+            uint8_t prepared[4];
+            memcpy(prepared, raw, sizeof(prepared));
+            if (!captive_combat_prepare_transfer(prepared, captive_component_scales, energy))
+                return false;
+            memcpy(droid->captive_pending_drop_prepared[selected_slot], prepared, 4u);
+            droid->captive_pending_drop_mask |= (uint16_t)(1u << selected_slot);
+            memset(raw, 0, 4u);
             *forced_disable = false;
         }
     }
@@ -413,6 +424,19 @@ void combat_captive_resolve_disabled(GameState *gs) {
         gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return;
     for (unsigned d = 0; d < 4u; ++d) {
         Droid *droid = &gs->droids[d];
+        for (unsigned slot = 0u; slot < CAPTIVE_COMBAT_SLOT_COUNT; ++slot) {
+            if (!(droid->captive_pending_drop_mask & (1u << slot))) continue;
+            uint8_t prepared[4];
+            memcpy(prepared, droid->captive_pending_drop_prepared[slot], 4u);
+            /* A passage placement may run another party-hit transaction. */
+            droid->captive_pending_drop_mask &= (uint16_t)~(1u << slot);
+            if (!captive_place_component(gs, prepared))
+                memcpy(droid->captive_components[slot], prepared, 4u);
+            else if (slot == 1u) {
+                const uint8_t empty = 0u;
+                captive_check_disabled_current(droid, &empty);
+            }
+        }
         if (!droid->captive_components_valid || !droid->captive_disabled ||
             droid->captive_drop_resolved) continue;
         droid->captive_drop_resolved = true;

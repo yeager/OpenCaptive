@@ -456,7 +456,7 @@ static inline bool captive_combat_component_apply(uint8_t raw[CAPTIVE_COMBAT_SLO
     const uint8_t scales[64], const uint8_t *steps, unsigned step_count,
     uint8_t name_first, uint8_t droid_factor, uint16_t strength, uint32_t energy,
     uint16_t *random, uint8_t scratch[16], uint32_t *xp, uint8_t *second_condition,
-    bool *rolled_hit) {
+    bool *rolled_hit, uint8_t *selected_slot) {
     if (!raw || !random || !scratch || !xp || !raw[1][1] || !raw[1][3]) return false;
     uint16_t second_cached;
     uint8_t second_current;
@@ -498,6 +498,7 @@ static inline bool captive_combat_component_apply(uint8_t raw[CAPTIVE_COMBAT_SLO
     *random = next;
     if (second_condition) *second_condition = final_second;
     if (rolled_hit) *rolled_hit = hit;
+    if (selected_slot) *selected_slot = target.slot;
     for (unsigned i = 0u; i < 16u; ++i) scratch[i] = staged[i];
     return true;
 }

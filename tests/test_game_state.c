@@ -2771,6 +2771,31 @@ static void test_native_component_floor_transfer(void) {
     gs.party_x = 15;
     assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
     assert(gs.levels[0].cells[10][15].captive_code == 0x20u);
+    /* A forced transfer drops one component without disabling the droid.
+     * A rejected placement keeps the prepared record. */
+    memset(gs.droids, 0, sizeof(gs.droids));
+    gs.party_x = gs.party_y = 10;
+    gs.selected_droid = 0;
+    cell->captive_code = 0x20u;
+    Droid *active = &gs.droids[0];
+    active->captive_components_valid = active->chip_installed = true;
+    active->energy = 100;
+    active->captive_pending_drop_mask = 1u << 9u;
+    active->captive_pending_drop_prepared[9][1] = 5u;
+    combat_captive_resolve_disabled(&gs);
+    assert(!active->captive_disabled && !active->captive_pending_drop_mask);
+    assert(gs.captive_floor_component_count == 1u && gs.captive_floor_components[0].raw[1] == 5u);
+    assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
+    gs.captive_floor_component_count = CAPTIVE_FLOOR_COMPONENT_GENERAL_CAPACITY;
+    active->captive_pending_drop_mask = 1u << 9u;
+    combat_captive_resolve_disabled(&gs);
+    assert(!active->captive_disabled && active->captive_components[9][1] == 5u);
+    gs.captive_floor_component_count = 0u;
+    cell->captive_code = 0x20u;
+    active->captive_pending_drop_mask = 1u << 1u;
+    active->captive_pending_drop_prepared[1][1] = 11u;
+    combat_captive_resolve_disabled(&gs);
+    assert(active->captive_disabled && active->captive_disable_energy == (100u << 8u));
     combat_captive_set_drop_tables(NULL);
     combat_captive_set_passage_redraw(NULL);
     assert(!combat_captive_configure_components(NULL, 0u));
@@ -2897,7 +2922,7 @@ static void test_native_component_damage(void) {
             assert(combat_captive_apply_component_hit_pending(&droid, 3201u, &random,
                                                                disable_scratch, &pending));
             if (!pending) {
-                assert(droid.captive_disabled);
+                assert(droid.captive_pending_drop_mask != 0u);
                 forced_hit = true;
             }
         }

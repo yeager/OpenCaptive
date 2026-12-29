@@ -4517,5 +4517,18 @@ handler. The special 5354 path supplies its own source template as well.
 Run `python3 tools/verify_captive_party_components.py LOCAL_CAPPO` with
 Unicorn to compare the live party adapter with 8933 and 8C3D. The comparison
 checks packed slots, XP, random state, the forced flag and disabled status.
-It intercepts drawing and defers cases entering the 835A disable continuation.
+It intercepts drawing and uses a placement gate for the forced 83EE transfer.
 The generated fixtures use active droids with valid second components.
+
+### Forced component transfers
+
+The 835A forced branch transfers the selected component while the droid
+remains active. The native handler stages that transfer and resolves it at
+commit. A rejected placement retains the prepared record. Removing the
+second component can then trigger the ordinary disable path.
+
+The party comparison now checks ordinary disable transitions and forced
+transfers against CAPPO with placement intercepted. The second-component
+continuations are deferred by that comparison and covered by native
+regressions. Full nested passage placement remains a separate verification
+boundary.
