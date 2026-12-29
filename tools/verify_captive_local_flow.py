@@ -75,7 +75,8 @@ def verify_strict_landings(executable, data, audit, env, seeds, timeout, forward
         scope = "live interior movement and saves" if forward_only else "natural reentry"
         print(f"Checking all landing routes with {scope}, seed {seed}", flush=True)
         command = [sys.executable, str(audit), str(executable), str(data),
-                   "--seed", str(seed), "--check-every-step", "--json"]
+                   "--seed", str(seed), "--route-timeout", str(timeout),
+                   "--check-every-step", "--json"]
         command += (["--check-interior"] if forward_only else
                     ["--check-natural-reentry", "--return-wait-ticks", "4096"])
         try:

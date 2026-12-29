@@ -759,6 +759,23 @@ class LandingAuditTests(unittest.TestCase):
         self.assertIn('audit timed out: 1 1', output.getvalue())
         self.assertIn('no landing marker: 149', output.getvalue())
 
+    def test_route_timeout_is_configurable_and_validated(self):
+        def run(command, **kwargs):
+            self.assertEqual(kwargs['timeout'], 180)
+            return subprocess.CompletedProcess(command, 1,
+                'Native point 1 route audit: no landing marker\n')
+
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '1',
+                '--route-timeout', '180']), patch('subprocess.run', side_effect=run), \
+             contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(AUDIT(), 0)
+        for value in ('0', '3601'):
+            with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route-timeout', value]), \
+                 contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    AUDIT()
+                self.assertEqual(error.exception.code, 2)
+
     def test_abnormal_exit_and_conflicting_success_are_failures(self):
         def run(command, **kwargs):
             index = int(command[-1])

@@ -36,6 +36,8 @@ def main():
                         help="show aggregate counts and unresolved routes across seeds")
     parser.add_argument("--jobs", type=int, default=1,
                         help="number of seeds to audit concurrently")
+    parser.add_argument("--route-timeout", type=int, default=30,
+                        help="minimum seconds allowed per route, from 1 to 3600")
     parser.add_argument("--checkpoint", type=Path,
                         help="resume completed seeds from a local checkpoint file")
     parser.add_argument("--check-saves", action="store_true",
@@ -82,6 +84,8 @@ def main():
     args.route = sorted(set(args.route)) if args.route else range(1, 151)
     if args.jobs < 1:
         parser.error("--jobs must be positive")
+    if not 1 <= args.route_timeout <= 3600:
+        parser.error("--route-timeout must be from 1 to 3600 seconds")
     if not 1 <= args.sealed_wait_ticks <= 65536:
         parser.error("--sealed-wait-ticks must be from 1 to 65536")
     if not 1 <= args.return_wait_ticks <= 65536:
@@ -235,6 +239,7 @@ def audit_fingerprint(args):
     settings["routes"] = list(args.route)
     settings["sealed_wait_ticks"] = args.sealed_wait_ticks
     settings["return_wait_ticks"] = args.return_wait_ticks
+    settings["route_timeout"] = args.route_timeout
     for paths in (args.compare_static_original, args.compare_handoff_original):
         if paths:
             for path in paths:
@@ -492,7 +497,7 @@ def audit_seed(args, seed):
                     [args.game, "--data", args.data, "--captive-route-index-check", str(index)] +
                     (["--captive-audit-seed", str(seed)] if seed is not None else []),
                     env=route_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                    text=True, timeout=max(30, args.sealed_wait_ticks // 512,
+                    text=True, timeout=max(args.route_timeout, args.sealed_wait_ticks // 512,
                                            args.return_wait_ticks // 128), check=False)
             except subprocess.TimeoutExpired:
                 # One slow route must not hide results for the remaining map.

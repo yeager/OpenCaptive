@@ -4397,3 +4397,10 @@ header through its original block identity. Nested passage effects can
 change both the selector random word and the header's current offset.
 The ordering of physical removal relative to nested redraw still needs
 an original-execution comparison.
+
+The landing audit accepts `--route-timeout SECONDS` to allow longer
+per-route runs. The local flow verifier forwards its timeout to the audit.
+With a 240-second route budget, seed 7 route 25 reached setup and interior
+movement but failed natural reentry. The walked return reached the edge with
+an idle clock, and the sampled carving detours found no reachable start.
+This remains a failed strict check.
