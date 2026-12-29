@@ -63,5 +63,26 @@ int main(void) {
         indices, 4, 1, palette, CAPTIVE_VIEWPORT_WIDTH - 2, CAPTIVE_DESC_FLAG_MIRROR_H));
     assert(view[CAPTIVE_VIEWPORT_WIDTH - 2] == palette[3] &&
            view[CAPTIVE_VIEWPORT_WIDTH - 1] == palette[18]);
+    /* A byte-addressed panel can be unaligned and clipped at the right edge.
+     * Mirroring happens before clipping, and transparent pixels preserve the view. */
+    const uint8_t packed[] = {0, 0x21, 0x42, 0x63, 0x84, 0xa5};
+    CaptiveDosDescriptor descriptor = {
+        .source_offset = 1, .destination_offset = CAPTIVE_VIEWPORT_WIDTH - 2,
+        .width_bytes = 1, .height = 1, .flags = CAPTIVE_DESC_FLAG_MIRROR_H
+    };
+    palette[22] = 22;
+    palette[5] = 5;
+    memset(view, 0, sizeof(view));
+    assert(captive_compositor_blit_packed(view, CAPTIVE_DOS_VIEW_STRIDE,
+        packed, sizeof(packed), &descriptor, palette));
+    assert(view[CAPTIVE_VIEWPORT_WIDTH - 2] == palette[22]);
+    assert(view[CAPTIVE_VIEWPORT_WIDTH - 1] == palette[5]);
+    assert(!captive_compositor_blit_packed(view, CAPTIVE_VIEWPORT_WIDTH,
+        packed, sizeof(packed), &descriptor, palette));
+    descriptor.source_offset = 5;
+    memset(view, 0, sizeof(view));
+    assert(captive_compositor_blit_packed(view, CAPTIVE_DOS_VIEW_STRIDE,
+        packed, sizeof(packed), &descriptor, palette));
+    assert(view[CAPTIVE_VIEWPORT_WIDTH - 2] == 0);
     return 0;
 }

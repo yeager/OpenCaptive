@@ -2,6 +2,7 @@
 #include "opencaptive.h"
 #include "gfx_loader.h"
 #include "pl5_decoder.h"
+#include "captive_compositor.h"
 #include "object_sprite.h"
 #include "creature_stats.h"
 #include "creature_sprite.h"
@@ -556,23 +557,8 @@ static void descriptor_blit_sheet(const CaptiveDosDescriptor *desc,
      * five-byte PL5 group, where slicing the decoded sheet changes the colors.
      * Decode from the actual byte address when the original bytes are present. */
     if (tex->packed && tex->width == PL5_WIDTH && tex->height == PL5_HEIGHT) {
-        for (int y = 0; y < (int)desc->height && dst_y + y < (int)CAPTIVE_DOS_VIEW_HEIGHT; ++y) {
-            for (int group = 0; group < desc->width_bytes; ++group) {
-                size_t at = (size_t)desc->source_offset +
-                    (size_t)(reverse_rows ? desc->height - 1 - y : y) *
-                    CAPTIVE_DOS_PACKED_SOURCE_STRIDE + (size_t)group * 5u;
-                if (at > PL5_FILE_SIZE - 5u) continue;
-                uint8_t indices[8];
-                pl5_decode_group(tex->packed + at, indices);
-                for (int pixel = 0; pixel < 8; ++pixel) {
-                    int x = group * 8 + pixel;
-                    int dx = dst_x + (mirror ? pixel_w - 1 - x : x);
-                    if (dx >= CAPTIVE_VIEWPORT_WIDTH || indices[pixel] == 0)
-                        continue;
-                    vp_buf[(dst_y + y) * vp_stride + dx] = pl5_default_palette[indices[pixel]];
-                }
-            }
-        }
+        (void)captive_compositor_blit_packed(vp_buf, vp_stride, tex->packed,
+            PL5_FILE_SIZE, desc, pl5_default_palette);
         return;
     }
     /* Synthetic textures without packed bytes can represent aligned groups. */

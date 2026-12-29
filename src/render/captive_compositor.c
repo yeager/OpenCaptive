@@ -1,6 +1,7 @@
 #include "captive_compositor.h"
 #include "captive_dos_descriptor.h"
 #include "opencaptive.h"
+#include "pl5_decoder.h"
 
 /* Intersect the requested interval with both source and destination bounds.
  * Widen coordinates before subtracting so off-screen descriptors cannot
@@ -62,6 +63,34 @@ bool captive_compositor_blit_all(uint32_t *view, int stride,
     for (int i = 0; i < panel_count; ++i) {
         if (!captive_compositor_blit(view, stride, &panels[i]))
             return false;
+    }
+    return true;
+}
+
+bool captive_compositor_blit_packed(uint32_t *view, int stride,
+    const uint8_t *packed, size_t packed_size, const CaptiveDosDescriptor *d,
+    const uint32_t palette[CAPTIVE_COMPOSITOR_PALETTE_SIZE]) {
+    int dst_x, dst_y;
+    if (!view || !packed || !d || !palette || !d->width_bytes || !d->height ||
+        !view_stride_valid(stride, CAPTIVE_DOS_VIEW_STRIDE) ||
+        !captive_dos_descriptor_destination_xy(d->destination_offset, &dst_x, &dst_y))
+        return false;
+    int width = (int)d->width_bytes * 8;
+    for (int y = 0; y < d->height && dst_y + y < (int)CAPTIVE_DOS_VIEW_HEIGHT; ++y) {
+        int source_y = (d->flags & CAPTIVE_DESC_FLAG_MIRROR_V) ? d->height - 1 - y : y;
+        for (int group = 0; group < d->width_bytes; ++group) {
+            size_t at = (size_t)d->source_offset +
+                (size_t)source_y * CAPTIVE_DOS_PACKED_SOURCE_STRIDE + (size_t)group * 5u;
+            if (at > packed_size || packed_size - at < 5u) continue;
+            uint8_t indices[8];
+            pl5_decode_group(packed + at, indices);
+            for (int pixel = 0; pixel < 8; ++pixel) {
+                int x = group * 8 + pixel;
+                int dx = dst_x + ((d->flags & CAPTIVE_DESC_FLAG_MIRROR_H) ? width - 1 - x : x);
+                if (dx >= CAPTIVE_VIEWPORT_WIDTH || indices[pixel] == 0) continue;
+                view[(size_t)(dst_y + y) * (size_t)stride + (size_t)dx] = palette[indices[pixel]];
+            }
+        }
     }
     return true;
 }

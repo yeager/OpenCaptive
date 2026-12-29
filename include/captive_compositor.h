@@ -39,6 +39,12 @@ bool captive_compositor_blit_all(uint32_t *view, int stride,
                                  const CaptivePanelBlit *panels,
                                  int panel_count);
 
+/* Copy a byte-addressed PL5 panel using the original packed source stride.
+ * The source offset need not align to a five-byte group. */
+bool captive_compositor_blit_packed(uint32_t *view, int stride,
+    const uint8_t *packed, size_t packed_size, const CaptiveDosDescriptor *descriptor,
+    const uint32_t palette[CAPTIVE_COMPOSITOR_PALETTE_SIZE]);
+
 /* Execute a decoded DOS descriptor panel. Flags are the original CAPPO
  * flags: 0x80 mirrors horizontally and 0x40 mirrors vertically. Palette
  * index zero is always transparent. destination_offset uses the 160-byte DOS view

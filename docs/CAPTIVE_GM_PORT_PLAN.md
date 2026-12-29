@@ -4569,5 +4569,6 @@ rules. The lower flag bits do not select transparency or horizontal mirroring.
 
 Run `python3 tools/verify_captive_panel_copy.py LOCAL_CAPPO BUILD_DIR`
 with Unicorn to compare synthetic packed panels against the original copy
-routines. The current matrix covers 120 combinations of flags and dimensions.
+routines. The current matrix covers 120 combinations of flags and dimensions. The
+comparison calls the same packed-panel compositor used by the live viewport.
 Full frame composition and scene selection remain separate checks.
