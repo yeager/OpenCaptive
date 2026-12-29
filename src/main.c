@@ -5675,11 +5675,17 @@ static bool captive_save_navigation(const GameState *gs, const CreatureList *act
     return ok;
 }
 
+static void captive_capture_waypoint(GameState *snapshot);
+
 /* A dungeon can outlive changes to the navigation flags. Capture the live
  * map in the save copy so returning after a load retains those changes. */
 static bool captive_prepare_dungeon_save(const GameState *gs, GameState *snapshot) {
     if (!gs || !snapshot) return false;
     *snapshot = *gs;
+    snapshot->captive_waypoint_valid = 0u;
+    if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+        (gs->mode == STATE_GAME || gs->mode == STATE_PAUSE))
+        captive_capture_waypoint(snapshot);
     snapshot->captive_saved_probe_view = 0u;
     if (gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
         !captive_holamap.navigation_points_valid) return true;
@@ -11495,6 +11501,26 @@ static bool captive_route_check_save_roundtrip(
             load_game(restored, actors, restored_puzzles, path) &&
             restored->captive_navigation_snapshot.valid &&
             restored->captive_navigation_snapshot.flags[0] == changed;
+        /* Every dungeon save caller gets the live waypoint without modifying
+         * the running game, including callers outside the F5 handler. */
+        if (ok) {
+            int old_x = captive_waypoint_x, old_y = captive_waypoint_y;
+            uint64_t old_session = captive_waypoint_session;
+            uint8_t old_valid = gs->captive_waypoint_valid;
+            captive_waypoint_x = gs->party_x;
+            captive_waypoint_y = gs->party_y;
+            captive_waypoint_session = captive_input_reset_generation;
+            ok = captive_prepare_dungeon_save(gs, prepared) &&
+                prepared->captive_waypoint_valid &&
+                prepared->captive_waypoint_x == gs->party_x &&
+                prepared->captive_waypoint_y == gs->party_y &&
+                gs->captive_waypoint_valid == old_valid;
+            ++captive_waypoint_session;
+            ok = ok && captive_prepare_dungeon_save(gs, prepared) &&
+                !prepared->captive_waypoint_valid;
+            captive_waypoint_x = old_x; captive_waypoint_y = old_y;
+            captive_waypoint_session = old_session;
+        }
         captive_holamap.navigation_points.metadata_a[0].flags = original;
         free(prepared);
         if (!ok) fprintf(stderr, "Native point %u live navigation flags save failed\n", index);
@@ -19497,19 +19523,6 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
             else
                 snprintf(leaf, sizeof(leaf), "opencaptive.sav");
-            uint8_t old_valid = gs->captive_waypoint_valid;
-            uint8_t old_x = gs->captive_waypoint_x, old_y = gs->captive_waypoint_y;
-            gs->captive_waypoint_valid = 0u;
-            if (gs->game_type == GAME_CAPTIVE &&
-                (gs->mode == STATE_GAME || gs->mode == STATE_PAUSE) &&
-                gs->captive_runtime_active &&
-                captive_waypoint_session == captive_input_reset_generation &&
-                captive_waypoint_x >= 0 && captive_waypoint_x < MAP_WIDTH &&
-                captive_waypoint_y >= 0 && captive_waypoint_y < MAP_HEIGHT) {
-                gs->captive_waypoint_valid = 1u;
-                gs->captive_waypoint_x = (uint8_t)captive_waypoint_x;
-                gs->captive_waypoint_y = (uint8_t)captive_waypoint_y;
-            }
             GameState *snapshot = malloc(sizeof(*snapshot));
             errno = 0;
             bool saved = snapshot && captive_prepare_dungeon_save(gs, snapshot) &&
@@ -19521,9 +19534,6 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                     CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
             int save_error = errno;
             free(snapshot);
-            gs->captive_waypoint_valid = old_valid;
-            gs->captive_waypoint_x = old_x;
-            gs->captive_waypoint_y = old_y;
             if (!saved) {
                 captive_finish_dialog_io(false, true);
                 fprintf(stderr, "Could not write Captive save\n");

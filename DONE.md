@@ -1,5 +1,8 @@
 # OpenCaptive — Completed work
 
+Dungeon saves now capture the current waypoint in the save copy for every
+caller. The route check covers both a current and an expired waypoint session.
+
 Dungeon guidance now refreshes when the destination or navigation transition
 changes within a simulation tick. The native guide check covers a target change
 without advancing the clock.
