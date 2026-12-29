@@ -604,6 +604,9 @@ static GameMoveCooldownClock captive_native_move_clock;
 static GameMoveCooldownClock captive_placement_move_clock;
 static GameNativeTickClock captive_native_tick_clock;
 static int captive_disk_navigation_fraction = -1;
+static int captive_help_navigation_fraction = -1;
+static int captive_help_resumed_fraction = -1;
+static int captive_help_check_fraction = -1;
 /* A modal may open and close between simulation frames, including after a
  * host suspension. Discard its elapsed wall time at the close boundary. */
 static void captive_reanchor_modal_clocks(uint64_t now) {
@@ -625,14 +628,39 @@ static void captive_reanchor_modal_clocks(uint64_t now) {
     }
 }
 static GameStateMode help_return_mode = STATE_GAME;
+
+/* Help can remain open across many frames or a host suspension. Keep the
+ * navigation tick phase separately from the clocks reanchored by those frames. */
+static void captive_open_navigation_help(GameState *gs) {
+    if (!gs) return;
+    uint64_t now = SDL_GetTicks();
+    captive_help_navigation_fraction = captive_native_reveal.active
+        ? captive_navigation_tick_fraction(captive_reveal_update_ms, now)
+        : (captive_native_flight_active || captive_orbit_arrived)
+            ? captive_navigation_tick_fraction(captive_native_flight_update_ms, now) : -1;
+    help_return_mode = gs->mode;
+    gs->mode = STATE_HELP;
+}
 /* Help consumes its closing input. A held key must not also move the
  * party or pan the map on the first frame back in play. */
 static void captive_close_help(GameState *gs) {
     gs->mode = help_return_mode;
     if (gs->game_type == GAME_CAPTIVE && !captive_live_session_active) {
         captive_reset_input_preserving_waypoint();
-        captive_reanchor_modal_clocks(SDL_GetTicks());
+        uint64_t now = SDL_GetTicks();
+        captive_reanchor_modal_clocks(now);
+        if (captive_help_navigation_fraction >= 0) {
+            uint8_t fraction = (uint8_t)captive_help_navigation_fraction;
+            if (captive_native_reveal.active)
+                captive_reveal_update_ms = captive_navigation_reanchor_ticks(now, fraction);
+            else if (captive_native_flight_active || captive_orbit_arrived)
+                captive_native_flight_update_ms = captive_navigation_reanchor_ticks(now, fraction);
+            uint64_t clock = captive_native_reveal.active ? captive_reveal_update_ms
+                                                         : captive_native_flight_update_ms;
+            captive_help_resumed_fraction = captive_navigation_tick_fraction(clock, now);
+        }
     }
+    captive_help_navigation_fraction = -1;
 }
 /* Authenticated local CAPPO module and transient dungeon workspace. */
 static CaptivePasswordDialog captive_password_dialog;
@@ -7287,6 +7315,7 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
  * loading a game. The map and any saved flight are restored separately. */
 static void captive_reset_session_presentation(void) {
     captive_disk_navigation_fraction = -1;
+    captive_help_navigation_fraction = -1;
     captive_disk_retry_pending = false;
     captive_abandon_confirmation = false;
     /* Guide modes belong to the previous session. A loaded waypoint is
@@ -22552,6 +22581,12 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native flight help failed\n");
                     running = false; exit_status = 1; break;
                 }
+                if (captive_help_navigation_fraction < 0) {
+                    fprintf(stderr, "Native flight help did not capture clock phase\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_help_resumed_fraction = -1;
+                captive_help_check_fraction = captive_help_navigation_fraction;
                 captive_flow_saved_flight = captive_native_flight;
                 captive_flow_check_cancel_start_ms = SDL_GetTicks();
                 captive_flow_check_stage = 214u;
@@ -22669,6 +22704,11 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 232u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 232u && gs.mode == STATE_ORBIT) {
+                if (captive_help_resumed_fraction != captive_help_check_fraction ||
+                    captive_help_resumed_fraction < 0) {
+                    fprintf(stderr, "Native flight help did not restore clock phase\n");
+                    running = false; exit_status = 1; break;
+                }
                 if (captive_native_flight.route_index != 1u) {
                     fprintf(stderr, "Native orbit return retarget failed\n");
                     running = false; exit_status = 1; break;
@@ -28306,8 +28346,7 @@ int main(int argc, char *argv[]) {
                             }
                             case SDLK_H:
                                 if (!captive_live_session_active && !event.key.repeat) {
-                                    help_return_mode = STATE_HOLAMAP;
-                                    gs.mode = STATE_HELP;
+                                    captive_open_navigation_help(&gs);
                                 }
                                 break;
                             case SDLK_F5:
@@ -28529,8 +28568,7 @@ int main(int argc, char *argv[]) {
                                 break;
                             case SDLK_H:
                                 if (!captive_live_session_active && !event.key.repeat) {
-                                    help_return_mode = STATE_ORBIT;
-                                    gs.mode = STATE_HELP;
+                                    captive_open_navigation_help(&gs);
                                 }
                                 break;
                             case SDLK_L:
@@ -28716,8 +28754,7 @@ int main(int argc, char *argv[]) {
                         if (gs.game_type == GAME_CAPTIVE) {
                             if (event.key.key == SDLK_H && !event.key.repeat &&
                                 !captive_live_session_active) {
-                                help_return_mode = STATE_SPACE_FLIGHT;
-                                gs.mode = STATE_HELP;
+                                captive_open_navigation_help(&gs);
                                 break;
                             }
                             /* Captive flight uses CAPPO's live state when an
