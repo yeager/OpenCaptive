@@ -1540,6 +1540,24 @@ static bool valid_runtime_position(const GameState *gs, int level,
 
 static bool valid_gm_source_metadata(const MapCell *cell, bool carving);
 
+static bool valid_consumed_link_cell(const GameState *gs, int level, int x, int y) {
+    if (!gs->captive_runtime_active || !gs->captive_runtime.map_carved ||
+        level != 0 || x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT)
+        return false;
+    const MapCell *cell = &gs->levels[0].cells[y][x];
+    if (cell->type != CELL_FLOOR || (cell->captive_code & 0x7fu) != 0u ||
+        cell->gm_source_type == UINT16_MAX) return false;
+    for (unsigned i = 0u; i < 16u; ++i) {
+        const uint8_t *link = gs->captive_runtime.links + i * 6u;
+        if (link[0] != 0xffu || link[1] > 0x7fu || link[2] != x || link[3] != y)
+            continue;
+        MapCell before = *cell;
+        before.captive_code = link[1];
+        if (valid_gm_source_metadata(&before, true)) return true;
+    }
+    return false;
+}
+
 /* A brush can change the cell beneath an already placed party or actor.
  * Preserve that position across saves even when the new code blocks entry. */
 static bool valid_carved_position(const GameState *gs, int level, int x, int y) {
@@ -1560,6 +1578,9 @@ static bool valid_carved_position(const GameState *gs, int level, int x, int y) 
 static bool valid_party_position(const GameState *gs, int level, int x, int y) {
     if (valid_runtime_position(gs, level, x, y)) return true;
     if (valid_carved_position(gs, level, x, y)) return true;
+    /* A consumed link can clear even a previously blocked destination. */
+    if (gs->game_type == GAME_CAPTIVE && !gs->captive_runtime.party_marker_underlay &&
+        valid_consumed_link_cell(gs, level, x, y)) return true;
     /* A panel can close while the party is on its still-open passage, or
      * the timer can close the passage beneath the party. */
     if (gs && gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
@@ -1820,18 +1841,7 @@ static bool valid_gm_cell_for_save(const GameState *gs, int level, int x, int y)
         }
         return false;
     }
-    if ((cell->captive_code & 0x7fu) != 0u) return false;
-    for (unsigned i = 0u; i < 16u; ++i) {
-        const uint8_t *link = gs->captive_runtime.links + i * 6u;
-        if (link[0] != 0xffu || link[1] > 0x7fu || link[2] != x || link[3] != y)
-            continue;
-        /* A link records the live value at entry, which can already differ
-         * from the generated value after a verified map change. */
-        MapCell before = *cell;
-        before.captive_code = link[1];
-        if (valid_gm_source_metadata(&before, true)) return true;
-    }
-    return false;
+    return valid_consumed_link_cell(gs, level, x, y);
 }
 
 static bool save_game_internal(const GameState *gs, const CreatureList *creatures,

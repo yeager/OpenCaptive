@@ -1,5 +1,12 @@
 # OpenCaptive — TODO
 
+## Native linked-cell saves
+
+- [x] Preserve a party position on a destination cleared by a consumed link.
+      Save validation requires the matching retired record and verified
+      original cell metadata. The save/load test also rejects a mismatched
+      record.
+
 ## Native campaign result
 
 - [x] Keep the native victory screen visible until acknowledged with Enter,

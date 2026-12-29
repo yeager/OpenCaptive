@@ -4034,6 +4034,17 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.levels[0].cells[carved_y][carved_x].captive_code == 0u);
+    {
+        static GameState before_link_position;
+        before_link_position = saved;
+        assert(game_state_relocate_party(&saved, carved_x, carved_y));
+        assert(save_game(&saved, &creatures, &puzzles, save_path));
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        assert(loaded.party_x == carved_x && loaded.party_y == carved_y);
+        link[1] = 0x1cu;
+        assert(!save_game(&saved, &creatures, &puzzles, save_path));
+        saved = before_link_position;
+    }
     link[1] = 0x1cu;
     assert(!save_game(&saved, &creatures, &puzzles, save_path));
     /* A cleared floor or link tile also needs a matching retired record.
