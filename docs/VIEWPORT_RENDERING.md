@@ -150,6 +150,9 @@ foreground mask. Distant sprites are clipped only where the projected object
 has nonzero source indices. Synthetic tests cover opaque and transparent
 objects.
 
+Position feedback uses the displayed camera origin during a return preview.
+The viewport test checks the projection in all four facing directions.
+
 ### Iris keyboard hit testing
 
 Keyboard iris controls search only the selected corner's inclusive canvas

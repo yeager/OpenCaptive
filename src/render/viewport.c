@@ -1289,10 +1289,16 @@ static bool foreground_sprite_covers(const ForegroundSprite *sprites, int count,
 }
 
 bool viewport_cell_feedback_position(const GameState *gs, uint16_t position, int *x, int *y) {
-    if (!gs || !x || !y || gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST) return false;
+    if (!gs || !x || !y || gs->current_level < 0 ||
+        gs->current_level >= gs->num_levels || gs->current_level >= MAX_LEVELS ||
+        gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST) return false;
+    int camera_x, camera_y;
+    captive_view_display_origin(gs, &camera_x, &camera_y);
+    if (camera_x < 0 || camera_x >= MAP_WIDTH || camera_y < 0 || camera_y >= MAP_HEIGHT)
+        return false;
     static const int fx[] = {0, 1, 0, -1}, fy[] = {-1, 0, 1, 0};
     static const int lx[] = {1, 0, -1, 0}, ly[] = {0, 1, 0, -1};
-    int dx = (position & 255u) - gs->party_x, dy = (position >> 8u) - gs->party_y;
+    int dx = (int)(position & 255u) - camera_x, dy = (int)(position >> 8u) - camera_y;
     int forward = dx * fx[gs->party_dir] + dy * fy[gs->party_dir];
     int lateral = dx * lx[gs->party_dir] + dy * ly[gs->party_dir];
     if (forward < 0 || forward > 4 || lateral < -2 || lateral > 2) return false;

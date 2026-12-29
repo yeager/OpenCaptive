@@ -131,6 +131,37 @@ static void test_front_shop_hit(void) {
     assert(!viewport_front_shop_at(NULL, 0, 0));
 }
 
+static void test_feedback_follows_preview_camera(void) {
+    static GameState preview, normal;
+    memset(&preview, 0, sizeof(preview));
+    preview.game_type = GAME_CAPTIVE;
+    preview.num_levels = 1;
+    preview.party_x = preview.party_y = 10;
+    preview.captive_runtime.camera_preview = true;
+    preview.captive_runtime.return_clock.phase = 4u;
+    preview.captive_runtime.return_position = (12u << 8u) | 11u;
+    for (int y = 6; y <= 16; ++y)
+        for (int x = 6; x <= 16; ++x)
+            preview.levels[0].cells[y][x].type = CELL_FLOOR;
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    for (int dir = 0; dir < 4; ++dir) {
+        preview.party_dir = (Direction)dir;
+        preview.captive_runtime.camera_preview_direction = (uint8_t)dir;
+        int cx, cy;
+        captive_view_display_origin(&preview, &cx, &cy);
+        assert(cx == 10 && cy == 12);
+        normal = preview;
+        normal.captive_runtime.camera_preview = false;
+        normal.party_x = cx;
+        normal.party_y = cy;
+        uint16_t position = (uint16_t)(((cy + dy[dir]) << 8) | (cx + dx[dir]));
+        int px, py, nx, ny;
+        assert(viewport_cell_feedback_position(&normal, position, &nx, &ny));
+        assert(viewport_cell_feedback_position(&preview, position, &px, &py));
+        assert(px == nx && py == ny);
+    }
+}
+
 static void test_original_descriptor_depth_bands(const TextureAtlas *atlas,
                                                  uint32_t *framebuffer) {
     TextureAtlas test_atlas = *atlas;
@@ -471,6 +502,7 @@ static void test_captive_iris_panel_coordinates(void) {
 }
 
 int main(void) {
+    test_feedback_follows_preview_camera();
     test_captive_iris_panel_coordinates();
     test_adjacent_wall_controls();
     test_front_door_hit();
