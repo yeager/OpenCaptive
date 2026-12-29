@@ -662,7 +662,40 @@ static void test_native_component_catalogue_render(void) {
     free(module);
 }
 
+static void test_native_carried_weight(void) {
+    size_t size = 0xe3f0u + 0x9e60u + 95u * 8u;
+    uint8_t *module = calloc(size, 1u);
+    assert(module);
+    /* Synthetic catalogue weight for type 99, the droid chip. */
+    size_t at = 0xe3f0u + 0x9e60u + 80u * 8u;
+    module[at] = 600u & 255u;
+    module[at + 1u] = 600u >> 8u;
+    assert(combat_captive_configure_components(module, size));
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    gs.captive_runtime_active = true;
+    for (unsigned d = 0; d < 4u; ++d) {
+        gs.droids[d].captive_components_valid = true;
+        gs.droids[d].energy = 1;
+        const unsigned slots[] = {1u, 4u, 8u};
+        for (unsigned j = 0; j < 3u; ++j) {
+            gs.droids[d].captive_components[slots[j]][1] = 1u;
+            gs.droids[d].captive_components[slots[j]][3] = 255u;
+        }
+    }
+    unsigned delay = 0u;
+    assert(combat_captive_movement_delay(&gs, &delay) && delay == 1u);
+    gs.droids[0].items[0] = ITEM_ID_DROID_CHIP;
+    assert(combat_captive_movement_delay(&gs, &delay) && delay == 3u);
+    gs.droids[0].items[0] = 255u;
+    assert(!combat_captive_movement_delay(&gs, &delay));
+    assert(!combat_captive_configure_components(NULL, 0u));
+    free(module);
+}
+
 int main(void) {
+    test_native_carried_weight();
     test_native_component_catalogue_render();
     test_native_component_placement();
     test_captive_component_inventory_transfer();

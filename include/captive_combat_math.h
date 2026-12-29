@@ -2,6 +2,7 @@
 #define CAPTIVE_COMBAT_MATH_H
 
 #include <stdint.h>
+#include <stddef.h>
 #include <stdbool.h>
 #include "captive_step_records.h"
 
@@ -214,6 +215,25 @@ static inline uint16_t captive_combat_component_weight(const uint8_t raw[4],
         kind <= 20u ? kind - 11u : raw[2] & 15u;
     unsigned variant = index ? raw[2] >> 5u : 0u;
     return (uint16_t)(2u * weights[cls] * (21u + 8u * index + variant));
+}
+
+/* 5CEB handles catalogue items above the component classes with a
+ * single table word. Type 25 also incorporates the packed detail word. */
+static inline bool captive_combat_catalogue_weight(const uint8_t raw[4],
+    const uint16_t *weights, size_t count, uint16_t *result) {
+    if (!raw || !weights || !result || !raw[1] || raw[1] > 113u) return false;
+    if (raw[1] <= 24u) {
+        if (count < 6u) return false;
+        *result = captive_combat_component_weight(raw, weights);
+        return true;
+    }
+    unsigned index = raw[1] - 19u;
+    if (index >= count) return false;
+    uint16_t value = weights[index];
+    if (raw[1] == 25u)
+        value = (uint16_t)(value + (((unsigned)raw[3] << 8u | raw[2]) >> 6u));
+    *result = value;
+    return true;
 }
 
 /* 7F20 compares the signed, wrapped difference of two words. */

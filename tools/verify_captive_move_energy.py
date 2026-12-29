@@ -37,6 +37,8 @@ def main():
             'return captive_combat_movement_cost(r,s,c);}\n'
             'uint32_t xp(uint32_t x,uint8_t w){return captive_combat_movement_xp(x,w);}\n'
             'unsigned weight(uint8_t*r,uint16_t*w){return captive_combat_component_weight(r,w);}\n'
+            'int catalogue(uint8_t*r,uint16_t*w){uint16_t out;'
+            'return captive_combat_catalogue_weight(r,w,95,&out)?out:-1;}'
             'unsigned delay(unsigned d,unsigned r,unsigned a,uint16_t w,uint16_t c)'
             '{return captive_combat_move_delay(d,r,a,w,c);}\n')
         subprocess.run(["cc", "-shared", "-fPIC", "-I", str(root / "include"),
@@ -51,6 +53,10 @@ def main():
         lib.weight.restype = ctypes.c_uint
         lib.delay.argtypes = [ctypes.c_uint, ctypes.c_uint, ctypes.c_uint, ctypes.c_uint16, ctypes.c_uint16]
         lib.delay.restype = ctypes.c_uint
+        catalogue_weights = (ctypes.c_uint16 * 95)(*(int.from_bytes(
+            image[base + 0x9e60 + i * 8:base + 0x9e62 + i * 8], "little") for i in range(95)))
+        lib.catalogue.argtypes = [ptr, ctypes.POINTER(ctypes.c_uint16)]
+        lib.catalogue.restype = ctypes.c_int
         weights = (ctypes.c_uint16 * 6)(*(int.from_bytes(
             image[base + 0x9e60 + i * 8:base + 0x9e62 + i * 8], "little") for i in range(6)))
         table = (ctypes.c_uint8 * 64).from_buffer_copy(scales)
@@ -68,6 +74,15 @@ def main():
             cpu.emu_start(addr, 0x100, count=2000)
             assert cpu.reg_read(UC_X86_REG_IP) == 0x100
         rng = random.Random(0x7f42)
+        for kind in range(1, 114):
+            for _ in range(16):
+                raw = bytes((0, kind, rng.randrange(256), rng.randrange(256)))
+                cpu.mem_write(base + 0xb000, raw)
+                cpu.mem_write(base + 0x92c6, b"\x00\x00")
+                call(0x5e95, 0, 0xb000)
+                actual = int.from_bytes(cpu.mem_read(base + 0x92c6, 2), "little")
+                buf = (ctypes.c_uint8 * 4).from_buffer_copy(raw)
+                assert lib.catalogue(buf, catalogue_weights) == actual, (kind, raw, actual)
         profiles = 0
         for kind in range(1, 25):
             for variant in range(256):
@@ -164,7 +179,7 @@ int move(const uint8_t *module, size_t size, uint8_t raw[40], uint32_t *energy,
     return d.captive_disabled;
 }
 int timing(const uint8_t *module, size_t size, const uint8_t raw[160],
-           const uint32_t energy[4]) {
+           const uint32_t energy[4], const uint8_t ids[4]) {
     if (!combat_captive_configure_components(module, size)) return -1;
     GameState *gs = calloc(1, sizeof(*gs));
     if (!gs) return -1;
@@ -173,6 +188,7 @@ int timing(const uint8_t *module, size_t size, const uint8_t raw[160],
     for (unsigned i = 0; i < 4; ++i) {
         gs->droids[i].captive_components_valid = true;
         gs->droids[i].chip_installed = true;
+        gs->droids[i].items[0] = ids[i];
         gs->droids[i].energy = energy[i] >> 8;
         gs->droids[i].captive_energy_fraction = (uint8_t)energy[i];
         memcpy(gs->droids[i].captive_components, raw + i * 40, 40);
@@ -192,7 +208,7 @@ int timing(const uint8_t *module, size_t size, const uint8_t raw[160],
                                 ctypes.POINTER(ctypes.c_uint32), ctypes.c_uint8]
         native_move.restype = ctypes.c_int
         native_timing = ctypes.CDLL(str(continuation)).timing
-        native_timing.argtypes = [ptr, ctypes.c_size_t, ptr, ctypes.POINTER(ctypes.c_uint32)]
+        native_timing.argtypes = [ptr, ctypes.c_size_t, ptr, ctypes.POINTER(ctypes.c_uint32), ptr]
         native_timing.restype = ctypes.c_int
         module = (ctypes.c_uint8 * len(image)).from_buffer_copy(image)
         cpu = Uc(UC_ARCH_X86, UC_MODE_16)
@@ -252,6 +268,7 @@ int timing(const uint8_t *module, size_t size, const uint8_t raw[160],
                     assert a == b, (case, slot, a, b, raw)
         for case in range(250):
             records = []
+            ids = (ctypes.c_uint8 * 4)(*(rng.choice((0, 48, 55)) for _ in range(4)))
             energies = (ctypes.c_uint32 * 4)(*(rng.randrange(0x100000, 0x1000000) for _ in range(4)))
             for d in range(4):
                 raw = [bytes((0, rng.randrange(25), rng.randrange(256), rng.randrange(4, 60)))
@@ -267,7 +284,8 @@ int timing(const uint8_t *module, size_t size, const uint8_t raw[160],
                 droid = base + 0x8dc7 + d * 0x10e
                 uoff = 0x8dc7 + d * 0x10e
                 cpu.mem_write(droid, bytes(0x110))
-                cpu.mem_write(droid + 0x37, b"\x63")
+                carried_kind = {0: 0, 48: 91, 55: 99}[ids[d]]
+                cpu.mem_write(droid + 0x37, bytes((carried_kind,)))
                 for slot, record in enumerate(raw):
                     cpu.mem_write(droid + 0x96 + 4 * slot, record)
                     if record[1]:
@@ -283,7 +301,7 @@ int timing(const uint8_t *module, size_t size, const uint8_t raw[160],
             call(0x7eed, 0, 0)
             rawbuf = (ctypes.c_uint8 * 160).from_buffer_copy(b"".join(records))
             actual = cpu.reg_read(UC_X86_REG_BX)
-            assert native_timing(module, len(image), rawbuf, energies) == actual, (case, actual)
+            assert native_timing(module, len(image), rawbuf, energies, ids) == actual, (case, actual)
         print(f"{profiles} profiles/weights, 10000 energy/XP, 10000 timing, 1000 live continuations and 250 party delays matched")
     return 0
 

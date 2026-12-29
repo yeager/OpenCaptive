@@ -1,10 +1,11 @@
 #include "captive_components.h"
 #include "captive_combat_math.h"
+#include "inventory.h"
 #include <string.h>
 
 static uint8_t captive_component_scales[64], captive_component_steps[10];
 static uint8_t captive_movement_classes[6];
-static uint16_t captive_weight_classes[6], captive_frame_weight;
+static uint16_t captive_weight_classes[6], captive_catalogue_weights[95];
 static bool captive_weight_configured;
 static uint8_t captive_component_shift, captive_component_shift_n;
 static bool captive_components_configured;
@@ -59,9 +60,14 @@ bool combat_captive_configure_components(const uint8_t *module, size_t size) {
             const uint8_t *word = module + base + 0x9e60u + i * 8u;
             captive_weight_classes[i] = (uint16_t)(word[0] | ((unsigned)word[1] << 8u));
         }
-        /* 4B74 initializes the first carried record to type 99. */
-        const uint8_t *frame = module + base + 0xa0e0u;
-        captive_frame_weight = (uint16_t)(frame[0] | ((unsigned)frame[1] << 8u));
+        /* The catalogue extends beyond the six component classes.
+         * Its first word supplies the weight for special carried items. */
+        if (size < base + 0x9e60u + sizeof(captive_catalogue_weights) * 4u)
+            return false;
+        for (unsigned i = 0u; i < 95u; ++i) {
+            const uint8_t *word = module + base + 0x9e60u + i * 8u;
+            captive_catalogue_weights[i] = (uint16_t)(word[0] | ((unsigned)word[1] << 8u));
+        }
         captive_weight_configured = true;
     }
     memcpy(captive_component_steps, module + base + 0x9c48u,
@@ -163,16 +169,28 @@ void combat_captive_store_energy(Droid *droid) {
 bool combat_captive_movement_delay(const GameState *gs, unsigned *delay) {
     if (!gs || !delay || !captive_components_configured || !captive_weight_configured ||
         gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active) return false;
-    uint16_t capacity[4] = {0};
+    uint16_t capacity[4] = {0}, carried[4] = {0};
     unsigned result[4] = {0}, active = 0u;
     for (unsigned d = 0u; d < 4u; ++d) {
         const Droid *droid = &gs->droids[d];
         if (!droid->captive_components_valid) return false;
-        /* Legacy item IDs do not yet retain CAPPO's carried record words. */
-        for (unsigned i = 0u; i < sizeof(droid->items); ++i)
-            if (droid->items[i]) return false;
+        uint16_t weight = 0u;
+        for (unsigned i = 0u; i < sizeof(droid->items); ++i) {
+            uint8_t id = droid->items[i];
+            if (!id) continue;
+            /* These two UI IDs have unambiguous CAPPO catalogue entries.
+             * Other compatibility IDs lack a verified packed representation. */
+            uint8_t kind = id == ITEM_ID_DROID_CHIP ? 99u :
+                           id == ITEM_ID_PLANET_PROBE ? 91u : 0u;
+            uint8_t raw[4] = {0u, kind, 0u, 0u};
+            uint16_t item_weight;
+            if (!kind || !captive_combat_catalogue_weight(raw, captive_catalogue_weights,
+                                                          95u, &item_weight)) return false;
+            weight = (uint16_t)(weight + item_weight);
+        }
         for (unsigned i = 0u; i < sizeof(droid->weapons); ++i)
             if (droid->weapons[i]) return false;
+        carried[d] = weight;
         for (unsigned i = 0u; i < 10u; ++i)
             capacity[d] = (uint16_t)(capacity[d] + captive_combat_component_weight(
                 droid->captive_components[i], captive_weight_classes));
@@ -183,7 +201,7 @@ bool combat_captive_movement_delay(const GameState *gs, unsigned *delay) {
         bool second = captive_combat_slot_cache(droid->captive_components[1],
             captive_component_scales, &cached, &current) && current;
         if ((!droid->energy && !droid->captive_energy_fraction) || !second) {
-            result[d] = (captive_frame_weight || capacity[d]) ? 0xffffu : 0u;
+            result[d] = (carried[d] || capacity[d]) ? 0xffffu : 0u;
             continue;
         }
         bool first_bank = captive_combat_slot_cache(droid->captive_components[4],
@@ -195,7 +213,7 @@ bool combat_captive_movement_delay(const GameState *gs, unsigned *delay) {
     unsigned value = 1u;
     for (unsigned d = 0u; d < 4u; ++d)
         value = captive_combat_move_delay(value, result[d], active,
-                                         captive_frame_weight, capacity[d]);
+                                         carried[d], capacity[d]);
     *delay = value;
     return true;
 }

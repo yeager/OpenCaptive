@@ -4226,9 +4226,12 @@ The local verifier compares 6,144 profiles and weights, 10,000 energy and
 experience cases, 10,000 scheduling cases, 250 full party delay cases, and
 1,000 live component continuations. The latter retain the 8B79 condition path and keep energy
 charged to avoid the separate disable and drop continuation.
-The 7EED delay uses the native 5E95 capacity and 7F20 overload calculation
-when no legacy carried item IDs are present. Those IDs lack the original
-packed weight records and still use the previous timing estimate.
+The 7EED delay uses the native 5E95 capacity and 7F20 overload calculation.
+Droid chips and planet probes resolve to their CAPPO catalogue weights.
+Other legacy item IDs still use the previous timing estimate until their
+packed representations are established. The local verifier compares 1,808
+catalogue weights and 250 party delays with varying carried chips and probes
+against CAPPO.
 The condition display and disable/drop continuation remain unverified.
 The flow check restores the complete droid state after its last-unit diagnostic.
 

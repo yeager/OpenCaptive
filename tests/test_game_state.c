@@ -2370,7 +2370,7 @@ static void test_native_component_floor_transfer(void) {
 }
 
 static void test_native_component_damage(void) {
-    size_t size = 0xe3f0u + 0xa0e2u;
+    size_t size = 0xe3f0u + 0x9e60u + 95u * 8u;
     uint8_t *module = calloc(size, 1u);
     assert(module);
     for (unsigned i = 0; i < 16u; ++i) {
@@ -2404,6 +2404,8 @@ static void test_native_component_damage(void) {
         timing.droids[0].captive_components[8][1] = 0u;
         assert(combat_captive_movement_delay(&timing, &delay) && delay == 20u);
         timing.droids[0].items[0] = ITEM_ID_DROID_CHIP;
+        assert(combat_captive_movement_delay(&timing, &delay) && delay == 20u);
+        timing.droids[0].items[0] = 255u;
         assert(!combat_captive_movement_delay(&timing, &delay));
     }
     static GameState gs;
