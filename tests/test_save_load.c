@@ -12,6 +12,7 @@
 #include "combat.h"
 #include "inventory.h"
 #include <assert.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -498,7 +499,8 @@ static void test_atomic_game_save_failure(void) {
         struct rlimit limit = {1024, 1024};
         if (signal(SIGXFSZ, SIG_IGN) == SIG_ERR || setrlimit(RLIMIT_FSIZE, &limit) != 0)
             _exit(2);
-        _exit(save_game(&state, &creatures, &puzzles, path) ? 1 : 0);
+        bool saved = save_game(&state, &creatures, &puzzles, path);
+        _exit(saved ? 1 : errno == EFBIG ? 0 : 3);
     }
     int status;
     assert(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);

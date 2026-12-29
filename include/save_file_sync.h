@@ -53,7 +53,12 @@ static inline bool save_replace_file(const char *temporary, const char *path) {
         DWORD error = GetLastError();
         if (attempt == 7u ||
             (error != ERROR_SHARING_VIOLATION && error != ERROR_LOCK_VIOLATION &&
-             error != ERROR_ACCESS_DENIED)) return false;
+             error != ERROR_ACCESS_DENIED)) {
+            errno = error == ERROR_DISK_FULL || error == ERROR_HANDLE_DISK_FULL ? ENOSPC :
+                error == ERROR_ACCESS_DENIED || error == ERROR_SHARING_VIOLATION ||
+                error == ERROR_LOCK_VIOLATION ? EACCES : EIO;
+            return false;
+        }
         Sleep(attempt < 3u ? (10u << attempt) : 80u);
     }
 #else
@@ -67,7 +72,9 @@ static inline bool save_replace_file(const char *temporary, const char *path) {
     int fd = open(directory, O_RDONLY);
     free(directory);
     if (rename(temporary, path) != 0) {
+        int error = errno;
         if (fd >= 0) close(fd);
+        errno = error;
         return false;
     }
     int result = -1;

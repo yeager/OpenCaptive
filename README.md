@@ -465,6 +465,8 @@ to change or clear the waypoint. Opening help or the probe map preserves it.
 Loading a save clears the previous session's route guide. A saved waypoint
 is restored on the dungeon map without inheriting the old guide mode.
 Saving from the pause menu also preserves a waypoint when the map is closed.
+If the save folder is full or not writable, the game reports the problem.
+An unsuccessful write leaves the previous checkpoint intact.
 When an adjacent occupied waypoint offers a return to orbit or holomap, tap
 the left half of the status panel for the waypoint action or the right half
 to open the pause menu with the recovery option selected.

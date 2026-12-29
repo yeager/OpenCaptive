@@ -1823,6 +1823,9 @@ static bool valid_gm_cell_for_save(const GameState *gs, int level, int x, int y)
 static bool save_game_internal(const GameState *gs, const CreatureList *creatures,
     const PuzzleList *puzzles, const char *path, const uint32_t *framebuffer,
     int width, int height) {
+    /* A rejected state has no filesystem error. Callers may inspect errno
+     * after failure to explain a write error to the player. */
+    errno = 0;
     bool navigation = gs && gs->num_levels == 0 && gs->mode == STATE_HOLAMAP &&
                       gs->current_level == 0 && creatures && puzzles &&
                       creatures->num_creatures == 0 && puzzles->num_puzzles == 0;
@@ -1919,6 +1922,7 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
         free(temporary_path);
         return false;
     }
+    errno = 0; /* Ignore any earlier temporary-name collisions. */
 
     SaveHeader hdr = {
         .magic = SAVE_MAGIC,
@@ -2023,15 +2027,22 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
         ok = save_thumbnail_write_stream(f, framebuffer, width, height);
 
     if (ok) ok = save_file_sync(f);
-    if (fclose(f) != 0) ok = false;
+    int error = ok ? 0 : errno;
+    if (fclose(f) != 0) {
+        if (!error) error = errno;
+        ok = false;
+    }
     if (!ok) {
         remove(temporary_path);
         free(temporary_path);
+        errno = error;
         return false;
     }
     ok = save_replace_file(temporary_path, path);
+    error = ok ? 0 : errno;
     if (!ok) remove(temporary_path);
     free(temporary_path);
+    errno = error;
     return ok;
 }
 

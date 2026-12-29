@@ -2639,6 +2639,17 @@ static void captive_show_notice(const char *text, uint32_t color) {
     captive_save_notice_until = SDL_GetTicks() + 1800u;
 }
 
+static const char *captive_save_error_notice(int error) {
+    if (error == ENOSPC
+#ifdef EDQUOT
+        || error == EDQUOT
+#endif
+    ) return _("No space for save. Free disk space and retry.");
+    if (error == EACCES || error == EROFS)
+        return _("Save folder is not writable.");
+    return _("Could not save game");
+}
+
 /* User-facing orbit requests explain a rejected selection. Live CAPPO
  * retains its own response and input handling. */
 static bool captive_request_holamap_orbit(GameState *gs) {
@@ -5562,7 +5573,9 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
     PuzzleList no_puzzles = {0};
     bool saved = captive_saved_reveal_valid(snapshot) && save_game_with_thumbnail(snapshot, &no_creatures, &no_puzzles, path,
         framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    int error = errno;
     free(snapshot);
+    errno = error;
     return saved;
 }
 
@@ -5609,7 +5622,9 @@ static bool captive_save_navigation(const GameState *gs, const CreatureList *act
     if (ok) ok = captive_loaded_flight_valid(snapshot) &&
         save_game_with_thumbnail(snapshot, actors, level_puzzles, path, framebuffer,
                                 CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    int error = errno;
     free(snapshot);
+    errno = error;
     return ok;
 }
 
@@ -5696,9 +5711,11 @@ static bool captive_save_dungeon_reveal(const GameState *gs, const CreatureList 
     bool target_valid = captured && captive_saved_reveal_valid(snapshot);
     ok = target_valid && save_game_with_thumbnail(snapshot, actors, level_puzzles, path, thumbnail,
         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    int error = errno;
     if (!ok) fprintf(stderr, "Dungeon reveal save failed: capture=%u target=%u levels=%d\n",
         (unsigned)captured, (unsigned)target_valid, snapshot->num_levels);
     free(snapshot);
+    errno = error;
     return ok;
 }
 
@@ -7531,18 +7548,20 @@ static void captive_navigation_quick_io(GameState *gs, CreatureList *creatures,
         snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
     else
         snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+    errno = 0;
     bool ok = saving
         ? save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
           captive_save_navigation(gs, creatures, puzzles, path)
         : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
           captive_load_game(gs, creatures, puzzles, path);
+    int error = errno;
     captive_finish_dialog_io(ok, saving);
     if (ok && !saving)
         restore_loaded_game_presentation(gs, creatures, puzzles, automap);
     if (ok && !saving) captive_show_loaded_notice(gs);
     else captive_show_notice(ok
         ? (saving ? _("Game saved") : _("Game loaded"))
-        : (saving ? _("Could not save game") : _("Could not load game")),
+        : (saving ? captive_save_error_notice(error) : _("Could not load game")),
         ok ? 0xFFFFFF44 : 0xFFFF4444);
 }
 
@@ -7571,11 +7590,13 @@ static void captive_probe_overlay_disk_io(GameState *gs, CreatureList *actors,
         snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
     else
         snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+    errno = 0;
     bool ok = saving
         ? save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
           captive_save_dungeon_reveal(gs, actors, level_puzzles, path, thumbnail)
         : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
           captive_load_game(gs, actors, level_puzzles, path);
+    int error = errno;
     captive_finish_dialog_io(ok, saving);
     if (ok && !saving) {
         captive_probe_dungeon_overlay = false;
@@ -7587,7 +7608,7 @@ static void captive_probe_overlay_disk_io(GameState *gs, CreatureList *actors,
     } else {
         captive_show_notice(ok
             ? (saving ? _("Game saved") : _("Game loaded"))
-            : (saving ? _("Could not save game") : _("Could not load game")),
+            : (saving ? captive_save_error_notice(error) : _("Could not load game")),
             ok ? 0xFFFFFF44 : 0xFFFF4444);
     }
 }
@@ -19412,6 +19433,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 gs->captive_waypoint_y = (uint8_t)captive_waypoint_y;
             }
             GameState *snapshot = malloc(sizeof(*snapshot));
+            errno = 0;
             bool saved = snapshot && captive_prepare_dungeon_save(gs, snapshot) &&
                 save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
                 save_game_with_thumbnail(snapshot, &creatures, &puzzles, path,
@@ -19419,6 +19441,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                     gs->game_type == GAME_CAPTIVE && gs->mode == STATE_PAUSE
                         ? pause_background : framebuffer,
                     CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+            int save_error = errno;
             free(snapshot);
             gs->captive_waypoint_valid = old_valid;
             gs->captive_waypoint_x = old_x;
@@ -19426,7 +19449,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             if (!saved) {
                 captive_finish_dialog_io(false, true);
                 fprintf(stderr, "Could not write Captive save\n");
-                captive_show_notice(_("Could not save game"), 0xFFFF4444);
+                captive_show_notice(captive_save_error_notice(save_error), 0xFFFF4444);
                 return;
             }
             captive_finish_dialog_io(true, true);
@@ -28273,11 +28296,13 @@ int main(int argc, char *argv[]) {
                         else
                             snprintf(leaf, sizeof(leaf), "opencaptive.sav");
                         bool saving = event.key.key == SDLK_F5;
+                        errno = 0;
                         bool ok = saving
                             ? save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
                               captive_save_navigation(&gs, &creatures, &puzzles, path)
                             : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
                               captive_load_game(&gs, &creatures, &puzzles, path);
+                        int save_error = errno;
                         captive_finish_dialog_io(ok, saving);
                         if (ok && !saving) {
                             restore_loaded_game_presentation(&gs, &creatures, &puzzles, &automap_state);
@@ -28285,7 +28310,7 @@ int main(int argc, char *argv[]) {
                         if (ok && !saving) captive_show_loaded_notice(&gs);
                         else captive_show_notice(ok
                             ? (saving ? _("Game saved") : _("Game loaded"))
-                            : (saving ? _("Could not save game") : _("Could not load game")),
+                            : (saving ? captive_save_error_notice(save_error) : _("Could not load game")),
                             ok ? 0xFFFFFF44 : 0xFFFF4444);
                     } else if (event.type == SDL_EVENT_KEY_DOWN &&
                         event.key.key == SDLK_F11) {
