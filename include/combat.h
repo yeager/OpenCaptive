@@ -132,6 +132,9 @@ void combat_tick(CreatureList *cl, GameState *gs);
  * ticks. Native group movement remains owned by the dungeon scheduler. */
 bool combat_native_tick(CreatureList *cl, GameState *gs);
 bool combat_droid_attack(GameState *gs, CreatureList *cl, int droid_idx);
+/* Check equipment and energy without firing or changing combat state.
+ * Target alignment and range are checked separately by the attack. */
+bool combat_droid_can_fire(const GameState *gs, int droid_idx, const ItemDatabase *db);
 /* Runtime entry point that resolves the equipped weapon whose range can reach
  * the selected target.  The legacy wrapper above remains available for
  * state-only callers and uses the cached damage value. */

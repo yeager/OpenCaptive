@@ -3313,6 +3313,14 @@ static void test_combat_uses_packed_catalogue_weapon(void) {
     d->energy = 100;
     const uint8_t pistol[4] = {0u, 36u, 0x20u, 0xffu};
     memcpy(d->captive_components[4], pistol, 4u);
+    assert(combat_droid_can_fire(&gs, 0, &db));
+    assert(!combat_droid_can_fire(&gs, -1, &db));
+    d->stun_timer = 1;
+    assert(!combat_droid_can_fire(&gs, 0, &db));
+    d->stun_timer = 0;
+    d->energy = 2;
+    assert(!combat_droid_can_fire(&gs, 0, &db));
+    d->energy = 100;
     for (int y = 0; y < MAP_HEIGHT; ++y)
         for (int x = 0; x < MAP_WIDTH; ++x)
             gs.levels[0].cells[y][x].type = CELL_FLOOR;
@@ -3335,10 +3343,12 @@ static void test_combat_uses_packed_catalogue_weapon(void) {
     assert(creatures.creatures[0].hp == 32760 - item->damage_min * item->damage_max * 8);
     assert(d->energy == 97 && !memcmp(d->captive_components[4], pistol, 4u));
     d->captive_components[4][1] = 30u;
+    assert(!combat_droid_can_fire(&gs, 0, &db));
     assert(!combat_droid_attack_with_items(&gs, &creatures, 0, &db));
     assert(d->energy == 97);
     memset(d->captive_components[4], 0, 4u);
     memcpy(d->captive_carried_extra[22], pistol, 4u);
+    assert(combat_droid_can_fire(&gs, 0, &db));
     creatures.creatures[0].hp = 32760;
     assert(combat_droid_attack_with_items(&gs, &creatures, 0, &db));
     assert(creatures.creatures[0].hp == 32760 - item->damage_min * item->damage_max * 8);
@@ -3382,6 +3392,7 @@ static void test_combat_does_not_spend_energy_for_invalid_item_database(void) {
         .x = 2, .y = 1, .level = 0, .active = true,
     };
     int energy_before = gs.droids[0].energy;
+    assert(!combat_droid_can_fire(&gs, 0, &db));
     assert(!combat_droid_attack_with_items(&gs, &creatures, 0, &db));
     assert(gs.droids[0].energy == energy_before);
     assert(creatures.creatures[0].hp == 30);

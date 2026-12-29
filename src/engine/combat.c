@@ -1311,6 +1311,41 @@ static bool combat_item_weapon_choice(const ItemDatabase *db, uint8_t item_id,
     return choice->range > 0;
 }
 
+#define COMBAT_WEAPON_IDS_MAX (2u + CAPTIVE_COMBAT_SLOT_COUNT + CAPTIVE_CARRIED_SLOT_COUNT)
+
+static unsigned combat_droid_weapon_ids(const GameState *gs, const Droid *d,
+                                         const ItemDatabase *db, uint8_t *ids) {
+    unsigned count = 0u;
+    for (unsigned w = 0u; w < 2u; ++w)
+        if (combat_is_weapon_id(d->weapons[w])) ids[count++] = d->weapons[w];
+    if (db && gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+        d->captive_components_valid) {
+        for (unsigned slot = 0u; slot < CAPTIVE_COMBAT_SLOT_COUNT; ++slot) {
+            uint8_t id = captive_carried_weapon_id(d->captive_components[slot]);
+            if (id && !d->items[slot]) ids[count++] = id;
+        }
+        for (unsigned slot = 0u; slot < CAPTIVE_CARRIED_SLOT_COUNT; ++slot) {
+            uint8_t id = captive_carried_weapon_id(d->captive_carried_extra[slot]);
+            if (id) ids[count++] = id;
+        }
+    }
+    return count;
+}
+
+bool combat_droid_can_fire(const GameState *gs, int droid_idx, const ItemDatabase *db) {
+    if (!gs || droid_idx < 0 || droid_idx >= 4) return false;
+    const Droid *d = &gs->droids[droid_idx];
+    if (!combat_droid_can_act(gs, d) || d->stun_timer > 0 || d->energy < 3) return false;
+    uint8_t ids[COMBAT_WEAPON_IDS_MAX];
+    unsigned count = combat_droid_weapon_ids(gs, d, db, ids);
+    for (unsigned i = 0u; i < count; ++i) {
+        CombatWeaponChoice choice;
+        if (db ? combat_item_weapon_choice(db, ids[i], &choice) : combat_weapon_range(ids[i]) > 0)
+            return true;
+    }
+    return false;
+}
+
 bool combat_droid_attack_with_items(GameState *gs, CreatureList *cl,
                                     int droid_idx, const ItemDatabase *db) {
     /* These flags describe the current attack, not the last successful one.
@@ -1335,21 +1370,8 @@ bool combat_droid_attack_with_items(GameState *gs, CreatureList *cl,
 
     /* Resolve carried catalogue weapons without discarding their records.
      * The additional carried bank must be usable without a manual swap. */
-    uint8_t weapon_ids[2u + CAPTIVE_COMBAT_SLOT_COUNT + CAPTIVE_CARRIED_SLOT_COUNT];
-    unsigned weapon_count = 0u;
-    for (unsigned w = 0u; w < 2u; ++w)
-        if (combat_is_weapon_id(d->weapons[w])) weapon_ids[weapon_count++] = d->weapons[w];
-    if (db && gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
-        d->captive_components_valid) {
-        for (unsigned slot = 0u; slot < CAPTIVE_COMBAT_SLOT_COUNT; ++slot) {
-            uint8_t id = captive_carried_weapon_id(d->captive_components[slot]);
-            if (id && !d->items[slot]) weapon_ids[weapon_count++] = id;
-        }
-        for (unsigned slot = 0u; slot < CAPTIVE_CARRIED_SLOT_COUNT; ++slot) {
-            uint8_t id = captive_carried_weapon_id(d->captive_carried_extra[slot]);
-            if (id) weapon_ids[weapon_count++] = id;
-        }
-    }
+    uint8_t weapon_ids[COMBAT_WEAPON_IDS_MAX];
+    unsigned weapon_count = combat_droid_weapon_ids(gs, d, db, weapon_ids);
     if (!weapon_count) return false;
 
     int fwd_x = (int[]){0,1,0,-1}[gs->party_dir];

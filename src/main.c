@@ -2887,17 +2887,55 @@ static int captive_waypoint_blocker_direction(const GameState *gs,
     return direction;
 }
 
+/* Return the same next action shown in the waypoint footer. */
+static SDL_Keycode captive_waypoint_combat_key(const GameState *gs, int direction) {
+    if (!gs || direction < 0) return SDLK_UNKNOWN;
+    if ((int)gs->party_dir != direction) return SDLK_D;
+    if (combat_droid_can_fire(gs, gs->selected_droid, &item_db)) return SDLK_SPACE;
+    static const SDL_Keycode keys[4] = {SDLK_1, SDLK_2, SDLK_3, SDLK_4};
+    for (int slot = 0; slot < 4; ++slot) {
+        int record = droid_ui_party_record(gs, slot);
+        if (combat_droid_can_fire(gs, record, &item_db)) return keys[slot];
+    }
+    return SDLK_I;
+}
+
 static const char *captive_waypoint_blocker_hint(const GameState *gs,
                                                const CreatureList *actors) {
     int direction = captive_waypoint_blocker_direction(gs, actors);
     if (direction < 0) return NULL;
-    return (int)gs->party_dir == direction
-        ? _("Tap to fire. F1-F4: equip weapon.")
-        : _("Waypoint occupied. Tap to face it.");
+    SDL_Keycode key = captive_waypoint_combat_key(gs, direction);
+    if (key == SDLK_D) return _("Waypoint occupied. Tap to face it.");
+    if (key == SDLK_SPACE) return _("Tap to fire.");
+    if (key == SDLK_I) return _("Tap to open droid inventory.");
+    return _("Tap to select armed droid.");
 }
 
 static int captive_waypoint_blocker_hint_at(const GameState *gs, const CreatureList *actors,
                                              float x, float y);
+
+/* Exercise the footer's action selection on a disposable party. */
+static bool captive_check_waypoint_combat_actions(const GameState *source, int direction) {
+    GameState *probe = malloc(sizeof(*probe));
+    if (!probe) return false;
+    *probe = *source;
+    memset(probe->droids, 0, sizeof(probe->droids));
+    for (unsigned i = 0u; i < 4u; ++i) probe->captive_party_order[i] = (uint8_t)i;
+    probe->party_dir = (Direction)direction;
+    probe->selected_droid = 1;
+    probe->droids[0].chip_installed = true;
+    probe->droids[0].energy = 100;
+    probe->droids[0].weapons[0] = 18u;
+    bool ok = captive_waypoint_combat_key(probe, direction) == SDLK_1;
+    probe->selected_droid = 0;
+    ok = ok && captive_waypoint_combat_key(probe, direction) == SDLK_SPACE;
+    probe->droids[0].energy = 2;
+    ok = ok && captive_waypoint_combat_key(probe, direction) == SDLK_I;
+    probe->party_dir = (Direction)((direction + 1) % 4);
+    ok = ok && captive_waypoint_combat_key(probe, direction) == SDLK_D;
+    free(probe);
+    return ok;
+}
 
 static const char *captive_passage_hint_impl(GameState *gs, const CreatureList *actors,
                                                bool cache_component) {
@@ -9503,7 +9541,8 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                         walk->party_dir = (Direction)direction;
                         click_ok = click_ok &&
                             captive_waypoint_blocker_hint_at(walk, &creatures, 80, 188) == direction &&
-                            captive_waypoint_blocker_hint(walk, &creatures) != NULL;
+                            captive_waypoint_blocker_hint(walk, &creatures) != NULL &&
+                            captive_check_waypoint_combat_actions(walk, direction);
                         walk->party_dir = saved_direction;
                         if (!click_ok) { ok = false; break; }
                         blocker_hint_checked = true;
@@ -26992,8 +27031,8 @@ int main(int argc, char *argv[]) {
                             int facing = captive_waypoint_blocker_hint_at(&gs, &creatures, canvas_x, canvas_y);
                             SDL_Event control = {0};
                             control.type = SDL_EVENT_KEY_DOWN;
-                            control.key.key = (int)gs.party_dir == facing ? SDLK_SPACE : SDLK_D;
-                            if (control.key.key == SDLK_SPACE) {
+                            control.key.key = captive_waypoint_combat_key(&gs, facing);
+                            if (control.key.key != SDLK_D && control.key.key != SDLK_UNKNOWN) {
                                 if (custom.replay_record) {
                                     uint8_t action;
                                     if (captive_replay_encode_key(control.key.key, &action))

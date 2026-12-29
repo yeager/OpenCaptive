@@ -56,6 +56,10 @@ the map keeps the probe selected and in the inventory.
 When a walkable exit is blocked but an adjacent return passage can be opened,
 the dungeon hint gives the facing direction. Tap the hint to turn and start
 the passage, or face it and press Enter.
+When a creature occupies a required waypoint, tap the footer to face it.
+Once facing it, tap again to fire, select an armed droid, or open inventory
+if no droid has enough energy and a usable weapon. Space also fires with the
+selected droid. Use number keys 1–4 to select a droid and F1–F4 for inventory.
 If the party runs out of power while the map is open, the footer shows the
 recovery hint. Click it to select an available battery in the droid inventory.
 The selected waypoint remains active after the battery interaction.
