@@ -5830,7 +5830,8 @@ orbit; the walking-only audit does not prove a combat-assisted handoff.
 
 The same combat hint now appears beside an occupied return waypoint.
 Tapping the hint turns the party toward the occupant through the normal
-input path. The live audit checks the hint's click bounds and direction.
+input path. A second tap fires the selected droid's weapon. The live audit
+checks the hint's click bounds and direction.
 The live audit exercises it on seed 4, point 48. A separate trace identifies
 occupied intermediate cells without changing the map or bypassing combat.
 The return-edge interaction audit also accepts independently clickable

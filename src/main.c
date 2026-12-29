@@ -2892,7 +2892,7 @@ static const char *captive_waypoint_blocker_hint(const GameState *gs,
     int direction = captive_waypoint_blocker_direction(gs, actors);
     if (direction < 0) return NULL;
     return (int)gs->party_dir == direction
-        ? _("Waypoint occupied. Equip a weapon and press Space.")
+        ? _("Tap to fire. F1-F4: equip weapon.")
         : _("Waypoint occupied. Tap to face it.");
 }
 
@@ -9500,6 +9500,10 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                         walk->party_dir = (Direction)((direction + 1) % 4);
                         bool click_ok = captive_waypoint_blocker_hint_at(walk, &creatures, 80, 188) == direction &&
                             captive_waypoint_blocker_hint_at(walk, &creatures, 31, 188) < 0;
+                        walk->party_dir = (Direction)direction;
+                        click_ok = click_ok &&
+                            captive_waypoint_blocker_hint_at(walk, &creatures, 80, 188) == direction &&
+                            captive_waypoint_blocker_hint(walk, &creatures) != NULL;
                         walk->party_dir = saved_direction;
                         if (!click_ok) { ok = false; break; }
                         blocker_hint_checked = true;
@@ -16271,8 +16275,7 @@ static int captive_waypoint_blocker_hint_at(const GameState *gs, const CreatureL
         x < 32.0f || x >= 176.0f || y < 180.0f || y >= 198.0f ||
         SDL_GetTicks() < captive_save_notice_until || captive_sleeping ||
         captive_floor_item_hint(gs)) return -1;
-    int direction = captive_waypoint_blocker_direction(gs, actors);
-    return direction != (int)gs->party_dir ? direction : -1;
+    return captive_waypoint_blocker_direction(gs, actors);
 }
 
 static bool captive_carving_hint_at(GameState *gs, const CreatureList *actors,
@@ -26989,8 +26992,17 @@ int main(int argc, char *argv[]) {
                             int facing = captive_waypoint_blocker_hint_at(&gs, &creatures, canvas_x, canvas_y);
                             SDL_Event control = {0};
                             control.type = SDL_EVENT_KEY_DOWN;
-                            control.key.key = SDLK_D;
-                            for (unsigned turns = 0u; (int)gs.party_dir != facing && turns < 4u; ++turns) {
+                            control.key.key = (int)gs.party_dir == facing ? SDLK_SPACE : SDLK_D;
+                            if (control.key.key == SDLK_SPACE) {
+                                if (custom.replay_record) {
+                                    uint8_t action;
+                                    if (captive_replay_encode_key(control.key.key, &action))
+                                        replay_record_input(&replay, gs.tick, action, 0u);
+                                }
+                                game_handle_input(&gs, &control, &automap_state);
+                            }
+                            for (unsigned turns = 0u; control.key.key == SDLK_D &&
+                                 (int)gs.party_dir != facing && turns < 4u; ++turns) {
                                 if (custom.replay_record) {
                                     uint8_t action;
                                     if (captive_replay_encode_key(control.key.key, &action))
