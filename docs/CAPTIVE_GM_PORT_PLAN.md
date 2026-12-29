@@ -4359,3 +4359,9 @@ the return-result word. The instance state and value are captured before
 schedule compaction. Legacy actors retain their existing reward path.
 Combat damage selection and the complete 8F03 placement/redraw continuation
 remain separate verification work.
+
+Native combat kills now enqueue the 8F9B placement record using the local
+CAPPO descriptor image. The normal placement pass processes the ring on
+subsequent ticks. The generic random item drop is suppressed when this
+record is handled. The full 8F03 redraw continuation and the interaction
+between generated guard loot and the clipboard remain unverified.

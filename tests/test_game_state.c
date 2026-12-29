@@ -197,7 +197,12 @@ static void test_captive_probe_guard_clipboard(void) {
     GameState *gs = calloc(1u, sizeof(*gs));
     CreatureList *actors = calloc(1u, sizeof(*actors));
     CaptiveGmWork *work = malloc(sizeof(*work));
-    assert(gs && actors && work);
+    uint8_t *module = calloc(0x20000u, 1u);
+    assert(gs && actors && work && module);
+    size_t data = 0x0e3fu * 16u;
+    module[data + 0xa163u] = 0x42u;
+    module[data + 0xa227u + 2u * 0x1fu] = 0x71u;
+    combat_captive_set_death_module(module, 0x20000u);
     game_state_init(gs, GAME_CAPTIVE, 1);
     gs->mode = STATE_GAME;
     gs->num_levels = 1;
@@ -236,6 +241,8 @@ static void test_captive_probe_guard_clipboard(void) {
         gs->captive_runtime.schedule.records[instance - 3u] |= 0x10u;
         CaptiveDungeonSchedule original_schedule = gs->captive_runtime.schedule;
         uint8_t reward_value = original_schedule.records[instance + 5u];
+        uint8_t selector = original_schedule.records[instance + 1u];
+        assert(captive_cappo_placement_reset(&gs->captive_runtime.slots, 0u));
         gs->captive_runtime.return_result = 0u;
         gs->droids[0].chip_installed = true;
         gs->droids[0].character_values[2] = 3u;
@@ -245,6 +252,10 @@ static void test_captive_probe_guard_clipboard(void) {
         combat_register_kill(gs, actors, guard);
         assert(gs->captive_runtime.schedule.death_count == 1u);
         assert(gs->captive_runtime.return_result == 4u);
+        const uint8_t *placed = gs->captive_runtime.slots.slots + gs->captive_runtime.slots.cursor;
+        assert(placed[0] == x && placed[1] == y && placed[2] == 0x42u &&
+               placed[3] == 0x65u && placed[4] == 0x1fu &&
+               placed[5] == (selector & 15u) && placed[6] == 0x14u && placed[7] == 1u);
         assert(gs->droids[0].xp == 100u + 3u * (reward_value + 3u + 21u) * 12u);
         assert(!guard->active && guard->respawn_timer == 0 && !guard->captive_group_offset);
         assert(gs->levels[0].cells[y][x].item_id ==
@@ -286,7 +297,8 @@ static void test_captive_probe_guard_clipboard(void) {
         seen |= 1u << index;
     }
     assert((seen & 1u) && compacted_guard);
-    free(work); free(actors); free(gs);
+    combat_captive_set_death_module(NULL, 0u);
+    free(module); free(work); free(actors); free(gs);
 }
 
 static void test_captive_name_stats_match_cappo_initializer(void) {

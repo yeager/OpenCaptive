@@ -1411,6 +1411,7 @@ static void captive_load_audio_tables(const DataVFS *vfs) {
 static void captive_load_reference_frames(const char *data_path);
 
 static void captive_load_navigation_points(const DataVFS *vfs) {
+    combat_captive_set_death_module(NULL, 0u);
     free(captive_runtime_module);
     captive_runtime_module = NULL;
     captive_runtime_module_size = 0u;
@@ -1458,6 +1459,7 @@ static void captive_load_navigation_points(const DataVFS *vfs) {
         (void)captive_cappo_descriptors_load(module, module_size);
         captive_runtime_module = module;
         captive_runtime_module_size = module_size;
+        combat_captive_set_death_module(module, module_size);
         (void)combat_captive_configure_components(module, module_size);
         combat_captive_set_passage_redraw(game_state_captive_redraw_passage_at_party);
         combat_captive_set_drop_tables(captive_native_drop_tables);
@@ -30203,6 +30205,7 @@ int main(int argc, char *argv[]) {
     if (captive_live_session_active)
         captive_emulator_session_stop(&captive_live_session);
     free(captive_dos_memory);
+    combat_captive_set_death_module(NULL, 0u);
     free(captive_runtime_module);
     free(captive_dungeon_bridge);
     free(captive_idle_bridge_checkpoint);

@@ -83,6 +83,8 @@ typedef struct {
 } CreatureList;
 
 void combat_init(CreatureList *cl);
+/* The caller retains the local CAPPO image until this is cleared. */
+void combat_captive_set_death_module(const uint8_t *module, size_t size);
 /* Import GM.EXE's verified entity groups for the current byte-exact native
  * Captive level. Unknown/multi-instance records fail without partial changes. */
 bool combat_import_captive_gm_entities(GameState *gs, CreatureList *cl);

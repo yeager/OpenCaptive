@@ -19,6 +19,13 @@
 #include <string.h>
 
 static uint32_t combat_seed;
+static const uint8_t *combat_captive_death_module;
+static size_t combat_captive_death_module_size;
+
+void combat_captive_set_death_module(const uint8_t *module, size_t size) {
+    combat_captive_death_module = module;
+    combat_captive_death_module_size = module ? size : 0u;
+}
 static uint32_t combat_rand(void) {
     return captive_combat_prng(&combat_seed);
 }
@@ -531,8 +538,8 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
     /* Removing a native instance clears its actor binding. Keep the original
      * offset for the GM guard lookup later in this continuation. */
     uint16_t group_offset = target->captive_group_offset;
-    bool native_reward = false;
-    uint8_t death_state = 0u, death_flags = 0u, death_value = 0u;
+    bool native_reward = false, native_placement_handled = false;
+    uint8_t death_state = 0u, death_flags = 0u, death_value = 0u, death_selector = 0u;
     if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active && group_offset) {
         CaptiveGmSpawnGroup group;
         uint8_t species;
@@ -569,6 +576,7 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
             if (death_state == 6u || death_state == 8u) ++death_state;
             death_flags = schedule->records[instance - 3u];
             death_value = schedule->records[instance + 5u];
+            death_selector = schedule->records[instance + 1u];
         }
         if (captive_dungeon_schedule_instance_species(&gs->captive_runtime.schedule,
                 target->captive_group_offset, target->captive_group_instance, &species) &&
@@ -578,6 +586,21 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
              captive_dungeon_schedule_retire_instance(&gs->captive_runtime.schedule,
                 target->captive_group_offset, target->captive_group_instance, position))) {
             native_reward = have_reward;
+            /* 8F9B writes the placement ring before 8F03 redraws the cell.
+             * The normal placement pass consumes the record on a later tick. */
+            size_t data = 0x0e3fu * 16u;
+            if (have_reward && combat_captive_death_module &&
+                combat_captive_death_module_size > data + 0xa163u) {
+                CaptiveCappoSpawnPlacement placement;
+                uint8_t high;
+                if (captive_cappo_death_placement(combat_captive_death_module,
+                        combat_captive_death_module_size, death_state, death_selector,
+                        combat_captive_death_module[data + 0xa163u], &placement, &high)) {
+                    native_placement_handled = true;
+                    (void)captive_cappo_placement_write(&gs->captive_runtime.slots,
+                                                       position, high, &placement);
+                }
+            }
             /* A retired native group must not respawn through the legacy
              * combat timer or keep blocking its map cell. */
             target->respawn_timer = 0u;
@@ -644,7 +667,8 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
                 }
             }
         }
-        else if (drop_cell->item_id == 0 && (combat_game_rand(gs) % 3) == 0)
+        else if (!native_placement_handled && drop_cell->item_id == 0 &&
+                 (combat_game_rand(gs) % 3) == 0)
             drop_cell->item_id = (uint8_t)(1 + combat_game_rand(gs) % 20);
     }
 
