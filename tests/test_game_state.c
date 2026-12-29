@@ -2263,15 +2263,17 @@ static void test_native_carried_disable_drop(void) {
     combat_captive_resolve_disabled(&gs);
     assert(!disabled->items[1] && !disabled->items[3] && !disabled->captive_components[9][1]);
     assert(gs.captive_floor_component_count == 3u);
-    assert(gs.captive_floor_components[0].raw[1] == 93u);
-    assert(gs.captive_floor_components[1].raw[1] == 91u);
+    assert(gs.captive_floor_components[0].raw[1] == 91u);
+    assert(gs.captive_floor_components[1].raw[1] == 93u);
     assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
     assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
     assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
-    assert(receiver->items[0] == ITEM_ID_PLANET_PROBE || receiver->items[1] == ITEM_ID_PLANET_PROBE);
-    bool clipboard = false;
-    for (unsigned i = 0; i < 10u; ++i) clipboard |= receiver->items[i] == ITEM_ID_PROBE_CLIPBOARD_1;
-    assert(clipboard && !gs.captive_floor_component_count && cell->captive_code == 0x20u);
+    bool clipboard = false, probe = false;
+    for (unsigned i = 0; i < 10u; ++i) {
+        clipboard |= receiver->items[i] == ITEM_ID_PROBE_CLIPBOARD_1;
+        probe |= receiver->items[i] == ITEM_ID_PLANET_PROBE;
+    }
+    assert(probe && clipboard && !gs.captive_floor_component_count && cell->captive_code == 0x20u);
     /* A blocked placement retains both the carried and installed records. */
     disabled->captive_drop_resolved = false;
     disabled->items[2] = ITEM_ID_DROID_CHIP;

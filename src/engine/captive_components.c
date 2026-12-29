@@ -378,8 +378,8 @@ void combat_captive_resolve_disabled(GameState *gs) {
         /* 835A places carried records before installed components. Stop the
          * entire sequence on a rejected placement, retaining unplaced items. */
         bool placed = true;
-        for (unsigned n = sizeof(droid->items); n > 0u; --n) {
-            uint8_t *id = &droid->items[n - 1u];
+        for (unsigned n = 0u; n < sizeof(droid->items); ++n) {
+            uint8_t *id = &droid->items[n];
             if (!*id) continue;
             uint8_t raw[4];
             if (!captive_carried_item_record(*id, raw) || !captive_place_component(gs, raw)) {
@@ -391,7 +391,11 @@ void combat_captive_resolve_disabled(GameState *gs) {
         if (!placed) continue;
         for (unsigned n = CAPTIVE_COMBAT_SLOT_COUNT; n > 0; --n) {
             uint8_t *raw = droid->captive_components[n - 1u];
-            if (!raw[1]) continue;
+            if (!raw[1]) {
+                /* 83EE clears both words even for an empty record. */
+                memset(raw, 0, 4u);
+                continue;
+            }
             /* 83EE advances SI by four before the outer loop subtracts
              * eight. A failed placement ends the outer loop. */
             if (!captive_components_configured ||

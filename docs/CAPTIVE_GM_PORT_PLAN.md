@@ -4260,3 +4260,12 @@ A rejected placement retains the remaining inventory. The same records can
 be collected and survive save/load in versions 30/31. Unknown compatibility
 IDs remain in the droid inventory. The full 835A placement sequence,
 including all 23 carried slots and nested passage effects, remains unverified.
+
+The disable/drop oracle now compares 500 represented sequences against
+CAPPO, including a rejected placement at different points. Carried slots
+are scanned forward and installed slots backward. The oracle executes
+transfer preparation and clearing, with map placement replaced by a
+deterministic gate. It does not establish parity for nested passage redraws
+or unrepresented carried slots. Run
+`python3 tools/verify_captive_disable_drop.py CAPPO_EXE` with the local
+executable. No executable bytes are written to the repository.
