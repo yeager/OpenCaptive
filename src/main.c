@@ -3529,15 +3529,22 @@ static const char *captive_waypoint_hint_step(const GameState *gs, const bool *v
         const GameState *state;
         const bool *visible;
         uint32_t tick;
+        uint32_t blocked_retry_tick;
         unsigned generation;
         int x, y, target_x, target_y, direction;
         Direction facing;
-        bool found, passage, probe, computer;
+        bool found, passage, probe, computer, blocked_retry;
     } cache;
+    /* A moving occupant can invalidate the next step before the normal
+     * refresh. Retry once per simulation tick to find an alternate corridor. */
+    bool retry_blocked = cache.state == gs && cache.visible == visible &&
+        cache.direction >= 0 && cache.direction < 4 &&
+        captive_map_step(gs, cache.direction) == CAPTIVE_MAP_STEP_BLOCKED &&
+        (!cache.blocked_retry || cache.blocked_retry_tick != gs->tick);
     if (cache.state != gs || cache.visible != visible || (uint32_t)(gs->tick - cache.tick) >= 8u ||
         cache.generation != captive_map_guide_generation || cache.x != gs->party_x ||
         cache.y != gs->party_y || cache.target_x != captive_waypoint_x ||
-        cache.target_y != captive_waypoint_y) {
+        cache.target_y != captive_waypoint_y || retry_blocked) {
         bool route[MAP_HEIGHT][MAP_WIDTH];
         cache.direction = -1;
         CaptiveWaypointRoute kind = captive_selected_waypoint_route(gs, visible,
@@ -3550,6 +3557,8 @@ static const char *captive_waypoint_hint_step(const GameState *gs, const bool *v
         cache.generation = captive_map_guide_generation;
         cache.x = gs->party_x; cache.y = gs->party_y;
         cache.target_x = captive_waypoint_x; cache.target_y = captive_waypoint_y;
+        cache.blocked_retry = retry_blocked;
+        cache.blocked_retry_tick = gs->tick;
     }
     static const char *faces[] = {"Face north. Enter to start.", "Face east. Enter to start.",
                                   "Face south. Enter to start.", "Face west. Enter to start."};
@@ -3697,6 +3706,29 @@ static bool captive_check_waypoint_obstacle(const GameState *gs) {
             captive_click_waypoint_obstacle(probe, NULL, NULL, 100, 190, NULL) &&
             probe->party_dir == DIR_EAST && door->type == CELL_IRIS_LOCKED_0 &&
             probe->party_x == 10 && probe->party_y == 10;
+    }
+    if (ok) {
+        bool visible[MAP_WIDTH * MAP_HEIGHT] = {false};
+        for (int y = 10; y <= 11; ++y) {
+            for (int x = 10; x <= 12; ++x) {
+                MapCell *cell = &probe->levels[0].cells[y][x];
+                memset(cell, 0, sizeof(*cell));
+                cell->type = CELL_FLOOR;
+                cell->captive_code = 0x20u;
+                cell->gm_source_type = UINT16_MAX;
+                visible[y * MAP_WIDTH + x] = true;
+            }
+        }
+        captive_waypoint_x = 12;
+        captive_waypoint_y = 10;
+        ++captive_map_guide_generation;
+        int direction = -1;
+        (void)captive_waypoint_hint_step(probe, visible, &direction, NULL);
+        ok = direction == DIR_EAST;
+        probe->levels[0].cells[10][11].flags |= 0x80u;
+        direction = -1;
+        (void)captive_waypoint_hint_step(probe, visible, &direction, NULL);
+        ok = ok && direction == DIR_SOUTH;
     }
     if (!ok) fprintf(stderr, "Waypoint fixture: obstacle=%d step=%d power=%d sleep=%d "
         "notice=%d floor=%d movement=%d door=%d\n", obstacle,
