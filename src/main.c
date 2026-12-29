@@ -164,6 +164,8 @@ static bool captive_probe_dungeon_overlay = false;
 static bool captive_probe_dragging;
 static CaptiveComputer captive_computer;
 static uint8_t *captive_runtime_module;
+static bool captive_redraw_live_passage_at_party(GameState *gs, uint8_t source,
+                                                  uint8_t selector);
 static size_t captive_runtime_module_size;
 static unsigned captive_shop_cursor, captive_shop_selected;
 static bool captive_shop_placing;
@@ -1461,7 +1463,7 @@ static void captive_load_navigation_points(const DataVFS *vfs) {
         captive_runtime_module_size = module_size;
         combat_captive_set_death_module(module, module_size);
         (void)combat_captive_configure_components(module, module_size);
-        combat_captive_set_passage_redraw(game_state_captive_redraw_passage_at_party);
+        combat_captive_set_passage_redraw(captive_redraw_live_passage_at_party);
         combat_captive_set_drop_tables(captive_native_drop_tables);
         (void)captive_cappo_reveal_style_from_module(module, module_size,
                                                      &captive_reveal_style);
@@ -4906,6 +4908,24 @@ static bool captive_open_landing_password(GameState *gs) {
     return true;
 }
 
+/* 71A1 and component drops can redraw a passage beneath the party. Use the
+ * live actor-aware passage transaction for both callers. */
+static bool captive_redraw_live_passage_at_party(GameState *gs, uint8_t source,
+                                                  uint8_t selector) {
+    size_t data = 0x0e3fu * 16u;
+    if (!gs || !captive_dungeon_bridge || !captive_runtime_module ||
+        captive_runtime_module_size <= data + 0x9c72u ||
+        captive_runtime_module[data + 0x9c71u] != source ||
+        captive_runtime_module[data + 0x9c72u] != selector ||
+        gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT ||
+        !captive_prepare_carving_bridge(gs, captive_dungeon_bridge)) return false;
+    bool opened = false;
+    return game_state_captive_return_view_open_with_effects(gs, captive_dungeon_bridge,
+        (uint16_t)((gs->party_y << 8) | gs->party_x), captive_runtime_module,
+        captive_runtime_module_size, &creatures, &opened) && opened;
+}
+
 static void captive_finish_landing_password(GameState *gs) {
     int record = captive_password_pending_record;
     captive_password_pending_record = -1;
@@ -4924,8 +4944,21 @@ static void captive_finish_landing_password(GameState *gs) {
             holamap_set_discovery_mask(&captive_holamap, gs->captive_discovery_mask);
         /* 7831 jumps to 71A1 at the party position. Complete its
          * map effects before the next native simulation tick. */
-        (void)game_state_captive_redraw_party_cell(gs, captive_runtime_module,
-                                                   captive_runtime_module_size);
+        bool redraw_ok;
+        const MapCell *cell = &gs->levels[0].cells[gs->party_y][gs->party_x];
+        if ((cell->captive_code & 0x7eu) == 0x22u) {
+            size_t data = 0x0e3fu * 16u;
+            redraw_ok = captive_runtime_module && captive_runtime_module_size > data + 0x9c72u &&
+                captive_redraw_live_passage_at_party(gs, captive_runtime_module[data + 0x9c71u],
+                    captive_runtime_module[data + 0x9c72u]);
+        } else {
+            redraw_ok = game_state_captive_redraw_party_cell(gs, captive_runtime_module,
+                                                              captive_runtime_module_size);
+        }
+        if (!redraw_ok) {
+            captive_show_notice(_("Dungeon redraw could not be completed."), 0xFFFFFF44);
+            return;
+        }
         captive_show_notice(discovered ? _("A base has been discovered.") : _("No new base found."),
                             0xFFFFFF44);
     }
