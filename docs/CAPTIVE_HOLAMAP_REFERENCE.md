@@ -786,6 +786,8 @@ for an active flight, orbit or map reveal. Foreground restoration reanchors
 the clock without advancing it through the suspended interval. If the
 window is still unfocused, the fraction is handed to the focus-resume path.
 The SDL flow check exercises background and foreground events during flight.
+The lifecycle watcher also retains the first suspension timestamp when both
+events arrive between frames. The flow check covers this coalesced case.
 
 ### Return-state marker and seed update
 

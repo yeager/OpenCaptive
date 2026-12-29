@@ -375,6 +375,10 @@ def main():
                         print("Native probe view restart was not verified")
                         return 1
                 if (name == "native flow" and option == "--captive-flow-check" and
+                        "Native coalesced suspension verified" not in result.stdout):
+                    print("Native coalesced suspension was not verified")
+                    return 1
+                if (name == "native flow" and option == "--captive-flow-check" and
                         "Native flight background clock restoration verified" not in result.stdout):
                     print("Native flight background clock was not verified")
                     return 1

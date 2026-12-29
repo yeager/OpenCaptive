@@ -21247,7 +21247,8 @@ int main(int argc, char *argv[]) {
 
     while (running) {
         uint64_t frame_started = SDL_GetTicks();
-        int lifecycle = captive_app_lifecycle_take(&app_lifecycle);
+        uint64_t suspended_ms = 0u;
+        int lifecycle = captive_app_lifecycle_take(&app_lifecycle, &suspended_ms);
         if (lifecycle & CAPTIVE_APP_LIFECYCLE_CHANGED) {
             if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active) {
                 bool navigation_clock = !gs.paused && !captive_disk_dialog.open &&
@@ -21255,14 +21256,14 @@ int main(int argc, char *argv[]) {
                     ((gs.mode == STATE_HOLAMAP && captive_native_reveal.active) ||
                      (gs.mode == STATE_SPACE_FLIGHT && captive_native_flight_active) ||
                      (gs.mode == STATE_ORBIT && captive_orbit_arrived));
-                if ((lifecycle & CAPTIVE_APP_BACKGROUND) && navigation_clock &&
+                if ((lifecycle & CAPTIVE_APP_SUSPENSION_OBSERVED) && navigation_clock &&
                     native_lifecycle_navigation_fraction < 0) {
                     native_lifecycle_navigation_reveal = captive_native_reveal.active;
                     native_lifecycle_navigation_fraction = captive_focus_navigation_fraction >= 0
                         ? captive_focus_navigation_fraction
                         : captive_navigation_tick_fraction(captive_native_reveal.active
                             ? captive_reveal_update_ms : captive_native_flight_update_ms,
-                            frame_started);
+                            suspended_ms < frame_started ? suspended_ms : frame_started);
                     native_lifecycle_resumed_fraction = -1;
                 }
                 captive_reanchor_modal_clocks(frame_started);
@@ -22758,6 +22759,23 @@ int main(int argc, char *argv[]) {
                     running = false; exit_status = 1; break;
                 }
                 printf("Native flight background clock restoration verified\n");
+                /* Both transitions can arrive before the next frame. The
+                 * lifecycle watcher must retain the suspension in that case. */
+                native_lifecycle_resumed_fraction = -1;
+                SDL_Event background = {0}, foreground = {0};
+                background.type = SDL_EVENT_WILL_ENTER_BACKGROUND;
+                foreground.type = SDL_EVENT_DID_ENTER_FOREGROUND;
+                pushed = SDL_PushEvent(&background) && SDL_PushEvent(&foreground);
+                if (pushed) captive_flow_check_stage = 265u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 265u && gs.mode == STATE_SPACE_FLIGHT) {
+                if (native_lifecycle_resumed_fraction < 0 ||
+                    native_lifecycle_resumed_fraction != captive_navigation_tick_fraction(
+                        captive_native_flight_update_ms, frame_started)) {
+                    fprintf(stderr, "Native coalesced suspension lost clock phase\n");
+                    running = false; exit_status = 1; break;
+                }
+                printf("Native coalesced suspension verified\n");
                 captive_flow_flight_view_scale = captive_holamap.navigation.scale;
                 const SDL_Keycode keys[] = {SDLK_MINUS};
                 pushed = captive_flow_push_keys(keys, 1u);
