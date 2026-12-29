@@ -3005,6 +3005,16 @@ static bool captive_map_guide_footer_at(const GameState *gs, float x, float y) {
 
 static TerminalState terminal;
 static SfxSystem sfx;
+
+/* Placement and nested redraws can award a level outside a weapon attack. */
+static void captive_present_level_up(CreatureList *actors) {
+    if (!actors || !actors->level_up_occurred) return;
+    actors->level_up_occurred = false;
+    sfx_play(&sfx, SFX_LEVEL_UP);
+    msg_push(_("LEVEL UP!"), 0xFFFFFF00);
+    levelup_flash_ttl = 10;
+}
+
 static LiberationData liberation_data;
 static Starfield starfield;
 static Holamap space_holamap;
@@ -18759,6 +18769,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             return;
         }
         case SDLK_SPACE:
+            captive_present_level_up(&creatures);
             if (combat_droid_attack_with_items(gs, &creatures,
                                                gs->selected_droid, &item_db)) {
                 sfx_play(&sfx, SFX_SHOOT);
@@ -18769,12 +18780,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                     msg_push(_("Creature destroyed!"), 0xFF44AAFF);
                     creatures.creature_killed = false;
                 }
-                if (creatures.level_up_occurred) {
-                    sfx_play(&sfx, SFX_LEVEL_UP);
-                    msg_push(_("LEVEL UP!"), 0xFFFFFF00);
-                    levelup_flash_ttl = 10;
-                    creatures.level_up_occurred = false;
-                }
+                captive_present_level_up(&creatures);
                 char atk_msg[64];
                 snprintf(atk_msg, sizeof(atk_msg), _("Droid %d fires!"),
                          gs->selected_droid + 1);
@@ -19026,10 +19032,12 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             /* One grenade per press: auto-repeat would throw the whole
              * stock while the key is held. */
             if (event->key.repeat) return;
+            captive_present_level_up(&creatures);
             if (!combat_throw_grenade(gs, &creatures, &item_db)) {
                 msg_push(_("No grenades!"), 0xFFFF4444);
                 return;
             }
+            captive_present_level_up(&creatures);
             sfx_play(&sfx, SFX_GENERATOR);
             msg_push(_("Grenade thrown!"), 0xFFFF8800);
             return;
@@ -28602,6 +28610,7 @@ int main(int argc, char *argv[]) {
                         captive_show_notice(_("Unable to resume the dungeon. Pause to recover."), 0xFFFFFF44);
                     break;
                 }
+                captive_present_level_up(&creatures);
                 if (combat_native_tick(&creatures, &gs) && creatures.attack_occurred) {
                     int target = creatures.last_attack_target;
                     char message[64];

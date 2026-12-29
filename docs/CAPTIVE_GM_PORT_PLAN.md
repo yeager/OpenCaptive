@@ -4475,3 +4475,7 @@ of nested death and party effects is still pending.
 Password acceptance and component-drop redraws beneath the party now use
 the actor-aware passage transaction in live play. A failed password redraw
 shows a notice. The discovery and accepted password remain recorded.
+
+Level-up notifications from placement and nested redraws are now presented
+during live simulation ticks. Weapon and grenade input also consumes pending
+notifications before starting another attack.
