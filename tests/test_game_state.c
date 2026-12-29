@@ -4645,6 +4645,18 @@ static void test_map_route_link_landing(void) {
     assert(gs->party_x == 5 && gs->party_y == 1);
     assert(game_state_move_party(gs, 1, 0));
     assert(gs->party_x == 6 && gs->party_y == 1);
+    /* A link may return to the cell from which it was entered. It still
+     * consumes the link and changes the landing cell. */
+    assert(game_state_relocate_party(gs, 1, 1));
+    gs->levels[0].cells[1][2].captive_code = 0x36u;
+    gs->captive_runtime.links[0] = 2u;
+    gs->captive_runtime.links[1] = 1u;
+    gs->captive_runtime.links[2] = 1u;
+    gs->captive_runtime.links[3] = 1u;
+    assert(game_state_move_party(gs, 1, 0));
+    assert(gs->party_x == 1 && gs->party_y == 1);
+    assert(gs->captive_runtime.links[0] == 0xffu);
+    assert(gs->levels[0].cells[1][1].captive_code == 0u);
     free(gs);
 }
 

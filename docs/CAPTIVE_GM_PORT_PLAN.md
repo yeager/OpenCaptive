@@ -4422,3 +4422,9 @@ including an opened passage. The native passage test covers this two-pass
 case and checks that the outer reward is applied once. The local
 `verify_captive_death_continuation.py` comparison covers the redraw
 decisions and values for 768 cases.
+
+The live walking audit now checks the movement cooldown when a linked
+passage returns to its starting cell. An unchanged position alone cannot
+prove that the input succeeded. The link regression also checks that the
+record is consumed and the landing cell is cleared. This does not establish
+natural campaign reentry.

@@ -12573,6 +12573,7 @@ static bool captive_check_native_step(GameState *walk, int dx, int dy,
     Direction facing = dx == 1 ? DIR_EAST : dx == -1 ? DIR_WEST :
                        dy == 1 ? DIR_SOUTH : DIR_NORTH;
     int x, y;
+    int start_x = walk->party_x, start_y = walk->party_y;
     game_state_captive_step_endpoint(walk, walk->party_x + dx, walk->party_y + dy, &x, &y);
     CreatureList saved = creatures;
     creatures = *actors;
@@ -12584,7 +12585,13 @@ static bool captive_check_native_step(GameState *walk, int dx, int dy,
     input.key.key = SDLK_W;
     game_handle_input(walk, &input, NULL);
     creatures = saved;
-    if (walk->party_x != x || walk->party_y != y)
+    /* A link can land back on the starting cell. Position alone cannot
+     * distinguish a successful traversal from a rejected movement input.
+     * Successful movement sets the cooldown, even for a self-return link. */
+    bool returned_to_start = x == start_x && y == start_y;
+    bool reached = walk->party_x == x && walk->party_y == y &&
+                   (!returned_to_start || walk->move_cooldown != 0u);
+    if (!reached)
         fprintf(stderr, "Native step did not reach (%d,%d): actual=(%d,%d) "
                 "facing=%u mode=%u cooldown=%u movable=%u occupied=%u power=%u "
                 "origin=%u/%u target=%u/%u\n", x, y,
@@ -12595,7 +12602,7 @@ static bool captive_check_native_step(GameState *walk, int dx, int dy,
                 walk->levels[0].cells[walk->party_y][walk->party_x].captive_code,
                 walk->levels[0].cells[walk->party_y][walk->party_x].flags,
                 walk->levels[0].cells[y][x].captive_code, walk->levels[0].cells[y][x].flags);
-    return walk->party_x == x && walk->party_y == y;
+    return reached;
 }
 
 /* Replan a diagnostic walk when a moving actor occupies the next cell. */
