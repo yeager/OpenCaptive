@@ -1,5 +1,26 @@
 # OpenCaptive Release Notes
 
+## v1.1.298 (2026-12-29)
+
+### Added
+
+- Use packed batteries from either inventory bank with U or the battery control.
+
+### Changed
+
+- Allow carried catalogue weapons to fire from either inventory bank.
+- Limit native direct fire to the party's cardinal line of fire.
+- Reuse retired actor entries during later dungeon materialization.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Weapon grades, ammunition and exact enemy attack behavior remain under verification.
+- Original game media is excluded from release packages.
+
 ## v1.1.297 (2026-12-28)
 
 ### Added

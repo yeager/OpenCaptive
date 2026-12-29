@@ -1,6 +1,6 @@
 # OpenCaptive
 
-**Current release: v1.1.297**
+**Current release: v1.1.298**
 
 A modern C/SDL3 reimplementation of **Captive** (1990) and **Liberation: Captive 2** (1993) by Antony Crowther, published by Mindscape.
 
@@ -523,8 +523,8 @@ hit continuation. Target selection, damage amounts, status effects and the
 ten-tick combat cadence still use the compatibility combat model. Native defeat handling and inventory transfers remain incomplete.
 Connected droids can fire and receive XP before native health fields are mapped.
 Player weapons, spray splash and grenades apply CAPPO 8D92 resistance and hit
-rolls to bound dungeon instances. Target selection and grenade strength
-remain compatibility rules. An exact reduction to zero leaves the instance
+rolls to bound dungeon instances. Native direct fire follows the party's
+cardinal line of fire. Range and grenade strength remain compatibility rules. An exact reduction to zero leaves the instance
 alive until a later lethal hit.
 The packed slot-condition update at CAPPO 8B93 is now independently
 verified against local DOS execution with
