@@ -268,7 +268,7 @@ int timing(const uint8_t *module, size_t size, const uint8_t raw[160],
                     assert a == b, (case, slot, a, b, raw)
         for case in range(250):
             records = []
-            ids = (ctypes.c_uint8 * 4)(*(rng.choice((0, 48, 55)) for _ in range(4)))
+            ids = (ctypes.c_uint8 * 4)(*(rng.choice((0, 48, 55, 128, 129)) for _ in range(4)))
             energies = (ctypes.c_uint32 * 4)(*(rng.randrange(0x100000, 0x1000000) for _ in range(4)))
             for d in range(4):
                 raw = [bytes((0, rng.randrange(25), rng.randrange(256), rng.randrange(4, 60)))
@@ -284,7 +284,7 @@ int timing(const uint8_t *module, size_t size, const uint8_t raw[160],
                 droid = base + 0x8dc7 + d * 0x10e
                 uoff = 0x8dc7 + d * 0x10e
                 cpu.mem_write(droid, bytes(0x110))
-                carried_kind = {0: 0, 48: 91, 55: 99}[ids[d]]
+                carried_kind = {0: 0, 48: 91, 55: 99, 128: 92, 129: 93}[ids[d]]
                 cpu.mem_write(droid + 0x37, bytes((carried_kind,)))
                 for slot, record in enumerate(raw):
                     cpu.mem_write(droid + 0x96 + 4 * slot, record)

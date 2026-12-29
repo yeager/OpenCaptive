@@ -670,6 +670,9 @@ static void test_native_carried_weight(void) {
     size_t at = 0xe3f0u + 0x9e60u + 80u * 8u;
     module[at] = 600u & 255u;
     module[at + 1u] = 600u >> 8u;
+    size_t clipboard_at = 0xe3f0u + 0x9e60u + 73u * 8u;
+    module[clipboard_at] = 1100u & 255u;
+    module[clipboard_at + 1u] = 1100u >> 8u;
     assert(combat_captive_configure_components(module, size));
     static GameState gs;
     memset(&gs, 0, sizeof(gs));
@@ -688,6 +691,8 @@ static void test_native_carried_weight(void) {
     assert(combat_captive_movement_delay(&gs, &delay) && delay == 1u);
     gs.droids[0].items[0] = ITEM_ID_DROID_CHIP;
     assert(combat_captive_movement_delay(&gs, &delay) && delay == 3u);
+    gs.droids[0].items[0] = ITEM_ID_PROBE_CLIPBOARD_0;
+    assert(combat_captive_movement_delay(&gs, &delay) && delay == 4u);
     gs.droids[0].items[0] = 255u;
     assert(!combat_captive_movement_delay(&gs, &delay));
     assert(!combat_captive_configure_components(NULL, 0u));

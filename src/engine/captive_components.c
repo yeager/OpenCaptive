@@ -178,10 +178,13 @@ bool combat_captive_movement_delay(const GameState *gs, unsigned *delay) {
         for (unsigned i = 0u; i < sizeof(droid->items); ++i) {
             uint8_t id = droid->items[i];
             if (!id) continue;
-            /* These two UI IDs have unambiguous CAPPO catalogue entries.
+            /* Probe-computer clipboards retain their record index in the
+             * UI ID. CAPPO catalogue types 92/93 carry the same distinction.
              * Other compatibility IDs lack a verified packed representation. */
             uint8_t kind = id == ITEM_ID_DROID_CHIP ? 99u :
-                           id == ITEM_ID_PLANET_PROBE ? 91u : 0u;
+                           id == ITEM_ID_PLANET_PROBE ? 91u :
+                           id == ITEM_ID_PROBE_CLIPBOARD_0 ? 92u :
+                           id == ITEM_ID_PROBE_CLIPBOARD_1 ? 93u : 0u;
             uint8_t raw[4] = {0u, kind, 0u, 0u};
             uint16_t item_weight;
             if (!kind || !captive_combat_catalogue_weight(raw, captive_catalogue_weights,
