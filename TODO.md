@@ -6,6 +6,9 @@
       The planner replays door and passage changes in walk order on a
       temporary state. A regression test compares the planned route with
       the live door operation and checks that planning leaves the map intact.
+- [x] Preserve opened doors when a route doubles back through them.
+      A regression test walks through a one-sided door, opens a remote
+      cell using a second door, then returns through the first door.
 
 ## Native linked-cell saves
 

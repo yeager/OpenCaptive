@@ -5128,6 +5128,57 @@ static void test_interaction_route_avoids_actors(void) {
     free(gs);
 }
 
+static void test_captive_route_retrace_open_door(void) {
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(gs);
+    test_game_state_init_with_droids(gs, GAME_CAPTIVE, 1);
+    gs->num_levels = 1;
+    gs->current_level = 0;
+    gs->captive_runtime_active = 1;
+    gs->captive_gm_cx = 2;
+    gs->party_x = 2;
+    gs->party_y = 2;
+    gs->droids[0].chip_installed = true;
+    gs->droids[0].energy = gs->droids[0].energy_max = 10;
+    memset(gs->captive_runtime.door_links, 0xff, sizeof(gs->captive_runtime.door_links));
+    uint8_t *link = gs->captive_runtime.door_links;
+    link[0] = 5; link[1] = 2; link[2] = 1; link[3] = 2;
+    bool visible[MAP_WIDTH * MAP_HEIGHT] = {false};
+    bool route[MAP_HEIGHT][MAP_WIDTH];
+    for (int x = 1; x <= 5; ++x) {
+        MapCell *cell = &gs->levels[0].cells[2][x];
+        *cell = (MapCell){.type = CELL_FLOOR, .captive_code = 0x20u,
+                          .gm_source_type = UINT16_MAX};
+        visible[2 * MAP_WIDTH + x] = true;
+    }
+    gs->levels[0].cells[2][1].type = CELL_WALL;
+    gs->levels[0].cells[2][1].captive_code = 0u;
+    for (int x = 3; x <= 5; x += 2) {
+        MapCell *door = &gs->levels[0].cells[2][x];
+        door->type = CELL_DOOR;
+        door->captive_code = 0x13u;
+        door->gm_source_type = 0x22u;
+    }
+    int direction = -1;
+    unsigned steps = 0;
+    assert(captive_map_waypoint_route_length(gs, visible, 1, 2, route, &direction, &steps));
+    assert(direction == DIR_EAST && steps == 7u);
+    assert(gs->levels[0].cells[2][3].type == CELL_DOOR &&
+           gs->levels[0].cells[2][1].type == CELL_WALL && link[0] == 5u);
+    gs->party_dir = DIR_EAST;
+    assert(game_state_captive_open_door(gs));
+    assert(game_state_move_party(gs, 1, 0));
+    assert(game_state_move_party(gs, 1, 0));
+    assert(game_state_captive_open_door(gs));
+    assert(game_state_move_party(gs, 1, 0));
+    assert(game_state_move_party(gs, -1, 0));
+    assert(game_state_move_party(gs, -1, 0));
+    assert(game_state_move_party(gs, -1, 0));
+    assert(game_state_move_party(gs, -1, 0));
+    assert(gs->party_x == 1);
+    free(gs);
+}
+
 static void test_captive_map_route(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs);
@@ -5414,6 +5465,7 @@ int main(void) {
     test_native_component_floor_transfer();
     test_captive_party_defeat_uses_native_droid_state();
     test_captive_combat_random_is_dungeon_owned();
+    test_captive_route_retrace_open_door();
     test_captive_map_route();
     test_interaction_route_avoids_actors();
     test_map_route_link_landing();
