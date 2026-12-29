@@ -118,7 +118,8 @@ carried probes in party order, and P cancels or selects a probe. Escape or
 right-click returns to the dungeon after the reveal.
 Save and load are available again in the dungeon.
 Probe computer guards can drop a clipboard. Collect it and select it in
-inventory to read its password, then enter the password at the computer.
+either inventory area to read its password, then enter the password at the
+computer. Click the clipboard row to select it without moving it.
 The accepted password discovers the next base directly on the holomap.
 The precise original clipboard drop behavior still needs live verification.
 Press P in the native holomap to select a carried planet probe directly, then

@@ -16960,6 +16960,8 @@ static bool captive_check_computer_panel(const GameState *base, const CaptiveGmW
     return ok;
 }
 
+static bool captive_check_clipboard_render(GameState *gs);
+
 static bool captive_check_landing_password(const GameState *source, uint16_t initial_discovery) {
     if (!source || !source->captive_runtime_active || !captive_native_window) {
         fprintf(stderr, "Landing password source unavailable\n");
@@ -16989,6 +16991,10 @@ static bool captive_check_landing_password(const GameState *source, uint16_t ini
     if (initial_discovery == 0x03ffu) base->captive_marked_count = 10u;
     /* This generated audit fixture bypasses normal native initialization. */
     captive_apply_starting_components(base);
+    if (!captive_check_clipboard_render(base)) {
+        fprintf(stderr, "Native clipboard inventory rendering failed\n");
+        free(probe); free(base); free(work); return false;
+    }
     /* A missing module must not consume a password record or discovery when
      * the party cell requires a passage redraw. */
     *probe = *base;
@@ -17576,15 +17582,49 @@ static void captive_render_probe_clipboard(const GameState *gs, const DroidUISta
     if (!gs || !ui || !fb || gs->game_type != GAME_CAPTIVE ||
         ui->ui_mode != DROID_UI_INVENTORY || ui->droid_idx < 0 || ui->droid_idx >= 4 ||
         ui->cursor < 0 || ui->cursor >= 10) return;
-    uint8_t item = gs->droids[ui->droid_idx].items[ui->cursor];
-    if (item != ITEM_ID_PROBE_CLIPBOARD_0 && item != ITEM_ID_PROBE_CLIPBOARD_1) return;
+    unsigned slot = ui->inventory_page > 0
+        ? 10u + (unsigned)(ui->inventory_page - 1) * 10u + (unsigned)ui->cursor
+        : (unsigned)ui->cursor;
+    unsigned index;
+    if (!captive_clipboard_at(&gs->droids[ui->droid_idx], slot, &index)) return;
     CaptivePasswordTables tables;
     char password[CAPTIVE_PASSWORD_CAPACITY];
     if (!captive_password_tables(captive_runtime_module, captive_runtime_module_size, &tables) ||
-        !captive_password_generate(&tables, item == ITEM_ID_PROBE_CLIPBOARD_1 ? 1u : 0u,
-                                  gs->captive_gm_ax, true, password)) return;
+        !captive_password_generate(&tables, index, gs->captive_gm_ax, true, password)) return;
     draw_rect(fb, w, h, 24, 173, 272, 14, 0xff0a0a2au);
     draw_simple_text(fb, w, h, 30, 176, password, 0xffffff44u, 1);
+}
+
+/* Both inventory areas must display the same password for the same clipboard. */
+static bool captive_check_clipboard_render(GameState *gs) {
+    if (!gs) return false;
+    static uint32_t primary[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+    static uint32_t bank[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+    Droid previous = gs->droids[0];
+    DroidUIState ui;
+    droid_ui_init(&ui, 0);
+    ui.ui_mode = DROID_UI_INVENTORY;
+    ui.cursor = 3;
+    memset(primary, 0, sizeof(primary));
+    memset(bank, 0, sizeof(bank));
+    gs->droids[0].items[3] = ITEM_ID_PROBE_CLIPBOARD_1;
+    gs->droids[0].captive_components_valid = true;
+    bool ok = captive_carried_item_record(ITEM_ID_PROBE_CLIPBOARD_1,
+                                          gs->droids[0].captive_carried_extra[22]);
+    captive_render_probe_clipboard(gs, &ui, primary, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    ui.inventory_page = 3;
+    ui.cursor = 2;
+    captive_render_probe_clipboard(gs, &ui, bank, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    ok = ok && !memcmp(primary, bank, sizeof(primary));
+    bool visible = false;
+    for (size_t i = 0; i < sizeof(primary) / sizeof(primary[0]); ++i) visible |= primary[i] != 0u;
+    ok = ok && visible;
+    memset(bank, 0, sizeof(bank));
+    ui.cursor = 3;
+    captive_render_probe_clipboard(gs, &ui, bank, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    for (size_t i = 0; i < sizeof(bank) / sizeof(bank[0]); ++i) ok = ok && !bank[i];
+    gs->droids[0] = previous;
+    return ok;
 }
 
 /* Check that each live droid readout updates independently in the selector. */
@@ -27472,7 +27512,13 @@ int main(int argc, char *argv[]) {
                             if (unchanged && source < 10 &&
                                 droid_ui_drop_chip_on_head(&droid_ui, &gs, di, source, (int)cx, (int)cy))
                                 break;
-                            if (unchanged && target == source && droid_ui.droid_idx == di)
+                            unsigned clipboard_index;
+                            if (unchanged && target == source && droid_ui.droid_idx == di &&
+                                captive_clipboard_at(owner, (unsigned)source, &clipboard_index)) {
+                                /* Selecting a clipboard displays its password without moving it. */
+                                droid_ui.ui_mode = DROID_UI_INVENTORY;
+                                droid_ui.cursor = source < 10 ? source : (source - 10) % 10;
+                            } else if (unchanged && target == source && droid_ui.droid_idx == di)
                                 (void)droid_ui_handle_click(&droid_ui, &gs, &item_db,
                                     (int)cx, (int)cy, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                             else if (unchanged && target >= 0 && droid_ui_transfer_carried_slot(

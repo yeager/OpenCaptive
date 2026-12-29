@@ -17,6 +17,17 @@ static inline bool captive_probe_at(const Droid *droid, unsigned slot) {
            captive_carried_record_item(droid->captive_carried_extra[slot]) == ITEM_ID_PLANET_PROBE;
 }
 
+/* Clipboard indices select the corresponding password table entry. */
+static inline bool captive_clipboard_at(const Droid *droid, unsigned slot, unsigned *index) {
+    if (!droid || !index || slot >= CAPTIVE_PROBE_TOTAL_SLOTS) return false;
+    uint8_t item = slot < CAPTIVE_PROBE_PRIMARY_SLOTS ? droid->items[slot] :
+        droid->captive_components_valid ?
+        captive_carried_record_item(droid->captive_carried_extra[slot - CAPTIVE_PROBE_PRIMARY_SLOTS]) : 0u;
+    if (item != ITEM_ID_PROBE_CLIPBOARD_0 && item != ITEM_ID_PROBE_CLIPBOARD_1) return false;
+    *index = item == ITEM_ID_PROBE_CLIPBOARD_1 ? 1u : 0u;
+    return true;
+}
+
 /* Values 2..41 retain the version-24 encoding. */
 static inline uint8_t captive_probe_view_encode(unsigned droid, unsigned slot) {
     if (droid >= 4u || slot >= CAPTIVE_PROBE_TOTAL_SLOTS) return 0u;

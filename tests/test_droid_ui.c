@@ -1,5 +1,6 @@
 #include "droid_ui.h"
 #include "captive_components.h"
+#include "captive_probe_slots.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -670,6 +671,21 @@ static void test_captive_component_inventory_transfer(void) {
     assert(!memcmp(&gs, &before, sizeof(gs)));
 }
 
+static void test_captive_clipboard_slots(void) {
+    Droid d = {0};
+    unsigned index = 99u;
+    d.captive_components_valid = true;
+    d.items[3] = ITEM_ID_PROBE_CLIPBOARD_0;
+    assert(captive_carried_item_record(ITEM_ID_PROBE_CLIPBOARD_1, d.captive_carried_extra[22]));
+    assert(captive_clipboard_at(&d, 3u, &index) && index == 0u);
+    assert(captive_clipboard_at(&d, 32u, &index) && index == 1u);
+    d.captive_carried_extra[22][3] = 1u;
+    assert(!captive_clipboard_at(&d, 32u, &index));
+    assert(!captive_clipboard_at(&d, 33u, &index));
+    assert(!captive_clipboard_at(&d, 0u, &index));
+    assert(!captive_clipboard_at(&d, 3u, NULL));
+}
+
 static void test_captive_carried_bank_transfer(void) {
     static GameState gs, before;
     memset(&gs, 0, sizeof(gs));
@@ -884,6 +900,7 @@ int main(void) {
     test_native_component_catalogue_render();
     test_native_component_placement();
     test_captive_component_inventory_transfer();
+    test_captive_clipboard_slots();
     test_captive_carried_bank_transfer();
     test_native_energy_transfer();
     test_captive_inventory_reordering();
