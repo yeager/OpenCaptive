@@ -514,4 +514,13 @@ static inline uint16_t captive_combat_scaled_damage(uint16_t encoded) {
     return (uint16_t)damage;
 }
 
+/* 8933 divides ordinary 93FC damage among matching active droids.
+ * The overflow sentinel bypasses division and becomes FFFFh. */
+static inline uint16_t captive_combat_party_strength(uint16_t encoded, unsigned count) {
+    if (!count || count > 4u) return 0u;
+    uint16_t damage = captive_combat_scaled_damage(encoded);
+    if (damage == 0xfffdu) return UINT16_MAX;
+    return (uint16_t)((damage / count) | 1u);
+}
+
 #endif

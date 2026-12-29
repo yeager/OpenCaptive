@@ -2470,6 +2470,9 @@ static void test_captive_combat_scaled_damage(void) {
     /* The last shift may set the sign bit without taking the overflow path. */
     assert(captive_combat_scaled_damage(0x11f1u) == 0x8008u);
     assert(captive_combat_scaled_damage(0xffffu) == 0xfffdu);
+    assert(captive_combat_party_strength(0xffffu, 4u) == 0xffffu);
+    assert(captive_combat_party_strength(0x2104u, 4u) == 265u);
+    assert(captive_combat_party_strength(0x2104u, 0u) == 0u);
     assert(captive_combat_damage_slot(0xe5u, 11u, 0u, 148u, 20u) == 0xe5u);
     assert(captive_combat_damage_slot(0xe5u, 11u, 1u, 148u, 20u) == 0xe0u);
     assert(captive_combat_damage_slot(0xc0u, 20u, 1u, 255u, 3u) == 0xffu);

@@ -4496,3 +4496,13 @@ retargeting and a second LAND. It checks the retained GM parameters and orbit
 token after both touch and keyboard resume. The local verifier requires the
 final flow marker and forwards its timeout to each route audit. These checks
 cover explicit recovery and re-landing, including confirmation prompts.
+
+### Matching-party damage overflow
+
+The placement and passage party-hit handler now preserves the FFFFh strength
+when CAPPO's 93FC damage calculation overflows. Ordinary damage is divided
+among matching active droids, while the overflow branch bypasses division.
+Run `python3 tools/verify_captive_party_strength.py LOCAL_CAPPO` to compare
+the distribution against 8933 with component calls intercepted. The check
+covers 5,120 cases and verifies strength inputs, including overflow. Component
+mutation and nested death effects remain separate verification concerns.

@@ -202,7 +202,7 @@ bool captive_placement_party_hit(void *context, uint8_t selector, uint16_t damag
     unsigned count = 0u;
     for (unsigned i = 0u; i < 4u; ++i) if (matches & (1u << i)) ++count;
     if (!count) return false;
-    uint16_t strength = (uint16_t)(captive_combat_scaled_damage(damage_word) / count) | 1u;
+    uint16_t strength = captive_combat_party_strength(damage_word, count);
     for (unsigned i = 0u; i < 4u; ++i) {
         if (!(matches & (1u << i))) continue;
         Droid *d = &hit->droids[i];
