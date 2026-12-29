@@ -777,6 +777,10 @@ discovery bit is set, the native map draws a small diamond at its projected
 position and allows mouse selection. Ordinary markers take precedence on
 equal-distance picks. The diamond is a native interface aid.
 
+Automatic discovery focus clamps its coarse-zoom fallback to the navigable
+map bounds after rounding to the pan lattice. The holomap test checks that
+an edge-focused view survives restoration without shifting.
+
 ### Return-state marker and seed update
 
 CAPPO's return dispatcher at 64A2..64D2 marks the selected point with flag

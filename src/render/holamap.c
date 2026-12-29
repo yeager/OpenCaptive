@@ -496,6 +496,9 @@ bool holamap_focus_discovery(Holamap *hm, uint8_t marker_type) {
     if (!have_fallback) return false;
     hm->navigation.x = fallback_x;
     hm->navigation.y = fallback_y;
+    /* Rounding to the input lattice can overshoot the map boundary by a
+     * pixel when the current offset is not aligned with the cursor. */
+    holamap_normalize_cursor(hm);
     hm->focused_discovery = marker_type;
     hm->flight_target_index = UINT16_MAX;
     return true;

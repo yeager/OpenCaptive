@@ -751,6 +751,30 @@ static void test_probe_focus_follows_zoom_until_manual_pan(void) {
     assert(hm.focused_discovery == 0u);
 }
 
+static void test_discovery_focus_stays_inside_map(void) {
+    Holamap hm, restored;
+    CaptiveNavigationPointSets points = {0};
+    points.set_a[0] = (CaptiveNavigationPoint){-10240, -10240};
+    points.metadata_a[0] = (CaptiveNavigationPointMetadata){
+        .marker_x = 13, .marker_y = 13, .type = 2,
+    };
+    holamap_init(&hm, 1u);
+    holamap_set_navigation_points(&hm, &points);
+    holamap_set_discovery_mask(&hm, 3u);
+    hm.navigation.scale = 1u;
+    hm.navigation.x = 73u;
+    hm.navigation.y = 57u;
+    assert(holamap_focus_discovery(&hm, 2u));
+    assert(hm.navigation.x <= 72u + 5120u && hm.navigation.y <= 56u + 5120u);
+    restored = hm;
+    holamap_restore_view(&restored, hm.navigation.scale, hm.navigation.x,
+                         hm.navigation.y, false, 0u, 0u);
+    assert(restored.navigation.x == hm.navigation.x &&
+           restored.navigation.y == hm.navigation.y);
+    holamap_zoom_in(&hm);
+    assert(hm.focused_discovery == 2u);
+}
+
 static void test_reserved_discovery_focus_follows_zoom(void) {
     Holamap hm;
     CaptiveNavigationPointSets points = {0};
@@ -1819,6 +1843,7 @@ int main(int argc, char **argv) {
     test_browse_discovered_routes();
     test_landing_label_uses_discovery_and_point_index();
     test_probe_focus_follows_zoom_until_manual_pan();
+    test_discovery_focus_stays_inside_map();
     test_reserved_discovery_focus_follows_zoom();
     test_probe_focus_prefers_selectable_point();
     test_probe_focus_rejects_occluded_marker_at_maximum_zoom();
