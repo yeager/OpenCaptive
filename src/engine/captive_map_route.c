@@ -422,6 +422,34 @@ bool captive_map_probe_route(const GameState *gs, const bool *visible,
                      check, context, first_direction, NULL, NULL, NULL);
 }
 
+bool captive_map_interaction_route_avoiding(const GameState *gs, const bool *visible,
+    const bool *occupied, uint8_t command, bool route[MAP_HEIGHT][MAP_WIDTH],
+    int *target_x, int *target_y, Direction *facing,
+    CaptiveMapPassageCheck check, void *context, int *first_direction) {
+    if (!gs || !check || !facing || !first_direction ||
+        (command != 0x28u && command != 0x2cu && command != 0x2eu) ||
+        (command == 0x2cu && gs->captive_gm_cx != 0u && gs->captive_gm_cx != 1u))
+        return false;
+    *first_direction = -1;
+    return map_route(gs, visible, route, command, false, false, target_x, target_y,
+                     facing, check, context, first_direction, NULL, NULL, occupied);
+}
+
+bool captive_map_waypoint_interaction_avoiding(const GameState *gs, const bool *visible,
+    const bool *occupied, int x, int y, uint8_t command,
+    bool route[MAP_HEIGHT][MAP_WIDTH], Direction *facing,
+    CaptiveMapPassageCheck check, void *context, int *first_direction) {
+    if (!gs || !check || !facing || !first_direction ||
+        (command != 0x28u && command != 0x2cu && command != 0x2eu) ||
+        (command == 0x2cu && gs->captive_gm_cx != 0u && gs->captive_gm_cx != 1u))
+        return false;
+    *first_direction = -1;
+    int target_x, target_y;
+    const int waypoint[2] = {x, y};
+    return map_route(gs, visible, route, command, false, false, &target_x, &target_y,
+                     facing, check, context, first_direction, waypoint, NULL, occupied);
+}
+
 bool captive_map_waypoint_probe_route(const GameState *gs, const bool *visible,
     int x, int y, bool route[MAP_HEIGHT][MAP_WIDTH], Direction *facing,
     CaptiveMapPassageCheck check, void *context, int *first_direction) {

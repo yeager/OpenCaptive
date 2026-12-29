@@ -3451,6 +3451,22 @@ static int captive_adjacent_carving_direction(const GameState *gs) {
     return -1;
 }
 
+/* Only visible actors affect planned routes. The movement guard still checks
+ * the actual destination at the time of each step. */
+static void captive_route_occupied(const GameState *gs, const bool *visible,
+                                    bool occupied[MAP_WIDTH * MAP_HEIGHT]) {
+    memset(occupied, 0, sizeof(bool) * MAP_WIDTH * MAP_HEIGHT);
+    if (!gs) return;
+    int count = creatures.num_creatures < MAX_CREATURES ? creatures.num_creatures : MAX_CREATURES;
+    for (int i = 0; i < count; ++i) {
+        const Creature *c = &creatures.creatures[i];
+        if (!c->active || c->level != gs->current_level || c->x < 0 ||
+            c->x >= MAP_WIDTH || c->y < 0 || c->y >= MAP_HEIGHT) continue;
+        int at = c->y * MAP_WIDTH + c->x;
+        if (!visible || visible[at]) occupied[at] = true;
+    }
+}
+
 static bool captive_map_verified_passage_route(const GameState *gs, const bool *visible,
     bool route[MAP_HEIGHT][MAP_WIDTH], int *x, int *y, Direction *facing, int *first_direction) {
     /* Keep a separate workspace so checking a guide never changes the
@@ -3558,16 +3574,20 @@ static CaptiveWaypointRoute captive_selected_live_waypoint_route(const GameState
     Direction *facing, int *direction) {
     CaptiveWaypointRoute kind = captive_selected_waypoint_route(gs, visible, x, y,
         route, facing, direction);
-    if ((kind != CAPTIVE_WAYPOINT_WALK && kind != CAPTIVE_WAYPOINT_APPROACH) ||
-        !gs || creatures.num_creatures <= 0) return kind;
-    bool occupied[MAP_WIDTH * MAP_HEIGHT] = {false};
-    int count = creatures.num_creatures < MAX_CREATURES ? creatures.num_creatures : MAX_CREATURES;
-    for (int i = 0; i < count; ++i) {
-        const Creature *c = &creatures.creatures[i];
-        if (!c->active || c->level != gs->current_level || c->x < 0 ||
-            c->x >= MAP_WIDTH || c->y < 0 || c->y >= MAP_HEIGHT) continue;
-        int at = c->y * MAP_WIDTH + c->x;
-        if (!visible || visible[at]) occupied[at] = true;
+    if (kind == CAPTIVE_WAYPOINT_NONE || !gs || creatures.num_creatures <= 0) return kind;
+    bool occupied[MAP_WIDTH * MAP_HEIGHT];
+    captive_route_occupied(gs, visible, occupied);
+    if (kind == CAPTIVE_WAYPOINT_PASSAGE || kind == CAPTIVE_WAYPOINT_PROBE ||
+        kind == CAPTIVE_WAYPOINT_COMPUTER) {
+        static CaptiveDungeonBridge bridge;
+        uint8_t command = kind == CAPTIVE_WAYPOINT_PASSAGE ? 0x28u :
+                          kind == CAPTIVE_WAYPOINT_PROBE ? 0x2eu : 0x2cu;
+        CaptiveMapPassageCheck check = kind == CAPTIVE_WAYPOINT_PASSAGE ? captive_map_check_passage :
+            kind == CAPTIVE_WAYPOINT_PROBE ? captive_map_check_probe : captive_map_check_computer;
+        if (captive_prepare_carving_bridge(gs, &bridge) &&
+            captive_map_waypoint_interaction_avoiding(gs, visible, occupied, x, y, command,
+                route, facing, check, &bridge, direction)) return kind;
+        return CAPTIVE_WAYPOINT_NONE;
     }
     if (kind == CAPTIVE_WAYPOINT_WALK &&
         captive_map_waypoint_route_avoiding(gs, visible, occupied, x, y, route, direction))
@@ -3926,6 +3946,21 @@ static bool captive_map_verified_probe_route(const GameState *gs, const bool *vi
                                     captive_map_check_probe, &guide_bridge, first_direction);
 }
 
+/* Live guides account for the current actor positions. The underlying
+ * verification routines also serve simulations with independent actor lists. */
+static bool captive_live_guide_interaction_route(const GameState *gs, const bool *visible,
+    uint8_t command, bool route[MAP_HEIGHT][MAP_WIDTH], int *x, int *y,
+    Direction *facing, int *first_direction) {
+    static CaptiveDungeonBridge bridge;
+    if (!captive_prepare_carving_bridge(gs, &bridge)) return false;
+    bool occupied[MAP_WIDTH * MAP_HEIGHT];
+    captive_route_occupied(gs, visible, occupied);
+    CaptiveMapPassageCheck check = command == 0x28u
+        ? captive_map_check_passage : captive_map_check_probe;
+    return captive_map_interaction_route_avoiding(gs, visible, occupied, command, route,
+        x, y, facing, check, &bridge, first_direction);
+}
+
 /* Keep a checked passage or probe guide visible after closing the map. */
 static const char *captive_native_guide_hint(const GameState *gs, const bool *visible,
     int *step_direction, int *obstacle_direction, int *interaction_direction) {
@@ -3950,7 +3985,8 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
     /* A live passage or occupant can invalidate the next step before the
      * periodic refresh. Replan immediately when the cached step is blocked. */
     bool blocked_step = cache.state == gs && cache.found && cache.direction >= 0 &&
-        captive_map_step(gs, cache.direction) == CAPTIVE_MAP_STEP_BLOCKED;
+        (captive_map_step(gs, cache.direction) == CAPTIVE_MAP_STEP_BLOCKED ||
+         captive_waypoint_actor_blocks(gs, cache.direction));
     if (blocked_step || cache.state != gs || cache.visible != visible || cache.guide != captive_map_guide ||
         cache.generation != captive_map_guide_generation || cache.x != gs->party_x ||
         cache.y != gs->party_y || cache.phase != gs->captive_runtime.return_clock.phase ||
@@ -3966,12 +4002,15 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         cache.found = captive_map_guide == 1u &&
             captive_map_return_prerequisite_route(gs, visible, route, &x, &y,
                                                    &cache.facing, &cache.direction);
+        if (cache.found && captive_map_guide == 1u)
+            cache.found = captive_live_guide_interaction_route(gs, visible, 0x28u,
+                route, &x, &y, &cache.facing, &cache.direction);
         if (captive_map_guide == 2u)
-            cache.found = captive_map_verified_passage_route(gs, visible, route, &x, &y,
-                                                              &cache.facing, &cache.direction);
+            cache.found = captive_live_guide_interaction_route(gs, visible, 0x28u,
+                route, &x, &y, &cache.facing, &cache.direction);
         else if (captive_map_guide == 3u)
-            cache.found = captive_map_verified_probe_route(gs, visible, route, &x, &y,
-                                                            &cache.facing, &cache.direction);
+            cache.found = captive_live_guide_interaction_route(gs, visible, 0x2eu,
+                route, &x, &y, &cache.facing, &cache.direction);
         if (!cache.found && captive_map_guide == 1u) {
             cache.found = captive_map_return_frontier_route(gs, visible, route, &x, &y,
                                                             &cache.direction);

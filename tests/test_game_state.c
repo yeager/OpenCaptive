@@ -5060,6 +5060,57 @@ static void test_map_route_link_landing(void) {
     free(gs);
 }
 
+static void test_interaction_route_avoids_actors(void) {
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(gs);
+    test_game_state_init_with_droids(gs, GAME_CAPTIVE, 1);
+    gs->num_levels = 1;
+    gs->current_level = 0;
+    gs->captive_runtime_active = 1u;
+    gs->captive_gm_cx = 0u;
+    gs->party_x = gs->party_y = 1;
+    gs->droids[0].chip_installed = true;
+    gs->droids[0].energy = gs->droids[0].energy_max = 10;
+    memset(gs->captive_runtime.links, 0xff, sizeof(gs->captive_runtime.links));
+    bool visible[MAP_WIDTH * MAP_HEIGHT] = {false};
+    bool occupied[MAP_WIDTH * MAP_HEIGHT] = {false};
+    bool route[MAP_HEIGHT][MAP_WIDTH];
+    for (int y = 1; y <= 2; ++y) {
+        for (int x = 1; x <= 3; ++x) {
+            MapCell *cell = &gs->levels[0].cells[y][x];
+            cell->type = CELL_FLOOR;
+            cell->captive_code = 0x20u;
+            cell->gm_source_type = UINT16_MAX;
+            visible[y * MAP_WIDTH + x] = true;
+        }
+    }
+    visible[MAP_WIDTH + 4] = true;
+    occupied[MAP_WIDTH + 2] = true;
+    uint16_t accepted = 0x0104u;
+    const uint8_t commands[] = {0x28u, 0x2cu, 0x2eu};
+    for (unsigned i = 0; i < sizeof(commands); ++i) {
+        gs->levels[0].cells[1][4].captive_code = commands[i];
+        Direction facing;
+        int direction = -1;
+        assert(captive_map_waypoint_interaction_avoiding(gs, visible, occupied, 4, 1,
+            commands[i], route, &facing, test_passage_position_check, &accepted, &direction));
+        assert(direction == DIR_SOUTH && facing == DIR_EAST && !route[1][2] && !route[1][4]);
+        occupied[2 * MAP_WIDTH + 1] = true;
+        assert(!captive_map_waypoint_interaction_avoiding(gs, visible, occupied, 4, 1,
+            commands[i], route, &facing, test_passage_position_check, &accepted, &direction));
+        occupied[2 * MAP_WIDTH + 1] = false;
+        int tx = -1, ty = -1;
+        assert(captive_map_interaction_route_avoiding(gs, visible, occupied, commands[i],
+            route, &tx, &ty, &facing, test_passage_position_check, &accepted, &direction));
+        assert(tx == 4 && ty == 1 && direction == DIR_SOUTH && facing == DIR_EAST);
+        accepted = 0u;
+        assert(!captive_map_interaction_route_avoiding(gs, visible, occupied, commands[i],
+            route, &tx, &ty, &facing, test_passage_position_check, &accepted, &direction));
+        accepted = 0x0104u;
+    }
+    free(gs);
+}
+
 static void test_captive_map_route(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs);
@@ -5325,6 +5376,7 @@ int main(void) {
     test_captive_party_defeat_uses_native_droid_state();
     test_captive_combat_random_is_dungeon_owned();
     test_captive_map_route();
+    test_interaction_route_avoids_actors();
     test_map_route_link_landing();
     test_captive_known_leg_damage();
     test_power_recovery_target();

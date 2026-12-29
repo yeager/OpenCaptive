@@ -75,6 +75,19 @@ bool captive_map_nearest_frontier_step(const GameState *gs, const bool *visible,
 
 typedef bool (*CaptiveMapPassageCheck)(const GameState *gs, uint16_t position, void *context);
 
+/* Route to a selected interaction from an unoccupied neighboring cell.
+ * command is the masked CAPPO cell code (28h, 2Ch or 2Eh). */
+bool captive_map_waypoint_interaction_avoiding(const GameState *gs, const bool *visible,
+    const bool *occupied, int x, int y, uint8_t command,
+    bool route[MAP_HEIGHT][MAP_WIDTH], Direction *facing,
+    CaptiveMapPassageCheck check, void *context, int *first_direction);
+
+/* Find a checked interaction while avoiding occupied walking cells. */
+bool captive_map_interaction_route_avoiding(const GameState *gs, const bool *visible,
+    const bool *occupied, uint8_t command, bool route[MAP_HEIGHT][MAP_WIDTH],
+    int *target_x, int *target_y, Direction *facing,
+    CaptiveMapPassageCheck check, void *context, int *first_direction);
+
 /* Find a visible passage command from a reachable adjacent cell. An optional
  * check can reject commands whose current transition cannot finish. */
 bool captive_map_passage_route(const GameState *gs, const bool *visible,

@@ -4579,5 +4579,7 @@ Ordinary waypoint routes now avoid visible occupied cells, including the
 landing cell of a linked passage. When a creature enters the cached next step,
 the first-person guide replans immediately. Map and first-person waypoint
 views use the same search. An occupied destination can be approached from a
-free neighboring cell. Passage, probe and computer interaction routes retain
-their existing interaction-specific search and still need actor-aware routing.
+free neighboring cell. Selected passage, probe and computer routes also avoid
+occupied walking cells while retaining their interaction checks and facing.
+The general passage and probe guides use the same occupancy rules and refresh
+when an actor blocks the next step.
