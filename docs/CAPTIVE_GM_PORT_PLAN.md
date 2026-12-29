@@ -4304,3 +4304,11 @@ all 23 carried and 10 installed records against CAPPO, including rejected
 placements. The placement callback is still a deterministic gate in that
 comparison. Nested passage redraw behavior and complete native item-use
 semantics remain open.
+
+### Failed timed step effects
+
+The native tick stages state when a 50h record can invoke a compound
+effect. If that effect cannot be resolved, the scan, tick, map and actor
+changes are discarded. The runtime reports failure so the UI can pause
+at the last safe checkpoint. A regression covers a truncated component
+table and verifies that the complete game state remains unchanged.

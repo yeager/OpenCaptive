@@ -74,7 +74,8 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_scan_recoverable(GameState
     CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
     uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors);
 
-/* Commit one native clock tick only when its scan completes. */
+/* Commit one native clock tick only when its scan and step effects complete.
+ * A failed compound step effect leaves the game and actors unchanged. */
 CaptiveDungeonBridgeResult game_state_captive_runtime_advance_tick(GameState *gs,
     CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
     uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors);

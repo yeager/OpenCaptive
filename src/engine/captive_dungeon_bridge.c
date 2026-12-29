@@ -7,6 +7,7 @@
 #include "captive_landing_event.h"
 #include "captive_spawn_dispatch.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 void captive_dungeon_bridge_reset(CaptiveDungeonBridge *bridge) {
@@ -724,7 +725,7 @@ static bool captive_bridge_step_special(GameState *gs, CaptiveDungeonBridge *bri
     return true;
 }
 
-CaptiveDungeonBridgeResult game_state_captive_runtime_advance_tick(GameState *gs,
+static CaptiveDungeonBridgeResult advance_tick_impl(GameState *gs,
     CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
     uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors) {
     if (!gs) return CAPTIVE_BRIDGE_INVALID;
@@ -748,7 +749,8 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_advance_tick(GameState *gs
                 MapCell *cell = &gs->levels[0].cells[y][x];
                 uint8_t raw = (uint8_t)((cell->captive_code & 0x7Fu) | (cell->flags & 0x80u));
                 if (record->state == 1u && (raw & 0x80u)) {
-                    (void)captive_bridge_step_special(gs, bridge, module, module_size, i, actors);
+                    if (!captive_bridge_step_special(gs, bridge, module, module_size, i, actors))
+                        return CAPTIVE_BRIDGE_INVALID;
                     continue;
                 }
                 uint8_t before = raw;
@@ -782,5 +784,46 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_advance_tick(GameState *gs
             } else captive_step_record_idle_tick(record);
         }
     }
+    return result;
+}
+
+CaptiveDungeonBridgeResult game_state_captive_runtime_advance_tick(GameState *gs,
+    CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
+    uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors) {
+    /* A state-1 record can invoke a compound damage or redraw continuation
+     * after the scan has already changed the world. Stage that whole tick so
+     * a failed continuation cannot leave a partially advanced checkpoint. */
+    bool may_need_special = false;
+    if (gs && gs->captive_step_records.valid) {
+        for (unsigned i = 0u; i < 4u; ++i) {
+            const CaptiveStepRecord *record = &gs->captive_step_records.code_50[i];
+            if (record->state == 1u && record->flags != 0xffu && !(record->flags & 0x10u) &&
+                (record->position & 255u) < MAP_WIDTH && (record->position >> 8u) < MAP_HEIGHT)
+                may_need_special = true;
+        }
+    }
+    if (!may_need_special)
+        return advance_tick_impl(gs, bridge, module, module_size, source_high, step, actors);
+    if (!bridge || !step) return CAPTIVE_BRIDGE_INVALID;
+    GameState *next = malloc(sizeof(*next));
+    CaptiveDungeonBridge *workspace = malloc(sizeof(*workspace));
+    CreatureList *moving = actors ? malloc(sizeof(*moving)) : NULL;
+    if (!next || !workspace || (actors && !moving)) {
+        free(next); free(workspace); free(moving);
+        return CAPTIVE_BRIDGE_INVALID;
+    }
+    *next = *gs;
+    *workspace = *bridge;
+    if (actors) *moving = *actors;
+    CaptiveDungeonBridgeResult result = advance_tick_impl(next, workspace, module,
+        module_size, source_high, step, moving);
+    if (result == CAPTIVE_BRIDGE_DONE) {
+        *gs = *next;
+        *bridge = *workspace;
+        if (actors) *actors = *moving;
+    } else if (result == CAPTIVE_BRIDGE_INVALID) {
+        memset(step, 0, sizeof(*step));
+    }
+    free(next); free(workspace); free(moving);
     return result;
 }

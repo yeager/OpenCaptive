@@ -745,6 +745,20 @@ static void test_placement_map_mark_commit(void) {
         assert(gs->captive_runtime.map_carved);
         assert(gs->captive_step_records.code_50[0].position == 0x090au);
     }
+    /* A party hit needs the complete component table. A truncated module
+     * must roll back the scan and tick as well as the failed hit. */
+    memset(gs->captive_runtime.slots.slots, 0xff, sizeof(slots.slots));
+    captive_step_records_init(&gs->captive_step_records);
+    gs->captive_step_records.code_50[0] = (CaptiveStepRecord){0x0a14u, 1u, 0u};
+    gs->levels[0].cells[10][20].flags |= 0x80u;
+    GameState *before = malloc(sizeof(*before));
+    assert(before);
+    *before = *gs;
+    CaptiveDungeonRuntimeStep failed_step;
+    assert(game_state_captive_runtime_advance_tick(gs, bridge, module,
+        0x0e3fu * 16u + 0xa4c5u, 0u, &failed_step, NULL) == CAPTIVE_BRIDGE_INVALID);
+    assert(!memcmp(before, gs, sizeof(*gs)));
+    free(before);
     free(module); free(work); free(bridge); free(gs);
 }
 
