@@ -4365,3 +4365,9 @@ CAPPO descriptor image. The normal placement pass processes the ring on
 subsequent ticks. The generic random item drop is suppressed when this
 record is handled. The full 8F03 redraw continuation and the interaction
 between generated guard loot and the clipboard remain unverified.
+
+The 8F4A–8F71 final-group cell rule now clears occupancy and uses the
+local state descriptor and depth to mark eligible 20h floors. Combat and
+placement share this calculation. The preceding 8F03 redraw dispatch,
+including passage effects and random placement, remains incomplete in
+the native combat path.

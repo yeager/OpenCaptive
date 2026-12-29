@@ -117,6 +117,10 @@ bool captive_cappo_death_placement(const uint8_t *module, size_t size,
     uint8_t state, uint8_t selector, uint8_t scratch_source,
     CaptiveCappoSpawnPlacement *placement, uint8_t *source_high);
 
+/* CS:8F4A..8F71 clears occupancy and may mark a 20h floor for redraw. */
+bool captive_cappo_death_removed_cell(const uint8_t *module, size_t size,
+    uint8_t state, uint16_t depth, uint8_t *cell);
+
 /* Resolve the placement-writer calls made by CS:9A26..9ACD for one GM
  * instance. The caller supplies the live CAPPO random word and direction.
  * This does not execute the separate object-event or special-path handlers.

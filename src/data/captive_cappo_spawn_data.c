@@ -91,6 +91,17 @@ bool captive_cappo_death_placement(const uint8_t *module, size_t size,
     return true;
 }
 
+bool captive_cappo_death_removed_cell(const uint8_t *module, size_t size,
+    uint8_t state, uint16_t depth, uint8_t *cell) {
+    size_t descriptor = 0x0e3fu * 16u + 0xa227u + 2u * (state & 63u);
+    if (!module || !cell || descriptor + 1u >= size) return false;
+    uint8_t raw = *cell & 0x7fu;
+    if ((module[descriptor + 1u] & 0x40u) && depth > 1u && (raw & 0x7eu) == 0x20u)
+        raw |= 1u;
+    *cell = raw;
+    return true;
+}
+
 CaptiveGroupHitResult captive_cappo_group_hit(CaptiveGroupHitState *s,
     uint8_t resistance, uint16_t strength) {
     return captive_cappo_group_hit_mode(s, resistance, strength, false, false);
@@ -826,11 +837,8 @@ static bool placement_group_apply(const uint8_t *module, size_t size,
                      * The drawing queue is drained separately. */
                     uint8_t *cell = p->redraw_map + (position >> 8u) * 64u + (position & 255u);
                     *cell &= 0x7fu;
-                    if (opened_passage && (*cell & 0x7eu) == 0x20u) {
-                        size_t descriptor = data + 0xa227u + 2u * (marker_state & 63u);
-                        if (descriptor + 1u >= size) return false;
-                        if ((module[descriptor + 1u] & 0x40u) && p->depth > 1u) *cell |= 1u;
-                    }
+                    if (!captive_cappo_death_removed_cell(module, size, marker_state,
+                                                         p->depth, cell)) return false;
                     *p->selector_random = selector_rng;
                     *p->effect_random = hit.random;
                     group_feedback_push(p->feedback, position, hit.accumulated,

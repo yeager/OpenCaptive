@@ -569,9 +569,11 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
         bool have_reward = captive_dungeon_schedule_group_at(schedule,
             target->captive_group_offset, &group, &species) &&
             target->captive_group_instance < group.instance_count;
+        uint8_t original_state = 0u;
         if (have_reward) {
             size_t header = target->captive_group_offset - CAPTIVE_DUNGEON_RECORD_START;
             size_t instance = header + 8u + 8u * target->captive_group_instance;
+            original_state = schedule->records[instance];
             death_state = schedule->records[instance];
             if (death_state == 6u || death_state == 8u) ++death_state;
             death_flags = schedule->records[instance - 3u];
@@ -605,8 +607,19 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
              * combat timer or keep blocking its map cell. */
             target->respawn_timer = 0u;
             if (!captive_dungeon_schedule_position_occupied(&gs->captive_runtime.schedule, position) &&
-                !combat_cell_occupied(cl, 0, target->x, target->y))
-                gs->levels[0].cells[target->y][target->x].flags &= 0x7fu;
+                !combat_cell_occupied(cl, 0, target->x, target->y)) {
+                MapCell *cell = &gs->levels[0].cells[target->y][target->x];
+                cell->flags &= 0x7fu;
+                if (have_reward && group.instance_count == 1u) {
+                    uint8_t raw = cell->captive_code & 0x7fu;
+                    if (captive_cappo_death_removed_cell(combat_captive_death_module,
+                            combat_captive_death_module_size, original_state,
+                            gs->captive_gm_ax, &raw) && raw != cell->captive_code) {
+                        cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) | raw);
+                        gs->captive_runtime.map_carved = true;
+                    }
+                }
+            }
         }
     }
     cl->creature_killed = true;
