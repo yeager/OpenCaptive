@@ -166,6 +166,15 @@ bool droid_ui_transfer_inventory_slot(GameState *gs, int source_droid, int sourc
     /* Starting utility items can occupy a UI slot over a native component.
      * Moving the item to an empty slot must leave that component in place. */
     uint8_t utility_record[4];
+    if (*from && *to && (native_from || native_to)) {
+        uint8_t other_record[4];
+        if (!captive_carried_item_record(*from, utility_record) ||
+            !captive_carried_item_record(*to, other_record)) return false;
+        uint8_t previous = *to;
+        *to = *from;
+        *from = previous;
+        return true;
+    }
     if (*from && !*to && native_from && !native_to &&
         captive_carried_item_record(*from, utility_record)) {
         bool adds_slot = a != b || (native_from && a->captive_components[source][1] > 24u);
@@ -236,6 +245,23 @@ bool droid_ui_transfer_carried_slot(GameState *gs, int sd, int source, int dd, i
     Droid *a = &gs->droids[sd], *b = &gs->droids[dd];
     if (!a->captive_components_valid || !b->captive_components_valid) return false;
     /* Preserve installed components beneath utility items when crossing banks. */
+    if (source < 10 && dest >= 10 && a->items[source] && a->captive_components[source][1] &&
+        b->captive_carried_extra[dest - 10][1]) {
+        uint8_t outgoing[4];
+        uint8_t incoming = captive_carried_record_item(b->captive_carried_extra[dest - 10]);
+        if (!incoming || !captive_carried_item_record(a->items[source], outgoing)) return false;
+        a->items[source] = incoming;
+        memcpy(b->captive_carried_extra[dest - 10], outgoing, 4u);
+        return true;
+    }
+    if (source >= 10 && dest < 10 && b->items[dest] && b->captive_components[dest][1]) {
+        uint8_t outgoing = captive_carried_record_item(a->captive_carried_extra[source - 10]);
+        uint8_t incoming[4];
+        if (!outgoing || !captive_carried_item_record(b->items[dest], incoming)) return false;
+        memcpy(a->captive_carried_extra[source - 10], incoming, 4u);
+        b->items[dest] = outgoing;
+        return true;
+    }
     if (source < 10 && dest >= 10 && a->items[source] &&
         a->captive_components[source][1] && !b->captive_carried_extra[dest - 10][1]) {
         uint8_t raw[4];

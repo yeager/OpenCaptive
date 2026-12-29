@@ -2213,6 +2213,9 @@ present. Save/load validation uses the same probe lookup as selection.
 Moving a utility item out of a primary slot into an empty slot or carried
 bank also preserves the underlying component. Transfers still enforce the
 carried capacity and retain native records when a transfer is rejected.
+Utility items can also be swapped between occupied slots without moving the
+components underneath. Packed records with additional data are not converted
+to utility IDs during such a swap.
 The waypoint hint replans immediately when its cached next step becomes
 blocked. Retries are limited to once per simulation tick for a blocked step.
 The native flow check exercises a newly occupied corridor and an alternate

@@ -730,6 +730,28 @@ static void test_captive_component_inventory_transfer(void) {
            gs.droids[1].captive_carried_extra[22][1] == 91u);
     assert(droid_ui_transfer_carried_slot(&gs, 1, 32, 0, 6));
     assert(gs.droids[0].items[6] == ITEM_ID_PLANET_PROBE);
+    gs.droids[0].items[2] = ITEM_ID_DROID_CHIP;
+    gs.droids[1].items[7] = ITEM_ID_PROBE_CLIPBOARD_0;
+    gs.droids[1].captive_components[7][1] = 3u;
+    assert(droid_ui_transfer_inventory_slot(&gs, 0, 2, 1, 7));
+    assert(gs.droids[0].items[2] == ITEM_ID_PROBE_CLIPBOARD_0 &&
+           gs.droids[1].items[7] == ITEM_ID_DROID_CHIP);
+    assert(!memcmp(gs.droids[0].captive_components[2], component, 4u) &&
+           gs.droids[1].captive_components[7][1] == 3u);
+    assert(droid_ui_transfer_carried_slot(&gs, 0, 2, 1, 10));
+    assert(!gs.droids[0].items[2] && gs.droids[1].captive_carried_extra[0][1] == 92u);
+    assert(droid_ui_transfer_carried_slot(&gs, 1, 10, 1, 7));
+    assert(gs.droids[1].items[7] == ITEM_ID_PROBE_CLIPBOARD_0 &&
+           gs.droids[1].captive_components[7][1] == 3u &&
+           gs.droids[1].captive_carried_extra[0][1] == 99u);
+    assert(droid_ui_transfer_carried_slot(&gs, 1, 7, 1, 10));
+    assert(gs.droids[1].items[7] == ITEM_ID_DROID_CHIP &&
+           gs.droids[1].captive_components[7][1] == 3u &&
+           gs.droids[1].captive_carried_extra[0][1] == 92u);
+    gs.droids[1].captive_carried_extra[0][2] = 1u;
+    before = gs;
+    assert(!droid_ui_transfer_carried_slot(&gs, 1, 10, 1, 7));
+    assert(!memcmp(&gs, &before, sizeof(gs)));
 }
 
 static void test_captive_clipboard_slots(void) {
