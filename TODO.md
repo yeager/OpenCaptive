@@ -9,6 +9,9 @@
 - [x] Preserve opened doors when a route doubles back through them.
       A regression test walks through a one-sided door, opens a remote
       cell using a second door, then returns through the first door.
+- [x] Search ordinary doors without enumerating their opening histories
+      when no reachable transition changes the map. Retain the full
+      search for linked transitions and cover dense door layouts in tests.
 
 ## Native linked-cell saves
 

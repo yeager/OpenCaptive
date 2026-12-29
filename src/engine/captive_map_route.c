@@ -153,11 +153,12 @@ CaptiveMapStep captive_map_step(const GameState *gs, int direction) {
     return can_open ? CAPTIVE_MAP_STEP_IRIS : CAPTIVE_MAP_STEP_BLOCKED;
 }
 
-static bool map_route(const GameState *gs, const bool *visible,
+static bool map_route_search(const GameState *gs, const bool *visible,
     bool route[MAP_HEIGHT][MAP_WIDTH], uint8_t passage, unsigned frontier, bool approach,
     int *target_x, int *target_y, Direction *facing, CaptiveMapPassageCheck check,
     void *context, int *first_direction, const int *waypoint, unsigned *steps,
-    const bool *occupied) {
+    const bool *occupied, bool track_plain_doors, bool *retry) {
+    if (retry) *retry = false;
     if (steps) *steps = 0u;
     if (!route) return false;
     memset(route, 0, sizeof(bool) * MAP_WIDTH * MAP_HEIGHT);
@@ -216,6 +217,7 @@ static bool map_route(const GameState *gs, const bool *visible,
     uint32_t opened = 0u;
     MapRouteNode previous = {0};
     int *history = NULL;
+    bool saw_plain_door = false, saw_transition = false;
     for (size_t head = 0u; head < search.count && (frontier == 1u || goal < 0) &&
          terminal_entry_from < 0; ++head) {
         /* Each branch sees the link changes made along its own path.
@@ -255,7 +257,7 @@ static bool map_route(const GameState *gs, const bool *visible,
         int pos = node.position;
         applied = node.consumed;
         opened = node.opened_doors;
-        if (node.door_count) {
+        if (node.door_count || node.opened_doors) {
             /* Door and passage targets may overlap. Replay changes in walk
              * order so the last transition wins, as in the live map. */
             if (!history) history = malloc(65536u * sizeof(*history));
@@ -372,18 +374,24 @@ static bool map_route(const GameState *gs, const bool *visible,
             next_node.opened_cell = -1;
             if (game_state_can_enter_after_opening_door(probe, dx[d], dy[d])) {
                 unsigned position = (unsigned)(y * MAP_WIDTH + x);
-                uint64_t bit = UINT64_C(1) << (position % 64u);
-                next_node.door_cells[position / 64u] |= bit;
-                next_node.door_hash ^= map_route_door_hash(position);
-                ++next_node.door_count;
-                next_node.opened_cell = (int)position;
+                bool linked = false;
                 uint16_t source = (uint16_t)((y << 8) | x);
                 for (unsigned i = 0u; i < 32u; ++i) {
                     const uint8_t *link = probe->captive_runtime.door_links + i * 4u;
                     if (((unsigned)link[1] << 8u | link[0]) == source) {
                         next_node.opened_doors |= UINT32_C(1) << i;
+                        linked = true;
+                        saw_transition = true;
                         break;
                     }
+                }
+                if (!linked) saw_plain_door = true;
+                if (track_plain_doors) {
+                    uint64_t bit = UINT64_C(1) << (position % 64u);
+                    next_node.door_cells[position / 64u] |= bit;
+                    next_node.door_hash ^= map_route_door_hash(position);
+                    ++next_node.door_count;
+                    next_node.opened_cell = (int)position;
                 }
             }
             if ((probe->levels[0].cells[y][x].captive_code & 0x7fu) == 0x36u) {
@@ -392,6 +400,7 @@ static bool map_route(const GameState *gs, const bool *visible,
                     const uint8_t *link = probe->captive_runtime.links + i * 6u;
                     if (((unsigned)link[1] << 8u | link[0]) == source) {
                         next_node.consumed |= (uint16_t)(1u << i);
+                        saw_transition = true;
                         break;
                     }
                 }
@@ -406,6 +415,9 @@ static bool map_route(const GameState *gs, const bool *visible,
         }
     }
     bool found = terminal_entry_from >= 0 || goal >= 0;
+    /* Without a reachable topology-changing transition, retracing an
+     * opened plain door cannot expose a new destination. */
+    if (retry) *retry = saw_plain_door && saw_transition;
     if (found) {
         int end = terminal_entry_from >= 0 ? terminal_entry_from : goal;
         if (steps && terminal_entry_from >= 0) ++*steps;
@@ -440,6 +452,30 @@ static bool map_route(const GameState *gs, const bool *visible,
     free(search.slots);
     free(probe);
     return found;
+}
+
+static bool map_route(const GameState *gs, const bool *visible,
+    bool route[MAP_HEIGHT][MAP_WIDTH], uint8_t passage, unsigned frontier, bool approach,
+    int *target_x, int *target_y, Direction *facing, CaptiveMapPassageCheck check,
+    void *context, int *first_direction, const int *waypoint, unsigned *steps,
+    const bool *occupied) {
+    bool retry = false;
+    /* Most routes do not need to retrace a plain door. Keep that search
+     * small, then retain all opened doors when a transition may make a
+     * retrace useful. */
+    bool found = map_route_search(gs, visible, route, passage, frontier, approach,
+        target_x, target_y, facing, check, context, first_direction, waypoint, steps,
+        occupied, false, &retry);
+    if (!retry) return found;
+    bool exact = map_route_search(gs, visible, route, passage, frontier, approach,
+        target_x, target_y, facing, check, context, first_direction, waypoint, steps,
+        occupied, true, NULL);
+    if (exact || !found) return exact;
+    /* A large history search can hit its work bound. Retain the valid route
+     * from the smaller search if that happens. */
+    return map_route_search(gs, visible, route, passage, frontier, approach,
+        target_x, target_y, facing, check, context, first_direction, waypoint, steps,
+        occupied, false, NULL);
 }
 
 bool captive_map_guide_route_avoiding(const GameState *gs, const bool *visible,

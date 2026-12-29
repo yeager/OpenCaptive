@@ -5128,6 +5128,41 @@ static void test_interaction_route_avoids_actors(void) {
     free(gs);
 }
 
+static void test_captive_route_many_plain_doors(void) {
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(gs);
+    test_game_state_init_with_droids(gs, GAME_CAPTIVE, 1);
+    gs->num_levels = 1;
+    gs->current_level = 0;
+    gs->captive_runtime_active = 1;
+    gs->captive_gm_cx = 2;
+    gs->party_x = gs->party_y = 1;
+    gs->droids[0].chip_installed = true;
+    gs->droids[0].energy = gs->droids[0].energy_max = 10;
+    memset(gs->captive_runtime.door_links, 0xff, sizeof(gs->captive_runtime.door_links));
+    memset(gs->captive_runtime.links, 0xff, sizeof(gs->captive_runtime.links));
+    bool visible[MAP_WIDTH * MAP_HEIGHT] = {false};
+    bool route[MAP_HEIGHT][MAP_WIDTH];
+    for (int y = 1; y <= 24; ++y) {
+        for (int x = 1; x <= 24; ++x) {
+            bool door = (x % 2 == 0 && y % 2 == 0);
+            gs->levels[0].cells[y][x] = (MapCell){
+                .type = door ? CELL_DOOR : CELL_FLOOR,
+                .captive_code = door ? 0x13u : 0x20u,
+                .gm_source_type = door ? 0x22u : UINT16_MAX};
+            visible[y * MAP_WIDTH + x] = true;
+        }
+    }
+    visible[12 * MAP_WIDTH + 25] = true;
+    gs->levels[0].cells[12][25].type = CELL_WALL;
+    gs->levels[0].cells[12][25].captive_code = 0u;
+    int direction = -1;
+    assert(!captive_map_waypoint_route(gs, visible, 25, 12, route, &direction));
+    assert(direction == -1);
+    assert(captive_map_waypoint_route(gs, visible, 24, 24, route, &direction));
+    free(gs);
+}
+
 static void test_captive_route_retrace_open_door(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs);
@@ -5465,6 +5500,7 @@ int main(void) {
     test_native_component_floor_transfer();
     test_captive_party_defeat_uses_native_droid_state();
     test_captive_combat_random_is_dungeon_owned();
+    test_captive_route_many_plain_doors();
     test_captive_route_retrace_open_door();
     test_captive_map_route();
     test_interaction_route_avoids_actors();
