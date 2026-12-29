@@ -2681,7 +2681,7 @@ static void test_native_component_floor_transfer(void) {
 }
 
 static void test_native_component_damage(void) {
-    size_t size = 0xe3f0u + 0x9e60u + 95u * 8u;
+    size_t size = 0x20000u;
     uint8_t *module = calloc(size, 1u);
     assert(module);
     for (unsigned i = 0; i < 16u; ++i) {
@@ -2692,7 +2692,7 @@ static void test_native_component_damage(void) {
     module[0xe3f0u + 0x9e60u] = 1u;
     module[0xe3f0u + 0xa0e0u] = 10u;
     assert(combat_captive_configure_components(module, size));
-    free(module);
+    combat_captive_set_death_module(module, size);
     {
         static GameState timing;
         game_state_init(&timing, GAME_CAPTIVE, 1);
@@ -2825,11 +2825,14 @@ static void test_native_component_damage(void) {
     actors.creatures[0] = (Creature){.type = CREATURE_ALIEN1,
         .hp = 20, .hp_max = 20, .damage_min = 4, .damage_max = 4,
         .range = 1, .x = 11, .y = 10, .active = true, .captive_group_offset = 1u};
+    strcpy(gs.droids[0].name, "ABC");
+    gs.droids[0].character_values[1] = 4u;
     combat_tick(&actors, &gs);
     assert(actors.attack_occurred);
     unsigned sum = 0;
     for (unsigned i = 0; i < 10u; ++i) sum += gs.droids[0].captive_components[i][3];
-    assert(sum == 10u * 255u - 14u);
+    assert(gs.droids[0].xp > 0u);
+    unsigned before_poison = sum;
     actors.num_creatures = 0;
     gs.droids[0].status = STATUS_POISON | STATUS_STUN;
     gs.droids[0].poison_timer = 1u;
@@ -2837,7 +2840,7 @@ static void test_native_component_damage(void) {
     combat_tick(&actors, &gs);
     sum = 0;
     for (unsigned i = 0; i < 10u; ++i) sum += gs.droids[0].captive_components[i][3];
-    assert(sum == 10u * 255u - 16u);
+    assert(sum == before_poison - 2u);
     assert(!gs.droids[0].status && !gs.droids[0].poison_timer &&
            !gs.droids[0].stun_timer);
     gs.droids[0].captive_components[9][1] = 11u;
@@ -2884,6 +2887,8 @@ static void test_native_component_damage(void) {
     assert(gs.captive_floor_component_count == 10u);
     assert(memcmp(prepared, gs.captive_floor_components[0].raw, 4u) == 0);
     assert(!raw[1]);
+    combat_captive_set_death_module(NULL, 0u);
+    free(module);
     assert(!combat_captive_configure_components(NULL, 0u));
 }
 

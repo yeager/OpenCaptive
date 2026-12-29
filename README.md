@@ -516,9 +516,9 @@ original Captive body records are fully mapped.
 
 Native dungeon actors can attack during committed world ticks. Their movement
 is controlled by the dungeon scheduler. Incoming hits now update the packed
-component records of connected native droids. Target selection, damage amounts,
-status effects and the ten-tick combat cadence still use the compatibility
-combat model. Native defeat handling and inventory transfers remain incomplete.
+component records of connected native droids using the shared CAPPO component
+hit continuation. Target selection, damage amounts, status effects and the
+ten-tick combat cadence still use the compatibility combat model. Native defeat handling and inventory transfers remain incomplete.
 Connected droids can fire and receive XP before native health fields are mapped.
 The packed slot-condition update at CAPPO 8B93 is now independently
 verified against local DOS execution with
@@ -535,8 +535,9 @@ The local check
 `python3 tools/verify_captive_starting_components.py /path/to/Captive_DOS_EN.zip /path/to/captive_navigation_exe_check`
 compares initialization with CAPPO. Inventory transfers still need to keep
 these records synchronized.
-The native hit path now selects and updates a packed record using CAPPO's
-verified slot cache and condition arithmetic. Check the cache with
+Native passage and enemy hits use CAPPO's component selection, damage roll,
+packed condition update and disable handling. The enemy strength supplied to
+that continuation remains a compatibility value. Check the cache with
 `python3 tools/verify_captive_slot_cache.py /path/to/Captive_DOS_EN.zip`.
 This path currently uses the compatibility attack amount and a randomly
 chosen starting slot. CAPPO 8D69's disable decision is now applied after

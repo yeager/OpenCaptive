@@ -42,7 +42,10 @@ Native dungeon combat now owns its random stream. It is retained across
 level handoffs and saved in CDRB, so reloading resumes the same sequence of
 compatibility combat rolls. Older saves initialize this stream from the
 saved dungeon clock. Enemy attack selection and damage still use the
-approximation described above.
+approximation described above. Connected droids receive enemy hits through
+the same packed-component continuation as passage effects, including native
+component selection, damage rolls, XP and disable resolution. The enemy
+strength supplied to that continuation remains approximate.
 
 When the native schedule moves a group or accepts a placement-ring write,
 the actor list reconciles missing instances from the group's recorded species

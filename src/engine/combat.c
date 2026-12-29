@@ -49,6 +49,35 @@ static bool combat_all_droids_dead(const GameState *gs) {
     return true;
 }
 
+/* Use the same packed-component hit continuation as native passage effects.
+ * Stage the droid and random state so an unsupported record cannot partially
+ * consume the hit. The caller still supplies the compatibility enemy strength. */
+static bool combat_captive_enemy_component_hit(GameState *gs, CreatureList *actors,
+                                                unsigned target, uint16_t strength) {
+    const size_t scratch = 0x0e3fu * 16u + 0xa4c5u;
+    if (!gs || !actors || target >= 4u || !combat_captive_death_module) return false;
+    Droid staged = gs->droids[target];
+    size_t block = scratch + captive_combat_scratch_offset((uint8_t)staged.name[2],
+                                                            (uint8_t)staged.name[3]);
+    if (block > combat_captive_death_module_size ||
+        combat_captive_death_module_size - block < 16u) return false;
+    uint16_t random = gs->captive_runtime.combat_random;
+    bool forced = gs->captive_runtime.forced_component_disable;
+    if (!combat_captive_apply_component_hit_pending(&staged, strength, &random,
+            combat_captive_death_module + block, &forced)) return false;
+    uint32_t previous_xp = gs->droids[target].xp;
+    uint32_t updated_xp = staged.xp;
+    gs->droids[target] = staged;
+    gs->droids[target].xp = previous_xp;
+    gs->captive_runtime.combat_random = random;
+    gs->captive_runtime.forced_component_disable = forced;
+    if (!staged.captive_disabled)
+        combat_apply_kill_xp(gs, actors, &gs->droids[target], updated_xp);
+    else gs->droids[target].xp = updated_xp;
+    combat_captive_resolve_disabled(gs);
+    return true;
+}
+
 static bool combat_droid_can_act(const GameState *gs, const Droid *droid) {
     if (!gs || !droid) return false;
     if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active)
@@ -1104,10 +1133,11 @@ void combat_tick(CreatureList *cl, GameState *gs) {
             else if (gs->difficulty == 2) damage = damage * 3 / 2;
             if (damage < 1) damage = 1;
             if (native_components) {
-                unsigned slot = combat_game_rand(gs) % CAPTIVE_COMBAT_SLOT_COUNT;
                 uint16_t amount = damage > UINT16_MAX ? UINT16_MAX : (uint16_t)damage;
-                if (!combat_captive_damage_component(d, slot, amount)) damage = 0;
-                combat_captive_resolve_disabled(gs);
+                if (!combat_captive_enemy_component_hit(gs, cl, (unsigned)target, amount)) {
+                    c->cooldown = c->speed;
+                    continue;
+                }
             } else {
                 /* The runtime shield is a first-line damage sink.  Do not apply
                  * body-part wear until damage has passed through it; otherwise a
