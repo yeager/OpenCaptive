@@ -3280,7 +3280,17 @@ static void test_combat_uses_packed_catalogue_weapon(void) {
         .hp = 32760, .hp_max = 32760, .x = 7, .y = 1, .level = 0, .active = true};
     const Item *item = item_db_get(&db, 18u);
     assert(item);
+    creatures.creatures[0].x = 2;
+    creatures.creatures[0].y = 2;
+    assert(!combat_droid_attack_with_items(&gs, &creatures, 0, &db));
+    assert(d->energy == 100 && creatures.creatures[0].hp == 32760);
+    creatures.creatures[1] = creatures.creatures[0];
+    creatures.num_creatures = 2;
+    creatures.creatures[0].x = 7;
+    creatures.creatures[0].y = 1;
     assert(combat_droid_attack_with_items(&gs, &creatures, 0, &db));
+    assert(creatures.creatures[1].hp == 32760);
+    creatures.num_creatures = 1;
     assert(creatures.creatures[0].hp == 32760 - item->damage_min * item->damage_max * 8);
     assert(d->energy == 97 && !memcmp(d->captive_components[4], pistol, 4u));
     d->captive_components[4][1] = 30u;
@@ -3292,6 +3302,22 @@ static void test_combat_uses_packed_catalogue_weapon(void) {
     assert(combat_droid_attack_with_items(&gs, &creatures, 0, &db));
     assert(creatures.creatures[0].hp == 32760 - item->damage_min * item->damage_max * 8);
     assert(d->energy == 94 && !memcmp(d->captive_carried_extra[22], pistol, 4u));
+    const int forward_x[4] = {0, 1, 0, -1}, forward_y[4] = {-1, 0, 1, 0};
+    gs.party_x = gs.party_y = 10;
+    for (int dir = DIR_NORTH; dir <= DIR_WEST; ++dir) {
+        gs.party_dir = dir;
+        d->energy = 100;
+        creatures.num_creatures = 2;
+        creatures.creatures[0].hp = 32760;
+        creatures.creatures[0].x = 10 + 3 * forward_x[dir];
+        creatures.creatures[0].y = 10 + 3 * forward_y[dir];
+        creatures.creatures[1] = creatures.creatures[0];
+        creatures.creatures[1].x = 10 + forward_x[dir] + forward_y[dir];
+        creatures.creatures[1].y = 10 + forward_y[dir] + forward_x[dir];
+        assert(combat_droid_attack_with_items(&gs, &creatures, 0, &db));
+        assert(creatures.creatures[0].hp == 32760 - item->damage_min * item->damage_max * 8);
+        assert(creatures.creatures[1].hp == 32760 && d->energy == 97);
+    }
 }
 
 static void test_combat_does_not_spend_energy_for_invalid_item_database(void) {

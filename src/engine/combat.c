@@ -1382,6 +1382,10 @@ bool combat_droid_attack_with_items(GameState *gs, CreatureList *cl,
 
         int dot = dx * fwd_x + dy * fwd_y;
         if (dot <= 0) continue;
+        /* Native projectiles advance one cardinal map direction. A nearby
+         * off-axis actor must not intercept a shot aimed down the corridor. */
+        if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+            ((fwd_x && dy != 0) || (fwd_y && dx != 0))) continue;
 
         int dist = distance(c->x, c->y, gs->party_x, gs->party_y);
         if (dist < best_dist && dist <= attack_range &&
