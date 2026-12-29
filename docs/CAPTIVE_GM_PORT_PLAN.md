@@ -4465,3 +4465,9 @@ as placement scans, including party hits, group changes and actor rebinding.
 The viewport regression covers rejection without map or slot changes and
 repeated frames after a successful opening. Full CAPPO comparison of the
 combined camera and nested combat effects remains open.
+
+Combat death redraws now share the staged party-hit handler with placement
+and camera openings. Nested redraws also stage the step records and update
+materialized actors after group damage. The shared handler has a synthetic
+component-hit regression test. A complete original-execution comparison
+of nested death and party effects is still pending.

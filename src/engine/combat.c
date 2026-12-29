@@ -66,12 +66,14 @@ static bool combat_captive_redraw_passage(GameState *gs, CreatureList *actors,
         CaptiveDungeonRuntime runtime;
         CreatureList actors;
         CaptiveGmWork work;
+        CaptiveStepRecords records;
         uint8_t map[2048];
     } PassageStage;
     PassageStage *stage = malloc(sizeof(*stage));
     if (!stage) return false;
     stage->runtime = gs->captive_runtime;
     stage->actors = *actors;
+    stage->records = gs->captive_step_records;
     if (protected_offset < CAPTIVE_DUNGEON_RECORD_START) { free(stage); return false; }
     size_t header = protected_offset - CAPTIVE_DUNGEON_RECORD_START;
     size_t instance = header + 8u + 8u * protected_instance;
@@ -98,6 +100,9 @@ static bool combat_captive_redraw_passage(GameState *gs, CreatureList *actors,
         if (!active) party.inactive_mask |= (uint8_t)(1u << i);
     }
     CaptiveDungeonRuntime *r = &stage->runtime;
+    CaptivePlacementPartyHit hit = {.module = combat_captive_death_module,
+        .module_size = combat_captive_death_module_size, .runtime = r, .party = &party};
+    memcpy(hit.droids, gs->droids, sizeof(hit.droids));
     CaptivePlacementPassages p = {
         .records = r->passages, .depth = gs->captive_gm_ax,
         .random_high = (uint8_t)(r->schedule.clock.random_word >> 8u),
@@ -106,21 +111,31 @@ static bool combat_captive_redraw_passage(GameState *gs, CreatureList *actors,
         .effect_random = &r->effect_random, .feedback = &r->group_feedback,
         .schedule = &r->schedule, .death_rewards = &rewards,
         .remove_instance = captive_dungeon_schedule_remove_instance,
-        .redraw_records = &gs->captive_step_records, .redraw_tables = stage->work.b,
+        .redraw_records = &stage->records, .redraw_tables = stage->work.b,
         .redraw_party = &party, .special_selector_mode = &r->special_selector_mode,
         .opening_depth = 1u, .protected_header = header,
-        .protected_instance = protected_instance
+        .protected_instance = protected_instance,
+        .party_hit = captive_placement_party_hit, .party_hit_context = &hit
     };
     bool ok = captive_cappo_redraw_passage(&r->slots, position, combat_captive_death_module,
         combat_captive_death_module_size, stage->map, &party, &p) &&
         combat_rebind_captive_actors(&stage->actors, &gs->captive_runtime.schedule, &r->schedule);
     if (ok) {
+        /* Nested group hits can damage actors that are already materialized. */
+        for (int i = 0; i < stage->actors.num_creatures; ++i) {
+            Creature *actor = &stage->actors.creatures[i];
+            uint8_t species;
+            uint16_t hp;
+            if (actor->active && actor->captive_group_offset &&
+                captive_dungeon_schedule_instance_stats(&r->schedule, actor->captive_group_offset,
+                    actor->captive_group_instance, &species, &hp) &&
+                species == (unsigned)actor->type && hp < actor->hp) actor->hp = hp;
+        }
         r->return_result = rewards.return_result;
         gs->captive_runtime = *r;
+        gs->captive_step_records = stage->records;
         *actors = stage->actors;
-        for (unsigned i = 0u; i < 4u; ++i)
-            if (!rewards.party[i].inactive)
-                combat_apply_kill_xp(gs, actors, &gs->droids[i], rewards.party[i].xp);
+        captive_placement_commit_party(gs, &hit, &rewards, actors);
         for (unsigned i = 0u; i < 2048u; ++i) {
             MapCell *cell = &gs->levels[0].cells[i / 64u][i % 64u];
             uint8_t code = stage->map[i] & 0x7fu;

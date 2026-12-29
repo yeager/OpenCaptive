@@ -9,6 +9,7 @@
 #include "captive_iris.h"
 #include "captive_gm_generator.h"
 #include "combat.h"
+#include "captive_actor.h"
 #include "captive_combat_math.h"
 #include "captive_components.h"
 #include "puzzle.h"
@@ -2760,6 +2761,23 @@ static void test_native_component_damage(void) {
         const uint8_t scratch[16] = {0};
         assert(combat_captive_apply_component_hit(&droid, 32u, &random, scratch));
         assert(droid.xp == 1u && random != 123u);
+        {
+            uint8_t *hit_module = calloc(0x20000u, 1u);
+            assert(hit_module);
+            CaptivePlacementParty party = {.facing = 0u, .order = {0, 1, 2, 3},
+                                            .inactive_mask = 0x0eu};
+            CaptiveDungeonRuntime runtime = {0};
+            runtime.combat_random = 123u;
+            CaptiveDeathRewards rewards = {0};
+            CaptivePlacementPartyHit hit = {.module = hit_module, .module_size = 0x20000u,
+                                              .runtime = &runtime, .party = &party};
+            hit.droids[0] = droid;
+            rewards.party[0].xp = 12u;
+            assert(captive_placement_party_hit(&hit, 0u, 0x0404u, &rewards));
+            assert(hit.droids[0].xp == rewards.party[0].xp && rewards.party[0].xp > 12u);
+            assert(runtime.combat_random != 123u);
+            free(hit_module);
+        }
         Droid previous = droid;
         uint16_t previous_random = random;
         droid.name[2] = 'n';

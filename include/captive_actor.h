@@ -4,7 +4,22 @@
 #include "combat.h"
 #include "creature_stats.h"
 #include "captive_dungeon_schedule.h"
+#include "captive_cappo_spawn_data.h"
 #include <string.h>
+
+typedef struct {
+    const uint8_t *module;
+    size_t module_size;
+    Droid droids[4];
+    CaptiveDungeonRuntime *runtime;
+    CaptivePlacementParty *party;
+} CaptivePlacementPartyHit;
+
+/* The caller owns the staged runtime, party and droids until commit. */
+bool captive_placement_party_hit(void *context, uint8_t selector, uint16_t damage_word,
+    CaptiveDeathRewards *rewards);
+void captive_placement_commit_party(GameState *gs, const CaptivePlacementPartyHit *hit,
+    const CaptiveDeathRewards *rewards, CreatureList *actors);
 
 /* Compact the schedule and relocate every bound actor in one transaction. */
 bool combat_remove_captive_instance(CreatureList *actors, CaptiveDungeonSchedule *schedule,
