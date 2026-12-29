@@ -5009,6 +5009,14 @@ static void test_map_route_link_landing(void) {
            route[1][4] && route[2][2]);
     assert(gs->captive_runtime.links[0] == 2u &&
            gs->levels[0].cells[1][4].captive_code == 0x20u);
+    /* A link can return to the start. The next visit to that position
+     * has a different link state and must remain searchable. */
+    gs->captive_runtime.links[2] = 1u;
+    gs->levels[0].cells[1][1].flags |= 0x80u;
+    assert(captive_map_waypoint_route(gs, visible, 2, 2, route, &first));
+    assert(first == DIR_EAST && route[1][2] && route[2][2]);
+    assert(gs->captive_runtime.links[0] == 2u &&
+           (gs->levels[0].cells[1][1].flags & 0x80u));
     free(gs);
 }
 

@@ -6,6 +6,65 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* A route can revisit a cell after consuming a link. The position and
+ * consumed-link mask together identify a search state. */
+typedef struct {
+    int position, parent, entry;
+    uint16_t consumed;
+} MapRouteNode;
+
+typedef struct {
+    MapRouteNode *nodes;
+    size_t count, capacity;
+    int *slots;
+    size_t slot_count;
+} MapRouteSearch;
+
+static size_t map_route_hash(int position, uint16_t consumed, size_t mask) {
+    uint32_t key = (uint32_t)consumed * (MAP_WIDTH * MAP_HEIGHT) + (uint32_t)position;
+    key ^= key >> 16u;
+    key *= UINT32_C(0x7feb352d);
+    key ^= key >> 15u;
+    return (size_t)key & mask;
+}
+
+static bool map_route_add(MapRouteSearch *search, MapRouteNode node) {
+    /* Bound memory and work on maps with many interacting links. */
+    if (!search->slot_count ||
+        (search->count < 65536u && (search->count + 1u) * 2u > search->slot_count)) {
+        size_t count = search->slot_count ? search->slot_count * 2u : 256u;
+        int *slots = calloc(count, sizeof(*slots));
+        if (!slots) return false;
+        for (size_t i = 0u; i < search->count; ++i) {
+            size_t at = map_route_hash(search->nodes[i].position,
+                search->nodes[i].consumed, count - 1u);
+            while (slots[at]) at = (at + 1u) & (count - 1u);
+            slots[at] = (int)i + 1;
+        }
+        free(search->slots);
+        search->slots = slots;
+        search->slot_count = count;
+    }
+    size_t at = map_route_hash(node.position, node.consumed, search->slot_count - 1u);
+    while (search->slots[at]) {
+        const MapRouteNode *old = &search->nodes[search->slots[at] - 1];
+        if (old->position == node.position && old->consumed == node.consumed)
+            return true;
+        at = (at + 1u) & (search->slot_count - 1u);
+    }
+    if (search->count >= 65536u) return false;
+    if (search->count == search->capacity) {
+        size_t capacity = search->capacity ? search->capacity * 2u : 128u;
+        MapRouteNode *nodes = realloc(search->nodes, capacity * sizeof(*nodes));
+        if (!nodes) return false;
+        search->nodes = nodes;
+        search->capacity = capacity;
+    }
+    search->nodes[search->count] = node;
+    search->slots[at] = (int)++search->count;
+    return true;
+}
+
 CaptiveMapStep captive_map_step(const GameState *gs, int direction) {
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
@@ -75,20 +134,20 @@ static bool map_route(const GameState *gs, const bool *visible,
     GameState *probe = malloc(sizeof(*probe));
     if (!probe) return false;
     *probe = *gs;
-    int parent[MAP_WIDTH * MAP_HEIGHT], via[MAP_WIDTH * MAP_HEIGHT];
-    int queue[MAP_WIDTH * MAP_HEIGHT];
-    uint16_t consumed[MAP_WIDTH * MAP_HEIGHT] = {0};
+    MapRouteSearch search = {0};
     signed char checked[MAP_WIDTH * MAP_HEIGHT] = {0};
-    for (int i = 0; i < MAP_WIDTH * MAP_HEIGHT; ++i) parent[i] = -1;
     int start = gs->party_y * MAP_WIDTH + gs->party_x;
-    int goal = passage || frontier || approach ? -1 : gy * MAP_WIDTH + gx, head = 0, tail = 0;
+    int goal = -1;
     int terminal_entry_from = -1;
     int best_distance = INT_MAX;
-    parent[start] = start;
-    queue[tail++] = start;
+    if (!map_route_add(&search, (MapRouteNode){start, -1, start, 0u})) {
+        free(probe);
+        return false;
+    }
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     uint16_t applied = 0u;
-    while (head < tail && terminal_entry_from < 0 && (frontier || goal < 0 || parent[goal] < 0)) {
+    for (size_t head = 0u; head < search.count && (frontier == 1u || goal < 0) &&
+         terminal_entry_from < 0; ++head) {
         /* Each branch sees the link changes made along its own path.
          * A consumed source becomes an ordinary traversable cell on later
          * visits, and the destination has been cleared by the runtime. */
@@ -99,10 +158,16 @@ static bool map_route(const GameState *gs, const bool *visible,
             if (x < MAP_WIDTH && y < MAP_HEIGHT)
                 probe->levels[0].cells[y][x] = gs->levels[0].cells[y][x];
         }
+        MapCell *origin = &probe->levels[0].cells[gs->party_y][gs->party_x];
+        *origin = gs->levels[0].cells[gs->party_y][gs->party_x];
+        if (head != 0u)
+            origin->flags = (uint8_t)((origin->flags & 0x7fu) |
+                (gs->captive_runtime.party_marker_underlay ? 0x80u : 0u));
         memcpy(probe->captive_runtime.links, gs->captive_runtime.links,
                sizeof(probe->captive_runtime.links));
-        int pos = queue[head++];
-        applied = consumed[pos];
+        MapRouteNode node = search.nodes[head];
+        int pos = node.position;
+        applied = node.consumed;
         for (unsigned i = 0u; i < 16u; ++i) {
             if (!(applied & (1u << i))) continue;
             uint8_t *link = probe->captive_runtime.links + i * 6u;
@@ -118,6 +183,10 @@ static bool map_route(const GameState *gs, const bool *visible,
         }
         probe->party_x = pos % MAP_WIDTH;
         probe->party_y = pos / MAP_WIDTH;
+        if (!passage && !frontier && !approach && pos == gy * MAP_WIDTH + gx) {
+            goal = (int)head;
+            break;
+        }
         if (approach && abs(probe->party_x - gx) + abs(probe->party_y - gy) == 1) {
             MapCell *destination = &probe->levels[0].cells[gy][gx];
             uint8_t flags = destination->flags;
@@ -128,7 +197,7 @@ static bool map_route(const GameState *gs, const bool *visible,
                 captive_iris_can_open_for_step(probe, dx_goal, dy_goal);
             destination->flags = flags;
             if (enterable) {
-                goal = pos;
+                goal = (int)head;
                 break;
             }
         }
@@ -144,9 +213,9 @@ static bool map_route(const GameState *gs, const bool *visible,
                 abs(probe->party_x - gx) + abs(probe->party_y - gy);
             /* A stationary party cannot reveal a new cell by walking here.
              * BFS order breaks ties in favour of the shorter known walk. */
-            if (pos != start && unexplored_neighbor && distance < best_distance) {
+            if (head != 0u && unexplored_neighbor && distance < best_distance) {
                 best_distance = distance;
-                goal = pos;
+                goal = (int)head;
                 /* The queue is breadth-first. For the nearest-frontier mode
                  * the first match already has the shortest known walk. */
                 if (frontier == 2u) break;
@@ -166,7 +235,7 @@ static bool map_route(const GameState *gs, const bool *visible,
                         checked[at] = check(gs, (uint16_t)((y << 8) | x), context) ? 1 : -1;
                     if (checked[at] < 0) continue;
                 }
-                goal = pos;
+                goal = (int)head;
                 *target_x = x;
                 *target_y = y;
                 *facing = (Direction)d;
@@ -186,44 +255,49 @@ static bool map_route(const GameState *gs, const bool *visible,
             int next = ey * MAP_WIDTH + ex;
             /* A waypoint can be the passage entrance itself. Entering it
              * relocates the party, so it will never be queued as a position. */
-            if (!passage && !frontier && !approach && y * MAP_WIDTH + x == goal &&
-                next != goal) {
-                terminal_entry_from = pos;
+            if (!passage && !frontier && !approach && y * MAP_WIDTH + x == gy * MAP_WIDTH + gx &&
+                next != gy * MAP_WIDTH + gx) {
+                terminal_entry_from = (int)head;
                 break;
             }
-            if (parent[next] >= 0 || (visible && !visible[next])) continue;
-            parent[next] = pos;
-            via[next] = y * MAP_WIDTH + x;
-            consumed[next] = consumed[pos];
+            if (visible && !visible[next]) continue;
+            uint16_t consumed = node.consumed;
             if ((probe->levels[0].cells[y][x].captive_code & 0x7fu) == 0x36u) {
                 uint16_t source = (uint16_t)((y << 8) | x);
                 for (unsigned i = 0u; i < 16u; ++i) {
                     const uint8_t *link = probe->captive_runtime.links + i * 6u;
                     if (((unsigned)link[1] << 8u | link[0]) == source) {
-                        consumed[next] |= (uint16_t)(1u << i);
+                        consumed |= (uint16_t)(1u << i);
                         break;
                     }
                 }
             }
-            queue[tail++] = next;
+            if (!map_route_add(&search, (MapRouteNode){
+                    next, (int)head, y * MAP_WIDTH + x, consumed})) {
+                free(search.nodes);
+                free(search.slots);
+                free(probe);
+                return false;
+            }
         }
     }
-    bool found = terminal_entry_from >= 0 ||
-        (goal >= 0 && parent[goal] >= 0 && (!frontier || goal != start));
+    bool found = terminal_entry_from >= 0 || goal >= 0;
     if (found) {
         int end = terminal_entry_from >= 0 ? terminal_entry_from : goal;
         if (terminal_entry_from >= 0) {
             route[gy][gx] = true;
-            if (first_direction && end == start)
+            if (first_direction && end == 0)
                 for (int d = 0; d < 4; ++d)
                     if (dx[d] == gx - gs->party_x && dy[d] == gy - gs->party_y)
                         *first_direction = d;
         }
-        for (int pos = end; pos != start; pos = parent[pos]) {
+        for (int at = end; at != 0; at = search.nodes[at].parent) {
+            MapRouteNode node = search.nodes[at];
+            int pos = node.position;
             route[pos / MAP_WIDTH][pos % MAP_WIDTH] = true;
-            route[via[pos] / MAP_WIDTH][via[pos] % MAP_WIDTH] = true;
-            if (first_direction && parent[pos] == start) {
-                int entry = via[pos];
+            route[node.entry / MAP_WIDTH][node.entry % MAP_WIDTH] = true;
+            if (first_direction && node.parent == 0) {
+                int entry = node.entry;
                 int x = entry % MAP_WIDTH - gs->party_x;
                 int y = entry / MAP_WIDTH - gs->party_y;
                 for (int d = 0; d < 4; ++d)
@@ -231,10 +305,12 @@ static bool map_route(const GameState *gs, const bool *visible,
             }
         }
         if (frontier || approach) {
-            *target_x = goal % MAP_WIDTH;
-            *target_y = goal / MAP_WIDTH;
+            *target_x = search.nodes[goal].position % MAP_WIDTH;
+            *target_y = search.nodes[goal].position / MAP_WIDTH;
         } else if (!passage) route[gy][gx] = true;
     }
+    free(search.nodes);
+    free(search.slots);
     free(probe);
     return found;
 }

@@ -4539,3 +4539,6 @@ The map route search tracks consumed passage links along each explored
 branch. It tests later steps against the cleared destination and retired
 link record without changing the live dungeon. A regression test covers
 walking back through a previously used entrance.
+Search states include both position and consumed links, allowing a route
+to revisit its starting cell after a self-returning link. The search stops
+without a route if its 65,536-state memory bound is reached.
