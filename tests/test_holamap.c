@@ -524,7 +524,13 @@ static void test_pick_visible_landing_route(void) {
     hm.navigation.scale = 0;
     hm.navigation.x = 580;
     hm.navigation.y = 4660;
+    assert(holamap_pick_landing_route(&hm, 100, 107, &index) && index == 0u);
+    uint32_t discovered[320 * 200] = {0}, hidden[320 * 200] = {0};
+    holamap_render(&hm, discovered, 320, 200);
+    holamap_set_discovery_mask(&hm, 1u);
     assert(!holamap_pick_landing_route(&hm, 100, 107, &index));
+    holamap_render(&hm, hidden, 320, 200);
+    assert(memcmp(discovered, hidden, sizeof(hidden)) != 0);
 }
 
 static void test_focus_landing_at_pan_lattice_boundary(void) {

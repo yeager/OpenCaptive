@@ -4,6 +4,7 @@
 #include "pl5_decoder.h"
 
 #include <string.h>
+#include <stdlib.h>
 
 #define CAPPO_NAVIGATION_CURSOR_X 72u
 #define CAPPO_NAVIGATION_CURSOR_Y 56u
@@ -604,7 +605,7 @@ bool holamap_pick_landing_route(const Holamap *hm, int canvas_x, int canvas_y,
         return false;
     int best_distance = 26;
     uint16_t best = UINT16_MAX;
-    /* The reserved destination has no drawn marker and is browsed with Tab. */
+    /* Ordinary markers take precedence when two projected points coincide. */
     for (unsigned index = 1u; index <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT; ++index) {
         bool a = index <= CAPTIVE_NAVIGATION_POINT_A_COUNT;
         size_t i = a ? index - 1u
@@ -625,6 +626,22 @@ bool holamap_pick_landing_route(const Holamap *hm, int canvas_x, int canvas_y,
         if (!holamap_focus_landing_route(&candidate, (uint16_t)index)) continue;
         best_distance = distance;
         best = (uint16_t)index;
+    }
+    if (hm->navigation_points.reserved_valid &&
+        captive_navigation_marker_discovered(hm->discovery_mask, 11u)) {
+        CaptiveDosNavigationMapPoint point = {
+            .world_x = hm->navigation_points.reserved.x,
+            .world_y = hm->navigation_points.reserved.y};
+        CaptiveDosNavigationScreenPoint projected;
+        int x, y;
+        if (captive_dos_navigation_points_project(&point, 1u, &hm->navigation,
+                &projected, 1u) && holamap_projected_pixel(&projected, &x, &y)) {
+            int dx = x - canvas_x, dy = y - canvas_y;
+            int distance = dx * dx + dy * dy;
+            Holamap candidate = *hm;
+            if (distance < best_distance && holamap_focus_landing_route(&candidate, 0u))
+                best = 0u;
+        }
     }
     if (best == UINT16_MAX) return false;
     *point_index = best;
@@ -941,6 +958,29 @@ static void holamap_draw_work_point(uint32_t *framebuffer, int fb_width,
         return;
     framebuffer[(size_t)frame_y * (size_t)fb_width +
                 (size_t)frame_x] = color;
+}
+
+/* Native mouse affordance for the reserved destination. CAPPO has no
+ * ordinary marker record for this point. Keep the indicator separate from
+ * the original point rendering and only show it after discovery. */
+static void holamap_draw_reserved_destination(const Holamap *hm,
+    uint32_t *framebuffer, int width, int height) {
+    if (!hm->navigation_points_valid || !hm->navigation_points.reserved_valid ||
+        hm->navigation.scale > 8u ||
+        !captive_navigation_marker_discovered(hm->discovery_mask, 11u) ||
+        width != DOS_VGA_FRAME_WIDTH || height != DOS_VGA_FRAME_HEIGHT) return;
+    CaptiveDosNavigationMapPoint point = {
+        .world_x = hm->navigation_points.reserved.x,
+        .world_y = hm->navigation_points.reserved.y};
+    CaptiveDosNavigationScreenPoint projected;
+    if (!captive_dos_navigation_points_project(&point, 1u, &hm->navigation,
+            &projected, 1u) || !projected.visible) return;
+    for (int dy = -2; dy <= 2; ++dy)
+        for (int dx = -2; dx <= 2; ++dx)
+            if (abs(dx) + abs(dy) == 2 || (!dx && !dy))
+                holamap_draw_work_point(framebuffer, width, height,
+                    (uint16_t)(projected.x + dx), (uint16_t)(projected.y + dy),
+                    pl5_default_palette[31]);
 }
 
 static void holamap_draw_flight_shape(const Holamap *hm,
@@ -1689,14 +1729,17 @@ void holamap_render(const Holamap *hm, uint32_t *framebuffer,
         native.reference_height = DOS_VGA_FRAME_HEIGHT;
         if (!holamap_render_navigation_points(&native, framebuffer, fb_width, fb_height))
             holamap_render_native_points(hm, framebuffer, fb_width, fb_height, false);
+        holamap_draw_reserved_destination(hm, framebuffer, fb_width, fb_height);
         return;
     }
     if (hm->reference_width <= 0 || hm->reference_height <= 0) return;
 
     /* Only runtime-authenticated callback pairs with a verified D710 early
      * return are composed over the opening frame. */
-    if (holamap_render_navigation_points(hm, framebuffer, fb_width, fb_height))
+    if (holamap_render_navigation_points(hm, framebuffer, fb_width, fb_height)) {
+        holamap_draw_reserved_destination(hm, framebuffer, fb_width, fb_height);
         return;
+    }
     holamap_render_reference_frame(hm->reference_rgba,
                                    hm->reference_width,
                                    hm->reference_height,
@@ -1712,6 +1755,7 @@ void holamap_render(const Holamap *hm, uint32_t *framebuffer,
         hm->reference_width == DOS_VGA_FRAME_WIDTH &&
         hm->reference_height == DOS_VGA_FRAME_HEIGHT)
         holamap_render_native_points(hm, framebuffer, fb_width, fb_height, true);
+    holamap_draw_reserved_destination(hm, framebuffer, fb_width, fb_height);
 }
 
 bool holamap_render_cappo_points(const uint8_t *memory, size_t memory_size,

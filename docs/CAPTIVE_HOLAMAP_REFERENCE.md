@@ -772,6 +772,11 @@ ten consecutive hypothetical navigation seeds. It also checks the interior
 handoff for entries that have a setup waypoint. The sweep reports counts only.
 These seeds and flags are test inputs, not verified campaign transitions.
 
+The reserved destination has no ordinary CAPPO marker record. Once its
+discovery bit is set, the native map draws a small diamond at its projected
+position and allows mouse selection. Ordinary markers take precedence on
+equal-distance picks. The diamond is a native interface aid.
+
 ### Return-state marker and seed update
 
 CAPPO's return dispatcher at 64A2..64D2 marks the selected point with flag
