@@ -17,6 +17,7 @@ from verify_captive_gm_map import read_dos_executable, unpack_lzexe
 
 WRAPPER = r"""
 #include "captive_actor.h"
+#include <stdlib.h>
 __attribute__((visibility("default")))
 int run(const uint8_t *module, size_t size, unsigned facing, const uint8_t *order,
         uint8_t inactive, uint8_t selector, uint16_t damage, uint16_t *random,
@@ -24,7 +25,7 @@ int run(const uint8_t *module, size_t size, unsigned facing, const uint8_t *orde
     const uint32_t *xp, uint8_t source_type, uint8_t source_variant,
         uint8_t *slots, uint32_t *result_xp, uint8_t *disabled,
         uint8_t *forced, uint32_t *disable_energy, uint16_t *pending,
-        uint8_t *prepared) {
+        uint8_t *drops, uint8_t *drop_count, uint8_t limit) {
     CaptiveDungeonRuntime runtime = {0};
     CaptivePlacementParty party = {.facing = facing, .inactive_mask = inactive};
     CaptiveDeathRewards rewards = {0};
@@ -48,16 +49,33 @@ int run(const uint8_t *module, size_t size, unsigned facing, const uint8_t *orde
     }
     int ok = captive_placement_party_hit(&hit, selector, damage, source_type,
                                          source_variant, &rewards);
+    GameState *gs = calloc(1, sizeof(*gs));
+    if (!gs) return -1;
+    gs->game_type = GAME_CAPTIVE;
+    gs->captive_runtime_active = true;
+    gs->num_levels = 1;
+    gs->party_x = gs->party_y = 10;
+    gs->levels[0].cells[10][10].captive_code = 0x20;
+    unsigned first = CAPTIVE_FLOOR_COMPONENT_GENERAL_CAPACITY - limit;
+    gs->captive_floor_component_count = first;
+    memcpy(gs->droids, hit.droids, sizeof(hit.droids));
+    for (unsigned i = 0; i < 4; ++i) {
+        pending[i] = hit.droids[i].captive_pending_drop_mask;
+        if (inactive & (1u << i)) gs->droids[i].captive_drop_resolved = true;
+    }
+    combat_captive_resolve_disabled(gs);
+    *drop_count = (uint8_t)(gs->captive_floor_component_count - first);
+    for (unsigned i = 0; i < *drop_count; ++i)
+        memcpy(drops + 4*i, gs->captive_floor_components[first + i].raw, 4);
     *random = runtime.combat_random;
     *forced = runtime.forced_component_disable;
     for (unsigned i = 0; i < 4; ++i) {
-        memcpy(slots + 40*i, hit.droids[i].captive_components, 40);
-        result_xp[i] = hit.droids[i].xp;
-        disabled[i] = hit.droids[i].captive_disabled;
-        disable_energy[i] = hit.droids[i].captive_disable_energy;
-        pending[i] = hit.droids[i].captive_pending_drop_mask;
-        memcpy(prepared + 40*i, hit.droids[i].captive_pending_drop_prepared, 40);
+        memcpy(slots + 40*i, gs->droids[i].captive_components, 40);
+        result_xp[i] = gs->droids[i].xp;
+        disabled[i] = gs->droids[i].captive_disabled;
+        disable_energy[i] = gs->droids[i].captive_disable_energy;
     }
+    free(gs);
     return ok;
 }
 """
@@ -82,7 +100,7 @@ def main():
         byte, word, dword = c.c_uint8, c.c_uint16, c.c_uint32
         bp, wp, dp = c.POINTER(byte), c.POINTER(word), c.POINTER(dword)
         run.argtypes = [bp, c.c_size_t, c.c_uint, bp, byte, byte, word, wp,
-                        bp, bp, dp, dp, byte, byte, bp, dp, bp, bp, dp, wp, bp]
+                        bp, bp, dp, dp, byte, byte, bp, dp, bp, bp, dp, wp, bp, bp, byte]
         module = (byte * len(image)).from_buffer_copy(image)
         cpu = Uc(UC_ARCH_X86, UC_MODE_16)
         cpu.mem_map(0, 0x100000)
@@ -100,29 +118,30 @@ def main():
 
         disabled = []
         transfers = []
+        rejected = []
+        limit = [40]
         def return_from_call(uc):
             sp = uc.reg_read(UC_X86_REG_SP)
             ret = int.from_bytes(uc.mem_read(0x70000 + sp, 2), "little")
             uc.reg_write(UC_X86_REG_SP, (sp + 2) & 0xffff)
             uc.reg_write(UC_X86_REG_IP, ret)
 
-        def disable_without_drops(uc, *_):
+        def observe_disable(uc, *_):
             if uc.mem_read(base + 0x92ae, 1)[0]:
-                return  # Execute the single-component 83EE continuation.
+                return
             di = uc.reg_read(UC_X86_REG_DI)
             index = (di - 0x8dc7) // 0x10e
             assert 0 <= index < 4 and di == 0x8dc7 + index * 0x10e
-            address = base + di
-            disabled.append(index)
-            uc.mem_write(address + 0x32, b"\x02\0")
-            uc.mem_write(address + 0x2a, bytes(4))
-            uc.mem_write(address + 0x26, bytes(4))
-            return_from_call(uc)
+            disabled.append((index, int.from_bytes(uc.mem_read(base + di + 0x2a, 4), "little")))
 
         def place_transfer(uc, *_):
-            transfers.append(bytes(uc.mem_read(base + 0x92d6, 3)))
+            success = len(transfers) < limit[0]
+            if success:
+                transfers.append(b"\0" + bytes(uc.mem_read(base + 0x92d6, 3)))
+            else:
+                rejected.append(True)
             flags = uc.reg_read(UC_X86_REG_EFLAGS)
-            uc.reg_write(UC_X86_REG_EFLAGS, flags | 0x40)
+            uc.reg_write(UC_X86_REG_EFLAGS, flags | 0x40 if success else flags & ~0x40)
             return_from_call(uc)
 
         def skip_draw(uc, *_):
@@ -131,7 +150,7 @@ def main():
             uc.reg_write(UC_X86_REG_SP, (sp + 2) & 0xffff)
             uc.reg_write(UC_X86_REG_IP, ret)
 
-        cpu.hook_add(UC_HOOK_CODE, disable_without_drops, begin=0x835a, end=0x835a)
+        cpu.hook_add(UC_HOOK_CODE, observe_disable, begin=0x835a, end=0x835a)
         cpu.hook_add(UC_HOOK_CODE, place_transfer, begin=0x71a6, end=0x71a6)
         cpu.hook_add(UC_HOOK_CODE, lambda uc, *_: return_from_call(uc),
                      begin=0x56ba, end=0x56ba)
@@ -139,7 +158,7 @@ def main():
         calls = []
         cpu.hook_add(UC_HOOK_CODE, lambda uc, *_: calls.append(uc.reg_read(UC_X86_REG_AX)), begin=0x8c3d, end=0x8c3d)
         rng = random.Random(0x89338c3d)
-        checked = multi = disables = forced_transfers = deferred = 0
+        checked = multi = disables = forced_transfers = second_slots = rejections = 0
         for case in range(1200):
             facing = rng.randrange(4)
             order = list(range(4))
@@ -150,6 +169,7 @@ def main():
             source_type = rng.choice((0, 0x67, 0x70, ord("n"), ord("h")))
             source_variant = rng.randrange(4)
             seed = rng.randrange(65536)
+            limit[0] = rng.randrange(41)
             names = bytes(v for _ in range(4) for v in (65, 66, rng.choice((65, 110, 104)), 0))
             factors = bytes(rng.randrange(3, 16) for _ in range(4))
             energy = [rng.randrange(0x100000, 0xffffff) for _ in range(4)]
@@ -162,14 +182,15 @@ def main():
             slots = (byte * 160).from_buffer_copy(raw)
             result_xp, result_disabled = (dword * 4)(), (byte * 4)()
             result_energy = (dword * 4)()
-            pending, prepared = (word * 4)(), (byte * 160)()
+            pending, drops, drop_count = (word * 4)(), (byte * 168)(), byte()
             state = word(seed)
             forced = byte(0)
             accepted = run(module, len(image), facing, (byte * 4)(*order), inactive,
                 selector, damage, c.byref(state), (byte * 16).from_buffer_copy(names),
                 (byte * 4).from_buffer_copy(factors), (dword * 4)(*energy),
                 (dword * 4)(*xp), source_type, source_variant, slots, result_xp,
-                result_disabled, c.byref(forced), result_energy, pending, prepared)
+                result_disabled, c.byref(forced), result_energy, pending, drops,
+                c.byref(drop_count), limit[0])
             assert accepted >= 0
             resolved = [0] * 4
             for i, slot in enumerate(order):
@@ -199,6 +220,7 @@ def main():
             cpu.reg_write(UC_X86_REG_DI, 0xb000)
             disabled.clear()
             transfers.clear()
+            rejected.clear()
             calls.clear()
             call_sp = 0x7fffc
             cpu.mem_write(call_sp, b"\x00\x01")
@@ -206,14 +228,8 @@ def main():
             cpu.reg_write(UC_X86_REG_AX, 0)
             cpu.emu_start(0x8933, 0x100, count=30000)
             assert cpu.reg_read(UC_X86_REG_IP) == 0x100
-            # Removing the second component can itself trigger a normal
-            # disable after placement. That transition is resolved at commit.
-            if any(mask & 2 for mask in pending):
-                deferred += 1
-                continue
-            expected_transfers = [bytes(prepared[40*i + 4*j + 1:40*i + 4*j + 4])
-                                  for i in range(4) for j in range(10) if pending[i] & (1 << j)]
-            assert sorted(transfers) == sorted(expected_transfers), (case, transfers, expected_transfers)
+            assert bytes(drops[:4*drop_count.value]) == b"".join(transfers), (
+                case, bytes(drops[:4*drop_count.value]).hex(), b"".join(transfers).hex())
             # A selector with no matching active droid returns false in the adapter.
             actual_slots, actual_xp = bytearray(), []
             for i in range(4):
@@ -225,19 +241,24 @@ def main():
             assert bool(accepted) == bool(calls), (case, accepted, calls)
             assert (bytes(slots) == actual_slots and list(result_xp) == actual_xp and
                     state.value == actual_random and bool(forced.value) == actual_forced and
-                    list(result_disabled) == [bool(inactive & (1 << i)) or i in disabled for i in range(4)] and
-                    list(result_energy) == [energy[i] if i in disabled else 0 for i in range(4)]), (
+                    list(result_disabled) == [bool(inactive & (1 << i)) or
+                                              any(d == i for d, _ in disabled) for i in range(4)] and
+                    list(result_energy) == [next((e for d, e in disabled if d == i), 0)
+                                            for i in range(4)]), (
                 case, facing, order, inactive, selector, hex(damage), accepted,
                 list(result_xp), actual_xp, state.value, actual_random, forced.value, actual_forced,
                 list(result_disabled), bytes(slots) == actual_slots)
             checked += 1
             disables += len(disabled)
-            forced_transfers += len(transfers)
+            forced_transfers += sum(bool(mask) for mask in pending)
+            second_slots += sum(bool(mask & 2) for mask in pending)
+            rejections += len(rejected)
             multi += sum(a != b for a, b in zip(xp, actual_xp)) > 1
         assert checked > 100 and multi > 0 and disables > 0 and forced_transfers > 0
+        assert second_slots > 0 and rejections > 0
         print(f"CAPPO party components verified: {checked} cases, {multi} multi-droid hits, "
               f"{disables} disable transitions, {forced_transfers} forced transfers, "
-              f"{deferred} second-slot continuations deferred")
+              f"{second_slots} second-slot continuations, {rejections} rejected placements")
 
 
 if __name__ == "__main__":
