@@ -2296,6 +2296,23 @@ static void test_native_carried_disable_drop(void) {
     combat_captive_resolve_disabled(&gs);
     assert(disabled->items[2] == ITEM_ID_DROID_CHIP && disabled->captive_components[9][1]);
     assert(!gs.captive_floor_component_count);
+    /* Fill the complete carried bank, leaving an additional record on the floor. */
+    memset(receiver->items, 0, sizeof(receiver->items));
+    memset(receiver->captive_components, 0, sizeof(receiver->captive_components));
+    memset(receiver->captive_carried_extra, 0, sizeof(receiver->captive_carried_extra));
+    cell->captive_code = 0x20u;
+    for (unsigned i = 0u; i < 24u; ++i)
+        gs.captive_floor_components[i] = (CaptiveFloorComponent){10u, 10u,
+            {1u, 91u, (uint8_t)(i + 1u), 42u}, false};
+    gs.captive_floor_component_count = 24u;
+    for (unsigned i = 0u; i < CAPTIVE_CARRIED_SLOT_COUNT; ++i)
+        assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
+    assert(droid_captive_carried_count(receiver) == CAPTIVE_CARRIED_SLOT_COUNT);
+    assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_FULL);
+    receiver->captive_disabled = true;
+    receiver->captive_drop_resolved = false;
+    combat_captive_resolve_disabled(&gs);
+    assert(gs.captive_floor_component_count == 24u && !droid_captive_carried_count(receiver));
     assert(!combat_captive_configure_components(NULL, 0u));
 }
 

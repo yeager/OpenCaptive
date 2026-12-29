@@ -103,6 +103,10 @@ a selected probe. In a dungeon, F5 saves the underlying game view and F9
 loads the selected save, returning to the loaded game view. This also works
 in the droid panel opened during a placement pause. Loading checks whether
 the next dungeon tick still requires a placement pause.
+Use `[` and `]` or the numbered page button to browse the additional carried
+slots. Select a row on the first inventory page before changing pages. Enter
+on an additional slot swaps it with that selected row. D places the selected
+additional item at the party's feet when dungeon placement is available.
 Inside a native dungeon, select a planet probe in inventory and press H to
 open the map while retaining the dungeon. Drop the probe with Space or a
 map click. The map's pan and zoom buttons also work in this view. Tab cycles

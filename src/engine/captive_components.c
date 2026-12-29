@@ -201,6 +201,14 @@ bool combat_captive_movement_delay(const GameState *gs, unsigned *delay) {
                     raw, captive_weight_classes));
             }
         }
+        for (unsigned i = 0u; i < CAPTIVE_CARRIED_SLOT_COUNT; ++i) {
+            const uint8_t *raw = droid->captive_carried_extra[i];
+            if (!raw[1]) continue;
+            uint16_t item_weight;
+            if (!captive_combat_catalogue_weight(raw, captive_catalogue_weights,
+                                                 95u, &item_weight)) return false;
+            carried[d] = (uint16_t)(carried[d] + item_weight);
+        }
         if (droid->captive_disabled) continue;
         ++active;
         uint16_t cached;
@@ -378,6 +386,19 @@ bool combat_captive_drop_inventory_component(GameState *gs, unsigned index, unsi
     return true;
 }
 
+bool combat_captive_drop_carried_extra(GameState *gs, unsigned index, unsigned slot) {
+    if (!captive_components_configured || !gs || gs->game_type != GAME_CAPTIVE ||
+        !gs->captive_runtime_active || gs->num_levels != 1 || gs->current_level != 0 ||
+        gs->party_x < 0 || gs->party_x >= MAP_WIDTH || gs->party_y < 0 || gs->party_y >= MAP_HEIGHT ||
+        index >= 4u || slot >= CAPTIVE_CARRIED_SLOT_COUNT) return false;
+    Droid *droid = &gs->droids[index];
+    uint8_t *raw = droid->captive_carried_extra[slot];
+    if (!droid->captive_components_valid || droid->captive_disabled ||
+        !captive_floor_record_supported(raw) || !captive_place_component(gs, raw)) return false;
+    memset(raw, 0, 4u);
+    return true;
+}
+
 void combat_captive_resolve_disabled(GameState *gs) {
     if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
         gs->current_level != 0 || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
@@ -404,6 +425,16 @@ void combat_captive_resolve_disabled(GameState *gs) {
             }
             if (*id) *id = 0u;
             else memset(packed, 0, 4u);
+        }
+        if (!placed) continue;
+        for (unsigned n = 0u; n < CAPTIVE_CARRIED_SLOT_COUNT; ++n) {
+            uint8_t *raw = droid->captive_carried_extra[n];
+            if (!raw[1]) continue;
+            if (!captive_floor_record_supported(raw) || !captive_place_component(gs, raw)) {
+                placed = false;
+                break;
+            }
+            memset(raw, 0, 4u);
         }
         if (!placed) continue;
         for (unsigned n = CAPTIVE_COMBAT_SLOT_COUNT; n > 0; --n) {

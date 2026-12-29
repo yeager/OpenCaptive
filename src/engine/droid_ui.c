@@ -1,5 +1,6 @@
 #include "droid_ui.h"
 #include "captive_components.h"
+#include "captive_carried_items.h"
 #include "captive_shop.h"
 #include "captive_combat_math.h"
 #include "captive_data.h"
@@ -163,6 +164,11 @@ bool droid_ui_transfer_inventory_slot(GameState *gs, int source_droid, int sourc
     if ((!*from && !native_from) || (*from && native_from) || (*to && native_to) ||
         (native_from && !b->captive_components_valid) ||
         (native_to && !a->captive_components_valid)) return false;
+    bool carried_from = *from || (native_from && a->captive_components[source][1] > 24u);
+    bool carried_to = *to || (native_to && b->captive_components[destination][1] > 24u);
+    if (a != b && ((carried_from && !carried_to && droid_captive_carried_count(b) >= CAPTIVE_CARRIED_SLOT_COUNT) ||
+                   (carried_to && !carried_from && droid_captive_carried_count(a) >= CAPTIVE_CARRIED_SLOT_COUNT)))
+        return false;
     if (a->captive_components_valid && b->captive_components_valid) {
         uint8_t outgoing[4], incoming[4];
         memcpy(outgoing, a->captive_components[source], 4u);
@@ -187,7 +193,7 @@ bool droid_ui_transfer_inventory_slot(GameState *gs, int source_droid, int sourc
 }
 
 int droid_ui_probe_slot_at(const DroidUIState *ui, const GameState *gs, int x, int y) {
-    if (!ui || !gs || !ui->active || ui->entering_name ||
+    if (!ui || !gs || !ui->active || ui->entering_name || ui->inventory_page ||
         gs->game_type != GAME_CAPTIVE || ui->droid_idx < 0 || ui->droid_idx >= 4) return -1;
     int slot = droid_ui_inventory_slot_at(x, y);
     if (slot < 0 || gs->droids[ui->droid_idx].items[slot] != ITEM_ID_PLANET_PROBE)
@@ -351,7 +357,7 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
 
     // Inventory section (right side)
     unsigned condition;
-    if (gs->game_type == GAME_CAPTIVE && d->captive_components_valid &&
+    if (gs->game_type == GAME_CAPTIVE && !ui->inventory_page && d->captive_components_valid &&
         ui->ui_mode == DROID_UI_INVENTORY && ui->cursor >= 0 && ui->cursor < 10 &&
         !d->items[ui->cursor] &&
         captive_combat_condition_percent(d->captive_components[ui->cursor], &condition)) {
@@ -366,6 +372,22 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
         bool sel = (ui->ui_mode == DROID_UI_INVENTORY && ui->cursor == i);
         if (sel) fill(pixels, width, height, px + pw/2 + 4, iy - 1, pw/2 - 8, 10, 0xFF222266);
 
+        if (gs->game_type == GAME_CAPTIVE && ui->inventory_page > 0) {
+            unsigned slot = (unsigned)(ui->inventory_page - 1) * 10u + (unsigned)i;
+            const uint8_t *raw = slot < CAPTIVE_CARRIED_SLOT_COUNT ? d->captive_carried_extra[slot] : NULL;
+            unsigned index;
+            uint16_t selection, variant;
+            char label[48];
+            if (raw && raw[1] && captive_shop_decode(raw, &index, &selection, &variant) &&
+                captive_shop_label(module, module_size, index, label, sizeof(label)))
+                snprintf(buf, sizeof(buf), "%u: %.15s", slot + 1u, label);
+            else if (raw && raw[1]) snprintf(buf, sizeof(buf), "%u: ITEM %u", slot + 1u, raw[1]);
+            else if (raw) snprintf(buf, sizeof(buf), "%u: ---", slot + 1u);
+            else snprintf(buf, sizeof(buf), "---");
+            draw_txt(pixels, width, height, px + pw/2 + 8, iy, buf,
+                     sel ? 0xFFFFFF00 : 0xFFAAAAAA);
+            continue;
+        }
         const Item *item = d->items[i] ? item_db_get(db, d->items[i]) : NULL;
         if (!item && gs->game_type == GAME_CAPTIVE && d->captive_components_valid &&
             d->captive_components[i][1]) {
@@ -425,6 +447,9 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
     } else if (ui->chip_slot >= 0) {
         draw_txt(pixels, width, height, px + 8, py + ph - 12,
                  _("SELECT HEAD SOCKET  ESC:CANCEL"), 0xFFFFFF00);
+    } else if (gs->game_type == GAME_CAPTIVE && ui->inventory_page > 0) {
+        draw_txt(pixels, width, height, px + 8, py + ph - 12,
+                 _("ENTER:SWAP WITH SELECTED ROW D:DROP"), 0xFFFFFF00);
     } else if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
                !ui->return_to_holomap && combat_captive_components_ready() &&
                ui->ui_mode == DROID_UI_INVENTORY && ui->cursor >= 0 && ui->cursor < 10 &&
@@ -442,6 +467,11 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
     } else {
         draw_txt(pixels, width, height, px + 8, py + ph - 12,
                  _("TAB:SWITCH ENTER:EQUIP/USE ESC:CLOSE"), 0xFF666688);
+    }
+    if (gs->game_type == GAME_CAPTIVE && ui->ui_mode == DROID_UI_INVENTORY) {
+        snprintf(buf, sizeof(buf), "[%d>]", ui->inventory_page + 1);
+        fill(pixels, width, height, 270, 178, 26, 12, 0xFF222266);
+        draw_txt(pixels, width, height, 272, 180, buf, 0xFFFFFF00);
     }
 }
 
@@ -519,6 +549,53 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
     if (ui->cursor > max_cursor) return false;
     if (ui->entering_name) return false;
 
+    if (gs->game_type == GAME_CAPTIVE && ui->ui_mode == DROID_UI_INVENTORY &&
+        ui->probe_droid < 0 && ui->chip_slot < 0 && (key == '[' || key == ']')) {
+        if (!ui->inventory_page) ui->inventory_anchor = ui->cursor;
+        ui->inventory_page = (ui->inventory_page + (key == ']' ? 1 : 3)) % 4;
+        ui->cursor = ui->inventory_page ? 0 : ui->inventory_anchor;
+        return true;
+    }
+    if (gs->game_type == GAME_CAPTIVE && ui->ui_mode == DROID_UI_INVENTORY && ui->inventory_page > 0) {
+        unsigned slot = (unsigned)(ui->inventory_page - 1) * 10u + (unsigned)ui->cursor;
+        if (key == 0x50) { if (ui->cursor > 0) --ui->cursor; return true; }
+        if (key == 0x51) { if (slot + 1u < CAPTIVE_CARRIED_SLOT_COUNT && ui->cursor < 9) ++ui->cursor; return true; }
+        if (key == 'd') return !ui->return_to_holomap &&
+            combat_captive_drop_carried_extra(gs, (unsigned)ui->droid_idx, slot);
+        if (key == 0x0D && slot < CAPTIVE_CARRIED_SLOT_COUNT) {
+            Droid *d = &gs->droids[ui->droid_idx];
+            unsigned anchor = (unsigned)ui->inventory_anchor;
+            if (!d->captive_components_valid || anchor >= 10u) return false;
+            uint8_t *incoming = d->captive_carried_extra[slot];
+            uint8_t previous[4] = {0};
+            bool installed = !d->items[anchor] && d->captive_components[anchor][1] &&
+                             d->captive_components[anchor][1] <= 24u;
+            if (installed) {
+                /* Moving an installed record into the carried bank consumes
+                 * a carried slot unless another component takes its place. */
+                if ((!incoming[1] || incoming[1] > 24u) &&
+                    droid_captive_carried_count(d) >= CAPTIVE_CARRIED_SLOT_COUNT && !incoming[1])
+                    return false;
+                if (incoming[1] > 24u &&
+                    droid_captive_carried_count(d) >= CAPTIVE_CARRIED_SLOT_COUNT) return false;
+            }
+            if (d->items[anchor]) {
+                if (!captive_carried_item_record(d->items[anchor], previous)) return false;
+            } else {
+                memcpy(previous, d->captive_components[anchor], 4u);
+                if (installed && !combat_captive_prepare_energy_transfer(d, previous)) return false;
+            }
+            uint8_t id = captive_carried_record_item(incoming);
+            d->items[anchor] = id;
+            if (id) memset(d->captive_components[anchor], 0, 4u);
+            else memcpy(d->captive_components[anchor], incoming, 4u);
+            memcpy(incoming, previous, 4u);
+            if (installed) combat_captive_refresh_component_energy(d);
+            return true;
+        }
+        if (key != 0x09) return false;
+    }
+
     switch (key) {
         case 'd':
             return gs->game_type == GAME_CAPTIVE && !ui->return_to_holomap &&
@@ -536,6 +613,7 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
             ui->ui_mode = (ui->ui_mode == DROID_UI_EQUIP) ?
                           DROID_UI_INVENTORY : DROID_UI_EQUIP;
             ui->cursor = 0;
+            ui->inventory_page = 0;
             return true;
         case 0x0D: {
             Droid *d = &gs->droids[ui->droid_idx];
@@ -687,6 +765,9 @@ bool droid_ui_handle_click(DroidUIState *ui, GameState *gs, const ItemDatabase *
     if (!ui || !gs || !db || !ui->active || ui->entering_name) return false;
     (void)width; (void)height;
     int px = 20, py = 10, pw = 280;
+    if (gs->game_type == GAME_CAPTIVE && ui->ui_mode == DROID_UI_INVENTORY &&
+        mx >= 270 && mx < 296 && my >= 178 && my < 190)
+        return droid_ui_handle_key(ui, gs, db, ']');
     if (ui->droid_idx >= 0 && ui->droid_idx < 4 &&
         mx >= px + 4 && mx < px + pw - 4 && my >= 178 && my < 190 &&
         gs->game_type == GAME_CAPTIVE && ui->ui_mode == DROID_UI_INVENTORY &&
@@ -713,6 +794,7 @@ bool droid_ui_handle_click(DroidUIState *ui, GameState *gs, const ItemDatabase *
 
     if (mx >= px + 4 && mx < px + pw / 2) {
         ui->ui_mode = DROID_UI_EQUIP;
+        ui->inventory_page = 0;
         if (row <= 8) {
             ui->cursor = row;
             return droid_ui_handle_key(ui, gs, db, 0x0D);
@@ -720,6 +802,9 @@ bool droid_ui_handle_click(DroidUIState *ui, GameState *gs, const ItemDatabase *
         return false;
     } else if (mx >= px + pw / 2 + 4 && mx < px + pw - 4) {
         ui->ui_mode = DROID_UI_INVENTORY;
+        if (gs->game_type == GAME_CAPTIVE && ui->inventory_page > 0 &&
+            (unsigned)(ui->inventory_page - 1) * 10u + (unsigned)row >= CAPTIVE_CARRIED_SLOT_COUNT)
+            return false;
         if (row <= 9) ui->cursor = row;
         return droid_ui_handle_key(ui, gs, db, 0x0D);
     }

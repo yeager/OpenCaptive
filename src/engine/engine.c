@@ -914,6 +914,8 @@ CaptivePickupResult game_state_captive_collect_floor_item(GameState *gs) {
                 unsigned i = n - 1u;
                 CaptiveFloorComponent *drop = &gs->captive_floor_components[i];
                 if (drop->x != gs->party_x || drop->y != gs->party_y) continue;
+                if (drop->raw[1] > 24u &&
+                    droid_captive_carried_count(droid) >= CAPTIVE_CARRIED_SLOT_COUNT) continue;
                 bool restore_mark = drop->restore_mark;
                 uint8_t carried_id = captive_carried_record_item(drop->raw);
                 if (carried_id) droid->items[slot] = carried_id;
@@ -927,13 +929,44 @@ CaptivePickupResult game_state_captive_collect_floor_item(GameState *gs) {
                 return CAPTIVE_PICKUP_COLLECTED;
             }
         }
+        if (droid_captive_carried_count(droid) < CAPTIVE_CARRIED_SLOT_COUNT) {
+            for (unsigned n = gs->captive_floor_component_count; n > 0u; --n) {
+                unsigned i = n - 1u;
+                CaptiveFloorComponent *drop = &gs->captive_floor_components[i];
+                if (drop->x != gs->party_x || drop->y != gs->party_y ||
+                    !captive_floor_record_supported(drop->raw)) continue;
+                for (unsigned slot = 0u; slot < CAPTIVE_CARRIED_SLOT_COUNT; ++slot) {
+                    if (droid->captive_carried_extra[slot][1]) continue;
+                    bool restore_mark = drop->restore_mark;
+                    memcpy(droid->captive_carried_extra[slot], drop->raw, 4u);
+                    memmove(drop, drop + 1, (gs->captive_floor_component_count - i - 1u) * sizeof(*drop));
+                    --gs->captive_floor_component_count;
+                    if (!game_state_captive_has_floor_component(gs) && restore_mark)
+                        cell->captive_code &= 0xfeu;
+                    return CAPTIVE_PICKUP_COLLECTED;
+                }
+            }
+        }
         return CAPTIVE_PICKUP_FULL;
     }
+    if (gs->captive_runtime_active && droid_captive_carried_count(droid) >= CAPTIVE_CARRIED_SLOT_COUNT)
+        return CAPTIVE_PICKUP_FULL;
     for (size_t i = 0u; i < sizeof(droid->items); ++i) {
         if (droid_inventory_slot_occupied(droid, (unsigned)i)) continue;
         droid->items[i] = cell->item_id;
         cell->item_id = 0u;
         return CAPTIVE_PICKUP_COLLECTED;
+    }
+    if (gs->captive_runtime_active && droid->captive_components_valid) {
+        uint8_t raw[4];
+        if (captive_carried_item_record(cell->item_id, raw)) {
+            for (unsigned i = 0u; i < CAPTIVE_CARRIED_SLOT_COUNT; ++i) {
+                if (droid->captive_carried_extra[i][1]) continue;
+                memcpy(droid->captive_carried_extra[i], raw, 4u);
+                cell->item_id = 0u;
+                return CAPTIVE_PICKUP_COLLECTED;
+            }
+        }
     }
     return CAPTIVE_PICKUP_FULL;
 }

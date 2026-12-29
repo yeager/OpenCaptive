@@ -32,6 +32,7 @@ void combat_captive_refresh_component_energy(Droid *droid);
 /* Place one carried native component at the party position. Failure leaves
  * the inventory record intact. */
 bool combat_captive_drop_inventory_component(GameState *gs, unsigned droid, unsigned slot);
+bool combat_captive_drop_carried_extra(GameState *gs, unsigned droid, unsigned slot);
 /* Resolve a newly disabled droid at the party's current map position. */
 void combat_captive_resolve_disabled(GameState *gs);
 

@@ -175,6 +175,14 @@ static void test_carried_floor_round_trip(void) {
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_floor_components[1].raw[2] == 1u);
+    saved.droids[0].captive_carried_extra[22][1] = 91u;
+    saved.droids[0].captive_carried_extra[22][3] = 42u;
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    f = fopen(save_path, "rb");
+    assert(f && fseek(f, 4, SEEK_SET) == 0 && fgetc(f) == SAVE_VERSION_CARRIED_BANK && fclose(f) == 0);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.droids[0].captive_carried_extra[22][1] == 91u &&
+           loaded.droids[0].captive_carried_extra[22][3] == 42u);
     saved.captive_floor_components[1].raw[1] = 114u;
     assert(!save_game(&saved, &creatures, &puzzles, save_path));
 }

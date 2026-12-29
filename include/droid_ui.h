@@ -14,6 +14,7 @@ typedef struct {
     int droid_idx;
     DroidUIMode ui_mode;
     int cursor;
+    int inventory_page, inventory_anchor;
     bool active;
     int chip_slot;
     int probe_droid, probe_slot;

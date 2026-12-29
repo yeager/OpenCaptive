@@ -693,13 +693,57 @@ static void test_native_carried_weight(void) {
     assert(combat_captive_movement_delay(&gs, &delay) && delay == 3u);
     gs.droids[0].items[0] = ITEM_ID_PROBE_CLIPBOARD_0;
     assert(combat_captive_movement_delay(&gs, &delay) && delay == 4u);
+    gs.droids[0].items[0] = 0u;
+    gs.droids[0].captive_carried_extra[22][1] = 99u;
+    assert(combat_captive_movement_delay(&gs, &delay) && delay == 3u);
+    gs.droids[0].captive_carried_extra[22][1] = 0u;
     gs.droids[0].items[0] = 255u;
     assert(!combat_captive_movement_delay(&gs, &delay));
     assert(!combat_captive_configure_components(NULL, 0u));
     free(module);
 }
 
+static void test_carried_bank_pages(void) {
+    static GameState gs;
+    ItemDatabase db;
+    DroidUIState ui;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    gs.droids[0].captive_components_valid = true;
+    gs.droids[0].items[2] = ITEM_ID_PLANET_PROBE;
+    gs.droids[0].captive_carried_extra[22][1] = 55u;
+    item_db_init(&db);
+    droid_ui_init(&ui, 0);
+    ui.ui_mode = DROID_UI_INVENTORY;
+    ui.cursor = 2;
+    for (unsigned i = 0; i < 3u; ++i) assert(droid_ui_handle_key(&ui, &gs, &db, ']'));
+    assert(ui.inventory_page == 3 && ui.inventory_anchor == 2);
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x51));
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x51));
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(!gs.droids[0].items[2] && gs.droids[0].captive_components[2][1] == 55u);
+    assert(gs.droids[0].captive_carried_extra[22][1] == 91u);
+    assert(droid_ui_handle_key(&ui, &gs, &db, ']'));
+    assert(ui.inventory_page == 0 && ui.cursor == 2);
+    size_t size = 0xe3f0u + 0x9c73u;
+    uint8_t *module = calloc(size, 1u);
+    assert(module && combat_captive_configure_components(module, size));
+    free(module);
+    memset(gs.droids[0].captive_components[2], 0, 4u);
+    gs.droids[0].captive_components[2][1] = 1u;
+    assert(droid_ui_handle_key(&ui, &gs, &db, ']'));
+    assert(droid_ui_handle_key(&ui, &gs, &db, ']'));
+    assert(droid_ui_handle_key(&ui, &gs, &db, ']'));
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x51));
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x51));
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(gs.droids[0].items[2] == ITEM_ID_PLANET_PROBE &&
+           gs.droids[0].captive_carried_extra[22][1] == 1u);
+    assert(!combat_captive_configure_components(NULL, 0u));
+}
+
 int main(void) {
+    test_carried_bank_pages();
     test_native_carried_weight();
     test_native_component_catalogue_render();
     test_native_component_placement();

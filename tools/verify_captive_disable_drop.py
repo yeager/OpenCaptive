@@ -56,6 +56,31 @@ int run(const uint8_t *module, size_t size, uint8_t *items, uint8_t *raw,
     free(gs);
     return (int)count;
 }
+int run_full(const uint8_t *module, size_t size, uint8_t *carried, uint8_t *raw,
+             uint32_t energy, unsigned limit, uint8_t *drops) {
+    if (limit > 33 || !combat_captive_configure_components(module, size)) return -1;
+    GameState *gs = calloc(1, sizeof(*gs));
+    if (!gs) return -1;
+    gs->game_type = GAME_CAPTIVE;
+    gs->captive_runtime_active = true;
+    gs->num_levels = 1;
+    gs->party_x = gs->party_y = 10;
+    gs->levels[0].cells[10][10].captive_code = 0x20;
+    gs->captive_floor_component_count = CAPTIVE_FLOOR_COMPONENT_CAPACITY - limit;
+    Droid *d = &gs->droids[0];
+    d->captive_components_valid = d->captive_disabled = true;
+    d->captive_disable_energy = energy;
+    memcpy(d->captive_carried_extra, carried, 23 * 4);
+    memcpy(d->captive_components, raw, 10 * 4);
+    combat_captive_resolve_disabled(gs);
+    unsigned count = gs->captive_floor_component_count - (CAPTIVE_FLOOR_COMPONENT_CAPACITY - limit);
+    memcpy(carried, d->captive_carried_extra, 23 * 4);
+    memcpy(raw, d->captive_components, 10 * 4);
+    for (unsigned i = 0; i < count; ++i)
+        memcpy(drops + 4*i, gs->captive_floor_components[CAPTIVE_FLOOR_COMPONENT_CAPACITY - limit + i].raw, 4);
+    free(gs);
+    return (int)count;
+}
 ''')
         flags = ["-dynamiclib", "-undefined", "dynamic_lookup"] if sys.platform == "darwin" else ["-shared", "-fPIC"]
         subprocess.run(["cc", *flags, "-I", str(root / "include"), str(source),
@@ -64,6 +89,9 @@ int run(const uint8_t *module, size_t size, uint8_t *items, uint8_t *raw,
         ptr = ctypes.POINTER(ctypes.c_uint8)
         run.argtypes = [ptr, ctypes.c_size_t, ptr, ptr, ctypes.c_uint32, ctypes.c_uint, ptr]
         run.restype = ctypes.c_int
+        run_full = ctypes.CDLL(str(library)).run_full
+        run_full.argtypes = run.argtypes
+        run_full.restype = ctypes.c_int
         module = (ctypes.c_uint8 * len(image)).from_buffer_copy(image)
         cpu = Uc(UC_ARCH_X86, UC_MODE_16)
         cpu.mem_map(0, 0x100000)
@@ -171,6 +199,33 @@ int run(const uint8_t *module, size_t size, uint8_t *items, uint8_t *raw,
                 bytes(actual) != b"".join(expected)):
                 raise AssertionError(f"packed carried mismatch in case {case}")
         print("500 packed catalogue and installed record sequences matched")
+        for case in range(500):
+            carried = [bytes((0, rng.randrange(25, 114), rng.randrange(256), rng.randrange(256)))
+                       if rng.randrange(4) else bytes(4) for _ in range(23)]
+            installed = [bytes((0, rng.randrange(1, 25), rng.randrange(256), rng.randrange(256)))
+                         if rng.randrange(4) else bytes(4) for _ in range(10)]
+            address = 0x30000 + record
+            cpu.mem_write(address, bytes(0x10e))
+            cpu.mem_write(address + 0x36, b"".join(carried))
+            cpu.mem_write(address + 0x96, b"".join(installed))
+            for slot, raw_record in enumerate(installed):
+                if raw_record[1]:
+                    call(0x5d46, record + 0x96 + 4*slot, record)
+            energy = rng.randrange(0x1000000)
+            limit[0] = rng.randrange(34)
+            cpu.mem_write(address + 0x2a, energy.to_bytes(4, "little"))
+            attempts.clear()
+            call(0x835a, 0, record)
+            count = min(len(attempts), limit[0])
+            actual_carried = (ctypes.c_uint8 * 92).from_buffer_copy(b"".join(carried))
+            actual_raw = (ctypes.c_uint8 * 40).from_buffer_copy(b"".join(installed))
+            drops = (ctypes.c_uint8 * 132)()
+            result = run_full(module, len(image), actual_carried, actual_raw, energy, limit[0], drops)
+            if (result != count or bytes(drops[:4*count]) != b"".join(attempts[:count]) or
+                bytes(actual_carried) != bytes(cpu.mem_read(address + 0x36, 92)) or
+                bytes(actual_raw) != bytes(cpu.mem_read(address + 0x96, 40))):
+                raise AssertionError(f"full carried bank mismatch in case {case}")
+        print("500 full 23-slot carried and 10-slot installed sequences matched")
 
 
 if __name__ == "__main__":

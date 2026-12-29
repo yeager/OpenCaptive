@@ -26922,7 +26922,8 @@ int main(int argc, char *argv[]) {
                              (gs.droids[di].captive_components_valid &&
                               gs.droids[di].captive_components[source][1])) &&
                             window_to_canvas(&renderer, event.button.x, event.button.y, &cx, &cy)) {
-                            int target = droid_ui_inventory_slot_at((int)cx, (int)cy);
+                            int target = droid_ui.inventory_page ? -1 :
+                                droid_ui_inventory_slot_at((int)cx, (int)cy);
                             if (droid_ui_drop_chip_on_head(&droid_ui, &gs, di, source,
                                                           (int)cx, (int)cy))
                                 break;
@@ -27028,7 +27029,7 @@ int main(int argc, char *argv[]) {
                                 break;
                             }
                             int item_slot = droid_ui_inventory_slot_at((int)cx, (int)cy);
-                            if (droid_ui.active && !droid_ui.entering_name && droid_ui.chip_slot < 0 &&
+                            if (droid_ui.active && !droid_ui.entering_name && !droid_ui.inventory_page && droid_ui.chip_slot < 0 &&
                                 droid_ui.droid_idx >= 0 && droid_ui.droid_idx < 4 && item_slot >= 0 &&
                                 (gs.droids[droid_ui.droid_idx].items[item_slot] ||
                                  (gs.droids[droid_ui.droid_idx].captive_components_valid &&
@@ -27159,6 +27160,11 @@ int main(int argc, char *argv[]) {
                                     break;
                                 case SDLK_TAB:
                                     droid_ui_handle_key(&droid_ui, &gs, &item_db, 0x09);
+                                    break;
+                                case SDLK_LEFTBRACKET: case SDLK_RIGHTBRACKET:
+                                    if (!event.key.repeat)
+                                        (void)droid_ui_handle_key(&droid_ui, &gs, &item_db,
+                                            event.key.key == SDLK_LEFTBRACKET ? '[' : ']');
                                     break;
                                 case SDLK_D:
                                     if (!event.key.repeat)

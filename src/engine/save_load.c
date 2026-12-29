@@ -33,7 +33,8 @@ static bool current_save_layout(uint32_t version) {
            version == SAVE_VERSION_DROP_MARKS ||
            version == SAVE_VERSION_DROP_MARKS_EXTENDED ||
            version == SAVE_VERSION_CARRIED_FLOOR ||
-           version == SAVE_VERSION_CARRIED_FLOOR_EXTENDED;
+           version == SAVE_VERSION_CARRIED_FLOOR_EXTENDED ||
+           version == SAVE_VERSION_CARRIED_BANK || version == SAVE_VERSION_CARRIED_BANK_EXTENDED;
 }
 
 static bool extended_save_layout(uint32_t version) {
@@ -43,7 +44,7 @@ static bool extended_save_layout(uint32_t version) {
            version == SAVE_VERSION_DISABLED_DROIDS_EXTENDED ||
            version == SAVE_VERSION_FLOOR_COMPONENTS_EXTENDED ||
            version == SAVE_VERSION_DROP_MARKS_EXTENDED ||
-           version == SAVE_VERSION_CARRIED_FLOOR_EXTENDED;
+           version == SAVE_VERSION_CARRIED_FLOOR_EXTENDED || version == SAVE_VERSION_CARRIED_BANK_EXTENDED;
 }
 
 #define SAVE_VERSION_IRIS_INDEX 17
@@ -1327,6 +1328,25 @@ static bool read_droid_v12(FILE *f, Droid *d, bool with_energy) {
     return true;
 }
 
+static bool carried_bank_valid(const Droid *d) {
+    if (droid_captive_carried_count(d) > CAPTIVE_CARRIED_SLOT_COUNT) return false;
+    for (unsigned i = 0u; i < CAPTIVE_CARRIED_SLOT_COUNT; ++i)
+        if (d->captive_carried_extra[i][1] > 113u) return false;
+    return true;
+}
+
+static bool write_droid_bank(FILE *f, const Droid *d) {
+    return carried_bank_valid(d) && write_droid_v12(f, d) &&
+        fwrite(d->captive_carried_extra, 1, sizeof(d->captive_carried_extra), f) ==
+            sizeof(d->captive_carried_extra);
+}
+
+static bool read_droid_bank(FILE *f, Droid *d) {
+    return read_droid_v12(f, d, true) &&
+        fread(d->captive_carried_extra, 1, sizeof(d->captive_carried_extra), f) ==
+            sizeof(d->captive_carried_extra) && carried_bank_valid(d);
+}
+
 static bool write_floor_components(FILE *f, const GameState *gs) {
     unsigned count = gs->captive_floor_component_count;
     if (count > CAPTIVE_FLOOR_COMPONENT_CAPACITY ||
@@ -1931,9 +1951,16 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
         }
     }
 
+    for (unsigned d = 0u; d < 4u; ++d)
+        for (unsigned i = 0u; i < CAPTIVE_CARRIED_SLOT_COUNT; ++i)
+            if (gs->droids[d].captive_carried_extra[i][1])
+                hdr.version = extended_save_layout(hdr.version)
+                    ? SAVE_VERSION_CARRIED_BANK_EXTENDED : SAVE_VERSION_CARRIED_BANK;
+
     bool ok = write_header_current(f, &hdr);
     for (size_t i = 0; ok && i < sizeof(gs->droids) / sizeof(gs->droids[0]); ++i)
-        ok = hdr.version >= SAVE_VERSION_DROP_MARKS
+        ok = hdr.version >= SAVE_VERSION_CARRIED_BANK
+            ? write_droid_bank(f, &gs->droids[i]) : hdr.version >= SAVE_VERSION_DROP_MARKS
             ? write_droid_v12(f, &gs->droids[i]) : write_droid_v8(f, &gs->droids[i]);
     if (ok && hdr.version >= SAVE_VERSION_DROP_MARKS)
         ok = write_floor_components(f, gs);
@@ -2118,7 +2145,8 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
 
     if (hdr.version >= SAVE_VERSION_PREVIOUS) {
         for (size_t i = 0; i < sizeof(restored->droids) / sizeof(restored->droids[0]); ++i) {
-            bool read_ok = hdr.version >= SAVE_VERSION_FLOOR_COMPONENTS
+            bool read_ok = hdr.version >= SAVE_VERSION_CARRIED_BANK
+                ? read_droid_bank(f, &restored->droids[i]) : hdr.version >= SAVE_VERSION_FLOOR_COMPONENTS
                 ? read_droid_v12(f, &restored->droids[i], hdr.version >= SAVE_VERSION_DROP_MARKS)
                 : hdr.version >= SAVE_VERSION_DISABLED_DROIDS
                 ? read_droid_v11(f, &restored->droids[i])

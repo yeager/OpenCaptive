@@ -132,6 +132,8 @@ typedef struct Droid {
     uint32_t captive_disable_energy; /* Energy at the disable transition, for transfer encoding. */
     uint8_t captive_energy_fraction; /* low byte of CAPPO's fixed-point energy */
     uint8_t captive_components[10][4];
+    /* Additional carried catalogue records beyond the ten visible slots. */
+    uint8_t captive_carried_extra[23][4];
     int16_t hp;
     int16_t hp_max;
     int32_t energy; /* CAPPO high word is unsigned */
@@ -149,6 +151,19 @@ typedef struct Droid {
     uint32_t xp;              // 32-bit XP accumulator (max 0xF8FFFFFF)
     uint16_t weapon_damage;   // lo*hi encoding from 0x9BF4
 } Droid;
+
+#define CAPTIVE_CARRIED_SLOT_COUNT 23u
+
+static inline unsigned droid_captive_carried_count(const Droid *droid) {
+    if (!droid) return 0u;
+    unsigned count = 0u;
+    for (unsigned i = 0u; i < 10u; ++i)
+        count += !!droid->items[i] || (droid->captive_components_valid &&
+                                      droid->captive_components[i][1] > 24u);
+    for (unsigned i = 0u; i < CAPTIVE_CARRIED_SLOT_COUNT; ++i)
+        count += !!droid->captive_carried_extra[i][1];
+    return count;
+}
 
 /* A Captive slot can hold a legacy item ID or a packed native component. */
 static inline bool droid_inventory_slot_occupied(const Droid *droid, unsigned slot) {

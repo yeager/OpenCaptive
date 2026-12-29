@@ -4278,3 +4278,15 @@ The local disable verifier additionally compares 500 mixed packed catalogue
 and installed sequences against CAPPO. The native UI still has ten shared
 slots, so this does not establish support for all 23 carried slots or every
 item's use action. Nested passage redraw parity remains open.
+
+### Carried inventory bank
+
+The native inventory can now retain up to 23 carried records per droid.
+Additional records are browsable on inventory pages and can be swapped with
+an anchored first-page row or placed on the floor. Their weight contributes
+to movement timing. Saves 32/33 retain the additional bank and older saves
+remain readable. The local disable verifier compares 500 further cases with
+all 23 carried and 10 installed records against CAPPO, including rejected
+placements. The placement callback is still a deterministic gate in that
+comparison. Nested passage redraw behavior and complete native item-use
+semantics remain open.
