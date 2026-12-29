@@ -19695,7 +19695,8 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             free(snapshot);
             if (!saved) {
                 captive_finish_dialog_io(false, true);
-                fprintf(stderr, "Could not write Captive save\n");
+                fprintf(stderr, "Could not write Captive save (errno=%d, mode=%d)\n",
+                        save_error, (int)gs->mode);
                 captive_show_notice(captive_save_error_notice(save_error), 0xFFFF4444);
                 return;
             }
@@ -23223,6 +23224,27 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 401u && gs.mode == STATE_GAME &&
                        strcmp(captive_save_notice, _("Game saved")) == 0) {
+                /* Compare the saved preview with the current dungeon view.
+                 * The flow fixture has no pending movement at this stage. */
+                static uint32_t view[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+                static uint32_t preview[SAVE_THUMB_PIXELS];
+                char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+                if (quicksave_slot >= 0)
+                    snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
+                else snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+                bool preview_ok = save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
+                    save_read_thumbnail(path, preview);
+                captive_render_dungeon_view(&gs, &atlas, hud_bg, config.render_mode, view);
+                for (int y = 0; preview_ok && y < SAVE_THUMB_H; ++y)
+                    for (int x = 0; x < SAVE_THUMB_W; ++x)
+                        if (preview[y * SAVE_THUMB_W + x] !=
+                            view[(y * CAPTIVE_ORIGINAL_HEIGHT / SAVE_THUMB_H) *
+                                 CAPTIVE_ORIGINAL_WIDTH + x * CAPTIVE_ORIGINAL_WIDTH / SAVE_THUMB_W])
+                            preview_ok = false;
+                if (!preview_ok) {
+                    fprintf(stderr, "Native dungeon save preview differs from current view\n");
+                    running = false; exit_status = 1; break;
+                }
                 const SDL_Keycode keys[] = {SDLK_D};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 402u;
@@ -24961,6 +24983,8 @@ int main(int argc, char *argv[]) {
                        strcmp(captive_save_notice, _("Game saved")) == 0) {
                 char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
                 uint32_t thumbnail[SAVE_THUMB_PIXELS];
+                static uint32_t current_view[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+                captive_render_dungeon_view(&gs, &atlas, hud_bg, config.render_mode, current_view);
                 if (quicksave_slot >= 0)
                     snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
                 else
@@ -24973,7 +24997,7 @@ int main(int argc, char *argv[]) {
                         size_t sy = (size_t)y * CAPTIVE_ORIGINAL_HEIGHT / SAVE_THUMB_H;
                         size_t sx = (size_t)x * CAPTIVE_ORIGINAL_WIDTH / SAVE_THUMB_W;
                         if (thumbnail[y * SAVE_THUMB_W + x] !=
-                            pause_background[sy * CAPTIVE_ORIGINAL_WIDTH + sx]) {
+                            current_view[sy * CAPTIVE_ORIGINAL_WIDTH + sx]) {
                             thumbnail_ok = false;
                             break;
                         }
@@ -27821,9 +27845,17 @@ int main(int argc, char *argv[]) {
                     } else if (gs.game_type == GAME_CAPTIVE &&
                                gs.num_levels > 0 &&
                                event.type == SDL_EVENT_KEY_DOWN) {
-                        /* Native dungeon input shares Captive's regular
-                         * movement, interaction, save and load handlers. */
+                        /* A save can follow movement in the same event batch,
+                         * before the next rendered frame. Capture the current
+                         * dungeon rather than the previous screen. */
+                        if (event.key.key == SDLK_F5 && !event.key.repeat) {
+                            static uint32_t thumbnail[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+                            captive_render_dungeon_view(&gs, &atlas, hud_bg,
+                                                        config.render_mode, thumbnail);
+                            captive_save_thumbnail_override = thumbnail;
+                        }
                         game_handle_input(&gs, &event, &automap_state);
+                        captive_save_thumbnail_override = NULL;
                         /* Successful steps are throttled by the committed
                          * movement cooldown. Keep a held key ready as soon
                          * as that cooldown expires. Failed attempts retain
@@ -28988,15 +29020,17 @@ int main(int argc, char *argv[]) {
                     if (captive_native_dungeon_present(&gs) &&
                         event.type == SDL_EVENT_KEY_DOWN &&
                         (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)) {
-                        /* A turn and save can arrive in the same event batch,
-                         * before the pause screen has rendered its new view. */
-                        if (captive_pause_background_pending && event.key.key == SDLK_F5) {
+                        /* Render at the save boundary, even if the pause
+                         * background was already drawn in an earlier frame. */
+                        if (event.key.key == SDLK_F5 && !event.key.repeat) {
+                            static uint32_t thumbnail[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
                             captive_render_dungeon_view(&gs, &atlas, hud_bg, config.render_mode,
-                                                        pause_background);
-                            captive_pause_background_pending = false;
+                                                        thumbnail);
+                            captive_save_thumbnail_override = thumbnail;
                         }
                         captive_abandon_confirmation = false;
                         game_handle_input(&gs, &event, &automap_state);
+                        captive_save_thumbnail_override = NULL;
                         break;
                     }
                     if (event.type == SDL_EVENT_MOUSE_MOTION) {
