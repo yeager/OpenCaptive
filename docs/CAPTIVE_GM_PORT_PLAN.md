@@ -3578,6 +3578,20 @@ clock permits it. The displayed command can also be activated by clicking or
 tapping the hint. The native boundary check covers a blocked passage cell and
 verifies that the hint opens the command instead of the pause menu.
 
+The local passage audit now permits another command in clock phase 3, as
+the live input handler does. The carving fixture checks command starts in
+phases 0, 3 and 4.
+
+For scan diagnostics, select a route with
+`OPEN_CAPTIVE_RUNTIME_AUDIT_ROUTE` and set
+`OPEN_CAPTIVE_RUNTIME_AUDIT_DISPATCH=1` to run the native tick and return
+dispatcher on a copy. Optional `OPEN_CAPTIVE_RUNTIME_AUDIT_WALK=1` explores
+using the movement gate and `OPEN_CAPTIVE_RUNTIME_AUDIT_CARVE=1` attempts
+valid adjacent commands. `OPEN_CAPTIVE_RUNTIME_AUDIT_TICKS` bounds the run.
+The diagnostic walk bypasses input timing and energy consumption, so it
+cannot establish a complete playable round trip. The strict route audit
+remains the verification gate.
+
 ### Floor pickups at return edges
 
 A floor item under the party takes priority over the explicit return command.

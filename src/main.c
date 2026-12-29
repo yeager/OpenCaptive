@@ -10691,6 +10691,9 @@ static bool captive_route_check_flight_checkpoint(const GameState *gs,
     return captive_flight_save_check(gs, flight, actors, puzzles, index, directory);
 }
 
+static bool captive_audit_start_adjacent_carving(GameState *walk,
+    CaptiveDungeonBridge *bridge);
+
 /* Local diagnostics run on copies and report only the event category. */
 static void captive_route_audit_runtime(const GameState *original,
                                         const CreatureList *actors, uint16_t index) {
@@ -10716,14 +10719,41 @@ static void captive_route_audit_runtime(const GameState *original,
             tick_limit = (unsigned)parsed;
     }
     bool walk = getenv("OPEN_CAPTIVE_RUNTIME_AUDIT_WALK") != NULL;
+    bool stop_at_special = getenv("OPEN_CAPTIVE_RUNTIME_AUDIT_SPECIAL") != NULL;
+    bool dispatch = getenv("OPEN_CAPTIVE_RUNTIME_AUDIT_DISPATCH") != NULL;
+    bool carve = dispatch && getenv("OPEN_CAPTIVE_RUNTIME_AUDIT_CARVE") != NULL;
+    Holamap saved_map = captive_holamap;
+    CaptiveDungeonBridge *saved_bridge = captive_dungeon_bridge;
+    bool saved_edge = captive_edge_recovery;
+    bool saved_landing = captive_isolated_landing;
+    bool saved_orbit = captive_isolated_orbit_available;
+    uint64_t saved_generation = captive_input_reset_generation;
+    uint64_t saved_waypoint_session = captive_waypoint_session;
+    unsigned saved_guide_generation = captive_map_guide_generation;
+    int saved_waypoint_x = captive_waypoint_x, saved_waypoint_y = captive_waypoint_y;
+    char saved_notice[sizeof(captive_save_notice)];
+    memcpy(saved_notice, captive_save_notice, sizeof(saved_notice));
+    uint64_t saved_notice_until = captive_save_notice_until;
+    uint32_t saved_notice_color = captive_save_notice_color;
+    PuzzleList local_puzzles = puzzles;
+    if (dispatch) {
+        captive_dungeon_bridge = bridge;
+        captive_edge_recovery = false;
+        captive_isolated_landing = false;
+        captive_isolated_orbit_available = false;
+    }
     uint16_t visits[MAP_WIDTH * MAP_HEIGHT] = {0};
-    unsigned moves = 0u;
+    unsigned moves = 0u, carvings = 0u;
     visits[state->party_y * MAP_WIDTH + state->party_x] = 1u;
     for (unsigned tick = 0u; tick < tick_limit; ++tick) {
         CaptiveDungeonRuntimeStep step = {0};
-        CaptiveDungeonBridgeResult result = game_state_captive_runtime_advance_tick(
-            state, bridge, captive_runtime_module, captive_runtime_module_size,
-            captive_runtime_module[scratch], &step, staged);
+        uint16_t frame = 0u;
+        bool failed = false;
+        CaptiveDungeonBridgeResult result = dispatch
+            ? captive_native_transition_tick(state, bridge, staged, &step,
+                captive_runtime_module[scratch], &frame, &failed)
+            : game_state_captive_runtime_advance_tick(state, bridge, captive_runtime_module,
+                captive_runtime_module_size, captive_runtime_module[scratch], &step, staged);
         if (result != CAPTIVE_BRIDGE_DONE) {
             const char *category = result == CAPTIVE_BRIDGE_INVALID ? "invalid" :
                 step.placement_deferred ? "placement-pass" : step.has_special ? "special" :
@@ -10732,12 +10762,35 @@ static void captive_route_audit_runtime(const GameState *original,
                    (unsigned)index, tick, category);
             if (walk) printf("Runtime audit walk: %u moves, position=(%d,%d)\n",
                              moves, state->party_x, state->party_y);
-            goto cleanup;
+            goto restore;
         }
+        /* Stop before dispatch so the caller can inspect the authentic
+         * scheduled trigger without changing the live route checkpoint. */
+        if (stop_at_special && state->captive_runtime.special_counter &&
+            state->captive_runtime.navigation_dirty) {
+            printf("Runtime audit route %u: special return triggered at tick %u "
+                   "position=(%d,%d) counter=%u clock=%u\n", (unsigned)index, tick + 1u,
+                   state->party_x, state->party_y, state->captive_runtime.special_counter,
+                   state->captive_runtime.return_clock.phase);
+            goto restore;
+        }
+        if (dispatch) {
+            CaptiveWorldDispatch outcome = captive_native_finish_world_tick(state, staged,
+                &local_puzzles, NULL, frame);
+            if (outcome != CAPTIVE_WORLD_CONTINUE) {
+                printf("Runtime audit route %u: tick %u dispatch=%d phase=%u\n",
+                       (unsigned)index, tick + 1u, (int)outcome, state->captive_gm_cx);
+                goto restore;
+            }
+        }
+        if (carve && captive_audit_start_adjacent_carving(state, bridge))
+            ++carvings;
         if (walk) {
             static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
             game_state_tick_move_cooldown(state);
-            if (!state->move_cooldown) {
+            if (!state->move_cooldown && (!carve ||
+                (state->captive_runtime.return_clock.phase != 1u &&
+                 state->captive_runtime.return_clock.phase != 2u))) {
                 int best = -1;
                 unsigned score = UINT_MAX;
                 for (unsigned turn = 0u; turn < 4u; ++turn) {
@@ -10762,8 +10815,26 @@ static void captive_route_audit_runtime(const GameState *original,
         }
     }
     printf("Runtime audit route %u: %u completed ticks\n", (unsigned)index, tick_limit);
+    if (stop_at_special) printf("Runtime audit: no special return trigger observed\n");
     if (walk) printf("Runtime audit walk: %u moves, position=(%d,%d)\n",
                      moves, state->party_x, state->party_y);
+    if (carve) printf("Runtime audit carving commands: %u\n", carvings);
+restore:
+    if (dispatch) {
+        captive_holamap = saved_map;
+        captive_dungeon_bridge = saved_bridge;
+        captive_edge_recovery = saved_edge;
+        captive_isolated_landing = saved_landing;
+        captive_isolated_orbit_available = saved_orbit;
+        captive_input_reset_generation = saved_generation;
+        captive_waypoint_session = saved_waypoint_session;
+        captive_map_guide_generation = saved_guide_generation;
+        captive_waypoint_x = saved_waypoint_x;
+        captive_waypoint_y = saved_waypoint_y;
+        memcpy(captive_save_notice, saved_notice, sizeof(saved_notice));
+        captive_save_notice_until = saved_notice_until;
+        captive_save_notice_color = saved_notice_color;
+    }
 cleanup:
     free(bridge); free(staged); free(state);
 }
@@ -11519,8 +11590,6 @@ static bool captive_route_check_orbit_roundtrip(GameState *orbit) {
 
 /* Walk the first base using ordinary movement, then open and enter its iris.
  * The diagnostic uses a copy so it cannot change the route's saved state. */
-static bool captive_audit_start_adjacent_carving(GameState *walk,
-    CaptiveDungeonBridge *bridge);
 static bool captive_audit_finish_carving(GameState *walk, CaptiveDungeonBridge *bridge,
                                          CreatureList *actors);
 
@@ -11879,10 +11948,11 @@ static bool captive_check_native_carving(const GameState *gs,
                                     played->captive_runtime.return_position ==
                                         probe->captive_runtime.return_position;
                             }
-                            if (ok) {
+                            const uint16_t start_phases[] = {0u, 3u, 4u};
+                            for (unsigned i = 0u; ok && i < 3u; ++i) {
                                 *played = *probe;
                                 played->captive_runtime.return_clock =
-                                    (CaptiveNavigationReturnClock){0u, 0u};
+                                    (CaptiveNavigationReturnClock){start_phases[i], 0u};
                                 ok = captive_audit_start_adjacent_carving(played, entry_bridge) &&
                                      played->captive_runtime.return_clock.phase == 1u;
                             }
@@ -13394,8 +13464,10 @@ static bool captive_check_interior_walk(const GameState *gs, const CreatureList 
  * optional in the route audit because opening a passage changes the map. */
 static bool captive_audit_start_adjacent_carving(GameState *walk,
     CaptiveDungeonBridge *bridge) {
-    if (!walk || !bridge || (walk->captive_runtime.return_clock.phase != 0u &&
-        walk->captive_runtime.return_clock.phase != 4u))
+    /* A completed carve leaves phase 3 until reentry. The live input
+     * handler permits another command in that phase as well. */
+    if (!walk || !bridge || walk->captive_runtime.return_clock.phase == 1u ||
+        walk->captive_runtime.return_clock.phase == 2u)
         return false;
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     GameState *probe = malloc(sizeof(*probe));
