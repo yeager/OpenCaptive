@@ -5822,3 +5822,8 @@ inventory areas. Version 25 of the state extension preserves a selected bank
 probe across dungeon saves while retaining version-24 primary-slot decoding.
 Tests cover selection, transfer, consumption, invalid packed records and
 save/load of the last bank slot.
+
+An occupied setup waypoint now displays a combat hint when a real creature
+stands on the adjacent waypoint. The live route audit exercises this on
+seed 65535, point 59. That route can still require combat or a return to
+orbit; the walking-only audit does not prove a combat-assisted handoff.

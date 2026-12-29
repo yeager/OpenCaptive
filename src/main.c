@@ -2863,10 +2863,31 @@ static int captive_carving_hint_direction(GameState *gs, const CreatureList *act
     return -1;
 }
 
+/* A scheduled creature can remain on the setup waypoint in a closed cell.
+ * Show the combat action while the party is beside that actual actor. */
+static const char *captive_setup_blocker_hint(const GameState *gs,
+                                               const CreatureList *actors) {
+    if (!gs || !actors || gs->game_type != GAME_CAPTIVE ||
+        gs->mode != STATE_GAME || gs->paused || !gs->captive_runtime_active ||
+        gs->captive_gm_cx != 2u || !gs->captive_route_index) return NULL;
+    int x = gs->captive_setup_x, y = gs->captive_setup_y;
+    int dx = x - gs->party_x, dy = y - gs->party_y;
+    if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
+        abs(dx) + abs(dy) != 1 || !combat_cell_occupied(actors, 0, x, y))
+        return NULL;
+    int direction = dx > 0 ? DIR_EAST : dx < 0 ? DIR_WEST :
+                    dy > 0 ? DIR_SOUTH : DIR_NORTH;
+    return gs->party_dir == direction
+        ? _("Waypoint occupied. Equip a weapon and press Space.")
+        : _("Waypoint occupied. Face it and press Space to fire.");
+}
+
 static const char *captive_passage_hint_impl(GameState *gs, const CreatureList *actors,
                                                bool cache_component) {
     if (!gs || gs->mode != STATE_GAME || gs->paused) return NULL;
     if (captive_can_recover_landing(gs)) return captive_blocked_passage_notice(gs);
+    const char *blocker_hint = captive_setup_blocker_hint(gs, actors);
+    if (blocker_hint) return blocker_hint;
     /* Setup and alternate landing maps can be sealed before a normal
      * dungeon return becomes available. Keep their verified exit visible. */
     if (actors && gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
@@ -9300,6 +9321,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         return false;
     }
     int goal_wait_actor = -1;
+    bool blocker_hint_checked = false;
     unsigned goal_wait_actor_changes = 0u;
     unsigned goal_wait_timer_changes = 0u;
     int goal_wait_timer = -1;
@@ -9453,6 +9475,14 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
             /* An occupied goal cannot be bypassed by replanning. Advance the
              * live simulation before retrying it, with a bounded wait. */
             if (walk->levels[0].cells[goal / MAP_WIDTH][goal % MAP_WIDTH].flags & 0x80u) {
+                if (!blocker_hint_checked) {
+                    const char *hint = captive_setup_blocker_hint(walk, &creatures);
+                    if (hint) {
+                        blocker_hint_checked = true;
+                        printf("Native point %u occupied waypoint hint verified\n",
+                               walk->captive_route_index);
+                    }
+                }
                 if (trace_goal_wait) {
                     int occupant = -1;
                     for (int i = 0; i < creatures.num_creatures; ++i) {
@@ -30269,6 +30299,7 @@ int main(int argc, char *argv[]) {
             SDL_GetTicks() >= captive_save_notice_until) {
             const char *hint = captive_sleeping ? _("Sleeping. Click or press a key to wake.") :
                 captive_floor_item_hint(&gs);
+            if (!hint) hint = captive_setup_blocker_hint(&gs, &creatures);
             if (!hint) hint = captive_movement_hint(&gs);
             int step_direction = -1, obstacle_direction = -1;
             if (!hint) hint = captive_waypoint_hint_step(&gs,
