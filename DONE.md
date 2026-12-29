@@ -5805,3 +5805,13 @@ Droid chip recovery also searches the carried bank. Selecting a chip there
 opens the head socket and name dialog without moving the packed record.
 Cancellation returns to the original page and slot. The UI test covers
 cancellation, a changed record and successful installation.
+
+The optional route sweep checks all 150 navigation indices for each supplied
+seed using isolated temporary save profiles. It verifies rejection of points
+without a surface and exercises landing, setup, interior and return walks for
+landable points. Seeds 0, 2 and 7 yielded 30 landings and 420 rejected points.
+This covers generated native routes for those seeds and does not establish
+full original-game parity or campaign completion.
+
+Run `python3 tools/verify_captive_route_sweep.py <executable> <local-data-dir>`
+with locally installed data. The tool does not copy or upload game files.

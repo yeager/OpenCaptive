@@ -15028,8 +15028,20 @@ static bool captive_native_additional_route_check(
     CaptiveNavigationPointMetadata marker = a
         ? captive_holamap.navigation_points.metadata_a[offset]
         : captive_holamap.navigation_points.metadata_b[offset];
-    if (marker.type == 0u || marker.type > 10u)
-        return captive_route_check_failure(index, "no landing marker");
+    if (marker.type == 0u || marker.type > 10u) {
+        /* Most navigation points have no surface. Verify that the surface
+         * dispatcher rejects them even with every discovery unlocked. */
+        CaptiveNavigationSurfaceSelection rejected;
+        Holamap probe = captive_holamap;
+        holamap_set_discovery_mask(&probe, 0x07FFu);
+        if (captive_navigation_surface_selection((uint16_t)gs->mission_seed,
+                index, 0u, marker.type, marker.flags, &rejected) ||
+            ((marker.type == 0u || marker.type > 11u) &&
+             holamap_prepare_landing_view(&probe, index)))
+            return captive_route_check_failure(index, "empty surface accepted");
+        printf("Native point %u has no surface; landing rejection verified\n", index);
+        return true;
+    }
     /* Diagnostics supply probes to exercise the normal discovery transaction. */
     while (!captive_navigation_marker_discovered(gs->captive_discovery_mask, marker.type)) {
         uint8_t type;
@@ -20231,7 +20243,7 @@ int main(int argc, char *argv[]) {
     if (captive_native_additional_route_index) {
         bool route_ok = captive_native_additional_route_check(
             &gs, &automap_state, &creatures, &puzzles, captive_native_additional_route_index, &atlas);
-        if (route_ok && captive_native_additional_route_index == 1u) {
+        if (route_ok && gs.mission_seed == 0u && captive_native_additional_route_index == 1u) {
             GameState *invalid = malloc(sizeof(*invalid));
             route_ok = invalid && gs.mode == STATE_GAME && gs.captive_runtime_active &&
                 captive_native_setup_route_valid(&gs);
