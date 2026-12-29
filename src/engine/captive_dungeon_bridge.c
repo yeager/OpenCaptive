@@ -521,7 +521,7 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
                 captive_dungeon_schedule_instance_stats(&gs->captive_runtime.schedule,
                     actor->captive_group_offset, actor->captive_group_instance, &species, &hp) &&
                 species == (unsigned)actor->type && hp < actor->hp)
-                actor->hp = (int16_t)hp;
+                actor->hp = hp;
         }
     }
     CaptiveDungeonBridgeResult result;
@@ -702,7 +702,7 @@ static bool captive_bridge_step_special(GameState *gs, CaptiveDungeonBridge *bri
         if (actor->active && actor->captive_group_offset &&
             captive_dungeon_schedule_instance_stats(&staged.schedule, actor->captive_group_offset,
                 actor->captive_group_instance, &species, &hp) &&
-            species == (unsigned)actor->type && hp < actor->hp) actor->hp = (int16_t)hp;
+            species == (unsigned)actor->type && hp < actor->hp) actor->hp = hp;
     }
     staged.return_result = rewards.return_result;
     staged.return_position = position;

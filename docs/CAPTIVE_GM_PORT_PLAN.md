@@ -4330,3 +4330,10 @@ The local verifier's `--forced-damage` mode compares 512 passes, including
 surviving exact-zero health and deferred deaths. The 9B06 caller sets and
 clears 92AD around its group lookup in CAPPO. Its complete movement-side
 selection and native invocation remain to be connected.
+
+### Unsigned creature health
+
+CAPPO stores instance health as an unsigned 16-bit word. Native actors now
+retain its high bit during import, rematerialization, damage and save/load.
+The creature save fields remain two bytes each. A regression exercises
+60,000 health through materialization and a separate save, load and hit.

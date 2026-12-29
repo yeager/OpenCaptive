@@ -50,8 +50,8 @@ typedef enum {
 
 typedef struct {
     CreatureType type;
-    int16_t hp;
-    int16_t hp_max;
+    uint16_t hp;
+    uint16_t hp_max;
     int16_t damage_min;
     int16_t damage_max;
     int16_t defense;

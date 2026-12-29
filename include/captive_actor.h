@@ -18,7 +18,7 @@ static inline void init_captive_actor(Creature *creature, uint8_t species, uint1
     creature->captive_group_offset = offset;
     creature->captive_group_instance = instance;
     creature->type = (CreatureType)species;
-    creature->hp = creature->hp_max = (int16_t)hp;
+    creature->hp = creature->hp_max = hp;
     creature->speed = creature_types[species - 1u].speed;
     creature->x = x;
     creature->y = y;

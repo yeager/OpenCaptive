@@ -1382,7 +1382,7 @@ static bool read_floor_components(FILE *f, GameState *gs, bool with_marks, bool 
 
 static bool write_creature_v5(FILE *f, const Creature *c) {
     return write_u32_le(f, (uint32_t)c->type) &&
-           write_i16_le(f, c->hp) && write_i16_le(f, c->hp_max) &&
+           write_u16_le(f, c->hp) && write_u16_le(f, c->hp_max) &&
            write_i16_le(f, c->damage_min) && write_i16_le(f, c->damage_max) &&
            write_i16_le(f, c->defense) && fwrite(&c->speed, 1, 1, f) == 1 &&
            fwrite(&c->range, 1, 1, f) == 1 && write_i32_le(f, c->x) &&
@@ -1394,8 +1394,8 @@ static bool write_creature_v5(FILE *f, const Creature *c) {
 static bool read_creature_v5(FILE *f, Creature *c) {
     uint32_t type;
     uint8_t active, alerted;
-    if (!read_u32_le(f, &type) || !read_i16_le(f, &c->hp) ||
-        !read_i16_le(f, &c->hp_max) || !read_i16_le(f, &c->damage_min) ||
+    if (!read_u32_le(f, &type) || !read_u16_le(f, &c->hp) ||
+        !read_u16_le(f, &c->hp_max) || !read_i16_le(f, &c->damage_min) ||
         !read_i16_le(f, &c->damage_max) || !read_i16_le(f, &c->defense) ||
         fread(&c->speed, 1, 1, f) != 1 || fread(&c->range, 1, 1, f) != 1 ||
         !read_i32_le(f, &c->x) || !read_i32_le(f, &c->y) ||
@@ -1836,8 +1836,8 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
         const Creature *c = &creatures->creatures[i];
         if (c->type < CREATURE_NONE || c->type >= CREATURE_COUNT ||
             c->x < 0 || c->x >= MAP_WIDTH || c->y < 0 || c->y >= MAP_HEIGHT ||
-            c->level < 0 || c->level >= gs->num_levels || c->hp < 0 ||
-            c->hp_max < 0 || c->hp > c->hp_max || c->damage_min < 0 ||
+            c->level < 0 || c->level >= gs->num_levels ||
+            c->hp > c->hp_max || c->damage_min < 0 ||
             c->damage_max < c->damage_min || c->defense < 0 ||
             !valid_actor_position(gs, c) ||
             !valid_creature_runtime_state(c) ||
@@ -2330,7 +2330,6 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
             creature->x < 0 || creature->x >= MAP_WIDTH ||
             creature->y < 0 || creature->y >= MAP_HEIGHT ||
             creature->level < 0 || creature->level >= restored->num_levels ||
-            creature->hp < 0 || creature->hp_max < 0 ||
             creature->hp > creature->hp_max || creature->damage_min < 0 ||
             creature->damage_max < creature->damage_min ||
             creature->defense < 0 ||

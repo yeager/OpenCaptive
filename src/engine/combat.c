@@ -175,7 +175,7 @@ static CaptiveImportResult import_captive_groups(GameState *gs, CreatureList *cl
             }
             if (unrepresented_groups) entity.species_code &= 0x1Fu;
             if (entity.species_code < 1u || entity.species_code > CREATURE_TYPE_COUNT ||
-                entity.hit_points == 0u || entity.hit_points > INT16_MAX) {
+                entity.hit_points == 0u) {
                 if (unrepresented_groups) {
                     if (entity.species_code < 1u || entity.species_code > CREATURE_TYPE_COUNT)
                         ++invalid_species;
@@ -511,7 +511,7 @@ static bool combat_captive_live_zero(const GameState *gs, const Creature *actor)
 
 static void combat_captive_record_health(GameState *gs, const Creature *actor) {
     if (!gs || !actor || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
-        !actor->captive_group_offset || actor->level != 0 || actor->hp < 0 ||
+        !actor->captive_group_offset || actor->level != 0 ||
         actor->x < 0 || actor->x >= MAP_WIDTH || actor->y < 0 || actor->y >= MAP_HEIGHT)
         return;
     uint8_t species;
@@ -666,7 +666,7 @@ bool combat_throw_grenade(GameState *gs, CreatureList *cl,
             target->hp = 0;
             combat_register_kill(gs, cl, target);
         } else {
-            target->hp = (int16_t)(target->hp - effective);
+            target->hp = (uint16_t)(target->hp - effective);
             combat_captive_record_health(gs, target);
         }
     }
@@ -1105,7 +1105,7 @@ bool combat_droid_attack_with_items(GameState *gs, CreatureList *cl,
                      gs->captive_runtime_active && target->captive_group_offset;
     bool lethal = damage > target->hp || (damage == target->hp && !live_zero);
     if (lethal || live_zero) target->hp = 0;
-    else target->hp = (int16_t)(target->hp - damage);
+    else target->hp = (uint16_t)(target->hp - damage);
     if (lethal) {
         combat_register_kill(gs, cl, target);
     } else combat_captive_record_health(gs, target);
@@ -1132,7 +1132,7 @@ bool combat_droid_attack_with_items(GameState *gs, CreatureList *cl,
                 c->hp = 0;
                 combat_register_kill(gs, cl, c);
             } else {
-                c->hp = (int16_t)(c->hp - splash);
+                c->hp = (uint16_t)(c->hp - splash);
                 combat_captive_record_health(gs, c);
             }
         }

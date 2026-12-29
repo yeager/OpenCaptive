@@ -377,6 +377,17 @@ static void test_materialize_missing_group(void) {
         assert(combat_materialize_captive_group(&actors, &schedule, offset));
         assert(actors.num_creatures == 1 && actors.creatures[0].hp == 1 &&
                actors.creatures[0].hp_max == hp);
+        {
+            CaptiveDungeonSchedule high = schedule;
+            size_t at = offset - CAPTIVE_DUNGEON_RECORD_START;
+            high.records[at + 10u] = (uint8_t)60000u;
+            high.records[at + 11u] = (uint8_t)(60000u >> 8u);
+            high.initial_health[at / 8u] = 60000u;
+            CreatureList large = {0};
+            assert(combat_materialize_captive_group(&large, &high, offset));
+            assert(large.num_creatures >= 1 && large.creatures[0].hp == 60000u &&
+                   large.creatures[0].hp_max == 60000u);
+        }
         assert(captive_dungeon_schedule_retire_instance(&schedule, offset, 0u,
                                                         groups[g].packed_position));
         actors.num_creatures = 0;

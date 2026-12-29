@@ -3220,6 +3220,37 @@ static void test_dungeon_runtime_round_trip(void) {
             actors.creatures[index].captive_group_offset,
             actors.creatures[index].captive_group_instance, &species, &hp));
         assert(hp == before - 1);
+        /* CAPPO health is an unsigned word. Preserve its high bit through
+         * actor materialization, damage and the save trailer. */
+        probe = saved;
+        actors = creatures;
+        target = &actors.creatures[index];
+        CaptiveDungeonSchedule *schedule = &probe.captive_runtime.schedule;
+        size_t at = target->captive_group_offset - CAPTIVE_DUNGEON_RECORD_START;
+        size_t instance = at + 8u + 8u * target->captive_group_instance;
+        schedule->records[instance + 2u] = (uint8_t)60000u;
+        schedule->records[instance + 3u] = (uint8_t)(60000u >> 8u);
+        schedule->initial_health[at / 8u + target->captive_group_instance] = 60000u;
+        target->hp = target->hp_max = 60000u;
+        assert(save_game(&probe, &actors, &puzzles, save_path));
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        assert(loaded_creatures.creatures[index].hp == 60000u &&
+               loaded_creatures.creatures[index].hp_max == 60000u);
+        actors = loaded_creatures;
+        probe = loaded;
+        target = &actors.creatures[index];
+        probe.party_x = target->x - 1;
+        probe.party_y = target->y;
+        probe.party_dir = DIR_EAST;
+        probe.levels[0].cells[probe.party_y][probe.party_x].type = CELL_FLOOR;
+        probe.levels[0].cells[target->y][target->x].type = CELL_FLOOR;
+        probe.droids[0].chip_installed = true;
+        probe.droids[0].energy = 100;
+        probe.droids[0].weapons[0] = 13u;
+        for (int i = 0; i < actors.num_creatures; ++i)
+            if (i != index) actors.creatures[i].active = false;
+        assert(combat_droid_attack(&probe, &actors, 0));
+        assert(target->hp < 60000u && target->hp > 32767u);
     }
     saved.captive_waypoint_valid = 1u;
     saved.captive_waypoint_x = 23u;
