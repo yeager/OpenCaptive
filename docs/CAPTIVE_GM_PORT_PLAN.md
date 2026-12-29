@@ -4377,3 +4377,12 @@ map-byte clear operation for the 7237/74A5 redraw families when 8E9E requests
 a redraw. Passage opening, redirected cells and the 7489 drawing context
 still need the complete combat continuation. Tests cover the selector
 boundary and all 256 input bytes for the clear operation.
+
+Combat passage redraw now stages the existing 98E8/985C handler with the
+live schedule, passage bank, placement ring, random streams and generated
+neighbour tables. It rebinds represented actors after nested group removal
+and commits the map and runtime together on success. A synthetic native combat
+test covers passage opening and bank retirement. The complete 8F03 drawing
+context and redirected 30h–32h cells remain unverified. The passage effect
+runs after the combat instance is removed, so nested lookup ordering still
+needs comparison against CAPPO.

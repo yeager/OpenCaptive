@@ -281,6 +281,11 @@ typedef struct {
     bool forced_damage; /* Live 92AD environmental effect context. */
     bool *special_selector_mode; /* Live 9306 word, staged with the pass. */
 } CaptivePlacementPassages;
+/* Execute the 98E8/985C passage redraw at an existing map position.
+ * The supplied context and map are committed only on success. */
+bool captive_cappo_redraw_passage(CaptiveCappoPlacementSlots *slots, uint16_t position,
+    const uint8_t *module, size_t size, uint8_t map[2048],
+    const CaptivePlacementParty *party, CaptivePlacementPassages *passages);
 /* Execute the 5354 group effect. The caller stages all mutable inputs.
  * Returns -1 for an unresolved effect, 0 for no match, and 1 for a match. */
 int captive_cappo_special_group(const uint8_t *module, size_t size,

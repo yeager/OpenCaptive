@@ -1122,6 +1122,12 @@ static bool placement_open_passage(CaptiveCappoPlacementSlots *slots, size_t off
     return true;
 }
 
+bool captive_cappo_redraw_passage(CaptiveCappoPlacementSlots *slots, uint16_t position,
+    const uint8_t *module, size_t size, uint8_t map[2048],
+    const CaptivePlacementParty *party, CaptivePlacementPassages *passages) {
+    return placement_open_passage(slots, 0u, position, false, module, size, map, party, passages);
+}
+
 static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t offset,
     const uint8_t *module, size_t size, uint8_t map[2048],
     const CaptivePlacementParty *party, CaptivePlacementPassages *passages) {

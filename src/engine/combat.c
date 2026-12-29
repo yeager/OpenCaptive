@@ -56,6 +56,78 @@ static bool combat_droid_can_act(const GameState *gs, const Droid *droid) {
     return droid->hp > 0;
 }
 
+/* Stage the compound 98E8 passage effect after the killing instance has
+ * been removed. Nested group deaths can compact the schedule again. */
+static bool combat_captive_redraw_passage(GameState *gs, CreatureList *actors,
+                                         uint16_t position) {
+    if (!combat_captive_death_module || !gs || !actors) return false;
+    typedef struct {
+        CaptiveDungeonRuntime runtime;
+        CreatureList actors;
+        CaptiveGmWork work;
+        uint8_t map[2048];
+    } PassageStage;
+    PassageStage *stage = malloc(sizeof(*stage));
+    if (!stage) return false;
+    stage->runtime = gs->captive_runtime;
+    stage->actors = *actors;
+    captive_gm_generate(&stage->work, gs->captive_gm_ax, gs->captive_gm_bx,
+                        gs->captive_gm_cx, gs->captive_gm_dx);
+    for (unsigned i = 0u; i < 2048u; ++i) {
+        const MapCell *cell = &gs->levels[0].cells[i / 64u][i % 64u];
+        stage->map[i] = (uint8_t)((cell->captive_code & 0x7fu) | (cell->flags & 0x80u));
+        stage->work.b[CAPTIVE_GM_SECOND_MAP + i] = cell->captive_aux;
+    }
+    CaptiveDeathRewards rewards = {.kills = stage->runtime.schedule.death_count,
+                                   .return_result = stage->runtime.return_result};
+    CaptivePlacementParty party = {
+        .position = (uint16_t)((gs->party_y << 8) | gs->party_x),
+        .facing = captive_raw_direction(gs->party_dir)
+    };
+    memcpy(party.order, gs->captive_party_order, sizeof(party.order));
+    for (unsigned i = 0u; i < 4u; ++i) {
+        const Droid *d = &gs->droids[i];
+        bool active = combat_droid_can_act(gs, d);
+        rewards.party[i] = (CaptiveDeathPartySlot){d->xp, active ? 0u : 2u, d->character_values[2]};
+        if (!active) party.inactive_mask |= (uint8_t)(1u << i);
+    }
+    CaptiveDungeonRuntime *r = &stage->runtime;
+    CaptivePlacementPassages p = {
+        .records = r->passages, .depth = gs->captive_gm_ax,
+        .random_high = (uint8_t)(r->schedule.clock.random_word >> 8u),
+        .groups = r->schedule.records, .groups_size = r->schedule.size,
+        .dispatch_state = &r->dispatch_state, .selector_random = &r->selector_random,
+        .effect_random = &r->effect_random, .feedback = &r->group_feedback,
+        .schedule = &r->schedule, .death_rewards = &rewards,
+        .remove_instance = captive_dungeon_schedule_remove_instance,
+        .redraw_records = &gs->captive_step_records, .redraw_tables = stage->work.b,
+        .redraw_party = &party, .special_selector_mode = &r->special_selector_mode
+    };
+    bool ok = captive_cappo_redraw_passage(&r->slots, position, combat_captive_death_module,
+        combat_captive_death_module_size, stage->map, &party, &p) &&
+        combat_rebind_captive_actors(&stage->actors, &gs->captive_runtime.schedule, &r->schedule);
+    if (ok) {
+        r->return_result = rewards.return_result;
+        gs->captive_runtime = *r;
+        *actors = stage->actors;
+        for (unsigned i = 0u; i < 4u; ++i) gs->droids[i].xp = rewards.party[i].xp;
+        for (unsigned i = 0u; i < 2048u; ++i) {
+            MapCell *cell = &gs->levels[0].cells[i / 64u][i % 64u];
+            uint8_t code = stage->map[i] & 0x7fu;
+            if ((cell->captive_code & 0x7fu) != code) {
+                cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) | code);
+                cell->type = captive_is_door_code(code) ? CELL_DOOR :
+                    captive_gm_output_cell_is_blocked(code) ? CELL_WALL : CELL_FLOOR;
+                cell->captive_iris_index = 0u;
+                gs->captive_runtime.map_carved = true;
+            }
+            cell->flags = (uint8_t)((cell->flags & 0x7fu) | (stage->map[i] & 0x80u));
+        }
+    }
+    free(stage);
+    return ok;
+}
+
 bool combat_cell_occupied(const CreatureList *cl, int level, int x, int y) {
     if (!cl || cl->num_creatures <= 0) return false;
     int count = cl->num_creatures > MAX_CREATURES ? MAX_CREATURES :
@@ -613,7 +685,9 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
                         &continuation) && continuation.redraw_count) {
                     MapCell *cell = &gs->levels[0].cells[target->y][target->x];
                     uint8_t before = cell->captive_code;
-                    if (captive_cappo_redraw_clear_cell(&cell->captive_code) &&
+                    if ((before & 0x7eu) == 0x22u) {
+                        (void)combat_captive_redraw_passage(gs, cl, position);
+                    } else if (captive_cappo_redraw_clear_cell(&cell->captive_code) &&
                         cell->captive_code != before) gs->captive_runtime.map_carved = true;
                 }
             }

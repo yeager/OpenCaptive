@@ -193,6 +193,55 @@ static void test_captive_probe_discovery(void) {
     free(gs);
 }
 
+static void test_captive_combat_passage_redraw(void) {
+    GameState *gs = calloc(1u, sizeof(*gs));
+    CreatureList *actors = calloc(1u, sizeof(*actors));
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    uint8_t *module = calloc(0x20000u, 1u);
+    assert(gs && actors && work && module);
+    captive_gm_generate(work, 21u, 1u, 0u, 0u);
+    CaptiveGmSpawnGroup groups[256];
+    size_t count = 0u;
+    assert(captive_gm_spawn_groups_decode(work, groups, 256u, &count));
+    bool tested = false;
+    for (size_t i = 0u; i < count && !tested; ++i) {
+        uint16_t pos = groups[i].packed_position;
+        unsigned x = pos & 255u, y = pos >> 8u;
+        if (groups[i].instance_count != 1u || x < 2u || y < 2u) continue;
+        bool duplicate = false;
+        for (size_t j = 0u; j < count; ++j)
+            if (j != i && groups[j].packed_position == pos) duplicate = true;
+        if (duplicate) continue;
+        game_state_init(gs, GAME_CAPTIVE, 1);
+        gs->num_levels = 1;
+        gs->captive_runtime_active = 1u;
+        gs->captive_gm_ax = 21u;
+        gs->captive_gm_bx = 1u;
+        assert(captive_dungeon_schedule_init(&gs->captive_runtime.schedule,
+                                             work, (CaptiveSpawnClock){0}));
+        uint8_t species;
+        uint16_t hp, offset = groups[i].record_offset;
+        if (!captive_dungeon_schedule_instance_stats(&gs->captive_runtime.schedule,
+                offset, 0u, &species, &hp) || !hp) continue;
+        size_t header = offset - CAPTIVE_DUNGEON_RECORD_START;
+        gs->captive_runtime.schedule.records[header + 4u] |= 0x80u;
+        gs->captive_runtime.passages[0] = (CaptivePassageRecord){pos, 2u, 3u, 1u};
+        gs->levels[0].cells[y][x].captive_code = 0x22u;
+        actors->num_creatures = 1;
+        actors->creatures[0] = (Creature){.type = (CreatureType)species, .active = true,
+            .level = 0, .x = (int)x, .y = (int)y, .hp_max = hp, .captive_group_offset = offset};
+        combat_captive_set_death_module(module, 0x20000u);
+        combat_register_kill(gs, actors, &actors->creatures[0]);
+        assert(gs->levels[0].cells[y][x].captive_code == 0x20u);
+        assert(!gs->captive_runtime.passages[0].active);
+        assert(!actors->creatures[0].active && !actors->creatures[0].captive_group_offset);
+        tested = true;
+    }
+    assert(tested);
+    combat_captive_set_death_module(NULL, 0u);
+    free(module); free(work); free(actors); free(gs);
+}
+
 static void test_captive_combat_surviving_group_flag(void) {
     GameState *gs = calloc(1u, sizeof(*gs));
     CreatureList *actors = calloc(1u, sizeof(*actors));
@@ -4806,6 +4855,7 @@ int main(void) {
     test_map_route_link_landing();
     test_captive_known_leg_damage();
     test_power_recovery_target();
+    test_captive_combat_passage_redraw();
     test_captive_combat_surviving_group_flag();
     test_captive_probe_guard_clipboard();
     test_captive_computer_panel_selection();

@@ -89,6 +89,25 @@ int main(void) {
         assert(slots.slots[248] == 0xc0u && slots.slots[254] == 0u);
         assert(slots.slots[8 + 4] == 78u && slots.slots[16 + 4] == 25u &&
                slots.slots[24 + 4] == 25u);
+        /* A death redraw opens the same passage without retiring a ring slot. */
+        {
+            uint8_t redraw_map[2048];
+            memcpy(redraw_map, map, sizeof(redraw_map));
+            redraw_map[12 * 64 + 20] = 0xa3u;
+            CaptivePassageRecord redraw_bank[4] = {
+                {0x0c14u, 2u, 3u, 1u}, {0x0c14u, 1u, 4u, 1u},
+                {UINT16_MAX, 255u, 255u, 0u}, {UINT16_MAX, 255u, 255u, 0u}};
+            CaptiveCappoPlacementSlots redraw_slots;
+            assert(captive_cappo_placement_reset(&redraw_slots, 0u));
+            CaptivePlacementPassages redraw = passages;
+            redraw.records = redraw_bank;
+            assert(captive_cappo_redraw_passage(&redraw_slots, 0x0c14u, module, size,
+                                               redraw_map, &party, &redraw));
+            assert(redraw_map[12 * 64 + 20] == 0xa1u && !redraw_bank[0].active);
+            assert(redraw_slots.slots[8u + 4u] == 78u &&
+                   redraw_slots.slots[redraw_slots.cursor + 4u] == 25u);
+            assert(redraw_slots.slots[8u + 6u] == 0x14u);
+        }
         /* Pending redraw appends its own record before the passage writes. */
         assert(captive_cappo_placement_reset(&slots, 0u));
         memcpy(slots.slots + 248u, expiring, 8u);
