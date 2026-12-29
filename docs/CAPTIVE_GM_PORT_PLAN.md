@@ -4350,3 +4350,12 @@ is retained as a separate floor record and can be collected after the
 existing item. The record uses the existing floor-save format. Two floor-record slots are reserved for the mission clipboards when ordinary
 drops fill their share of the bank. The original crowded-cell placement
 continuation remains to be verified.
+
+### Combat group death rewards
+
+A successfully removed or retired native combat instance now uses the
+verified 8E21 reward calculation for shared XP, the wrapping kill count and
+the return-result word. The instance state and value are captured before
+schedule compaction. Legacy actors retain their existing reward path.
+Combat damage selection and the complete 8F03 placement/redraw continuation
+remain separate verification work.

@@ -449,6 +449,25 @@ static int combat_weapon_range(uint8_t item_id) {
     return 0;
 }
 
+static void combat_apply_kill_xp(GameState *gs, CreatureList *cl, Droid *recipient,
+                                 uint32_t new_xp) {
+    uint32_t old_xp = recipient->xp;
+    recipient->xp = new_xp;
+    if (xp_to_display_level(new_xp) <= xp_to_display_level(old_xp)) return;
+    if (recipient->hp_max > 0) {
+        recipient->hp_max = (recipient->hp_max > INT16_MAX - 10) ?
+            INT16_MAX : (int16_t)(recipient->hp_max + 10);
+        recipient->hp = recipient->hp_max;
+    }
+    recipient->energy_max = (recipient->energy_max > INT16_MAX - 5) ?
+        INT16_MAX : (int16_t)(recipient->energy_max + 5);
+    recipient->energy = recipient->energy_max;
+    recipient->captive_energy_fraction = 0u;
+    combat_captive_sync_energy(recipient);
+    combat_captive_resolve_disabled(gs);
+    cl->level_up_occurred = true;
+}
+
 static void combat_award_kill_xp(GameState *gs, CreatureList *cl,
                                  const Creature *target) {
     if (!gs || !cl || !target) return;
@@ -467,26 +486,8 @@ static void combat_award_kill_xp(GameState *gs, CreatureList *cl,
         /* CAPPO's award loop adds the product directly. A zero Wisdom
          * byte therefore leaves XP unchanged. xp_add has a separate
          * minimum-one convention used by other progression paths. */
-        if (xp_reward != 0u)
-            recipient->xp = xp_add(old_xp, xp_reward);
-
-        uint16_t old_level = xp_to_display_level(old_xp);
-        uint16_t new_level = xp_to_display_level(recipient->xp);
-        if (new_level > old_level) {
-            /* An uninitialized native health mapping must stay unknown. */
-            if (recipient->hp_max > 0) {
-                recipient->hp_max = (recipient->hp_max > INT16_MAX - 10) ?
-                    INT16_MAX : (int16_t)(recipient->hp_max + 10);
-                recipient->hp = recipient->hp_max;
-            }
-            recipient->energy_max = (recipient->energy_max > INT16_MAX - 5) ?
-                INT16_MAX : (int16_t)(recipient->energy_max + 5);
-            recipient->energy = recipient->energy_max;
-            recipient->captive_energy_fraction = 0u;
-            combat_captive_sync_energy(recipient);
-            combat_captive_resolve_disabled(gs);
-            cl->level_up_occurred = true;
-        }
+        uint32_t new_xp = xp_reward ? xp_add(old_xp, xp_reward) : old_xp;
+        combat_apply_kill_xp(gs, cl, recipient, new_xp);
     }
 }
 
@@ -530,6 +531,8 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
     /* Removing a native instance clears its actor binding. Keep the original
      * offset for the GM guard lookup later in this continuation. */
     uint16_t group_offset = target->captive_group_offset;
+    bool native_reward = false;
+    uint8_t death_state = 0u, death_flags = 0u, death_value = 0u;
     if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active && group_offset) {
         CaptiveGmSpawnGroup group;
         uint8_t species;
@@ -554,6 +557,19 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
         target->x >= 0 && target->x < MAP_WIDTH && target->y >= 0 && target->y < MAP_HEIGHT) {
         uint16_t position = (uint16_t)((target->y << 8) | target->x);
         uint8_t species;
+        CaptiveGmSpawnGroup group;
+        CaptiveDungeonSchedule *schedule = &gs->captive_runtime.schedule;
+        bool have_reward = captive_dungeon_schedule_group_at(schedule,
+            target->captive_group_offset, &group, &species) &&
+            target->captive_group_instance < group.instance_count;
+        if (have_reward) {
+            size_t header = target->captive_group_offset - CAPTIVE_DUNGEON_RECORD_START;
+            size_t instance = header + 8u + 8u * target->captive_group_instance;
+            death_state = schedule->records[instance];
+            if (death_state == 6u || death_state == 8u) ++death_state;
+            death_flags = schedule->records[instance - 3u];
+            death_value = schedule->records[instance + 5u];
+        }
         if (captive_dungeon_schedule_instance_species(&gs->captive_runtime.schedule,
                 target->captive_group_offset, target->captive_group_instance, &species) &&
             species == (unsigned)target->type &&
@@ -561,6 +577,7 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
                 target->captive_group_offset, target->captive_group_instance, position) ||
              captive_dungeon_schedule_retire_instance(&gs->captive_runtime.schedule,
                 target->captive_group_offset, target->captive_group_instance, position))) {
+            native_reward = have_reward;
             /* A retired native group must not respawn through the legacy
              * combat timer or keep blocking its map cell. */
             target->respawn_timer = 0u;
@@ -631,7 +648,25 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
             drop_cell->item_id = (uint8_t)(1 + combat_game_rand(gs) % 20);
     }
 
-    combat_award_kill_xp(gs, cl, target);
+    if (native_reward) {
+        CaptiveDeathRewards rewards = {
+            .kills = gs->captive_runtime.schedule.death_count,
+            .return_result = gs->captive_runtime.return_result
+        };
+        for (unsigned i = 0u; i < 4u; ++i) {
+            const Droid *d = &gs->droids[i];
+            rewards.party[i] = (CaptiveDeathPartySlot){d->xp,
+                combat_droid_can_act(gs, d) ? 0u : 2u, d->character_values[2]};
+        }
+        if (captive_cappo_death_rewards(&rewards, death_state, death_flags,
+                                         death_value, gs->captive_gm_ax)) {
+            gs->captive_runtime.schedule.death_count = rewards.kills;
+            gs->captive_runtime.return_result = rewards.return_result;
+            for (unsigned i = 0u; i < 4u; ++i)
+                if (!rewards.party[i].inactive)
+                    combat_apply_kill_xp(gs, cl, &gs->droids[i], rewards.party[i].xp);
+        }
+    } else combat_award_kill_xp(gs, cl, target);
 }
 
 bool combat_throw_grenade(GameState *gs, CreatureList *cl,
