@@ -4404,3 +4404,14 @@ With a 240-second route budget, seed 7 route 25 reached setup and interior
 movement but failed natural reentry. The walked return reached the edge with
 an idle clock, and the sampled carving detours found no reachable start.
 This remains a failed strict check.
+
+### Combat passage redraw ordering
+
+The local CAPPO instructions at 8E21, 8E9B, 8ECB and 8F96 award the
+outer death and queue its placement before the passage redraw, then
+compact the instance. Native combat now stages the passage with the
+enclosing record still present and protects that record against nested
+removal. Actor bindings are resolved again before the outer removal.
+Nested XP changes use the same level-up handling as direct kills.
+Passages that would remove an enclosing or earlier record remain
+unsupported. Full original-execution parity for nested combat is still open.

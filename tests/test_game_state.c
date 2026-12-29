@@ -279,6 +279,10 @@ static void test_captive_combat_passage_redraw(void) {
         actors->num_creatures = 1;
         actors->creatures[0] = (Creature){.type = (CreatureType)species, .active = true,
             .level = 0, .x = (int)x, .y = (int)y, .hp_max = hp, .captive_group_offset = offset};
+        uint8_t value = gs->captive_runtime.schedule.records[header + 13u];
+        gs->droids[0].hp = gs->droids[0].hp_max = 100;
+        gs->droids[0].character_values[2] = 2u;
+        uint32_t initial_xp = gs->droids[0].xp;
         combat_captive_set_death_module(module, 0x20000u);
         combat_register_kill(gs, actors, &actors->creatures[0]);
         assert(gs->levels[0].cells[y][x].captive_code == 0x20u);
@@ -286,6 +290,8 @@ static void test_captive_combat_passage_redraw(void) {
         assert(gs->captive_runtime.slots.slots[8u + 4u] == 15u);
         assert(gs->captive_runtime.slots.slots[16u + 4u] == 255u);
         assert(!actors->creatures[0].active && !actors->creatures[0].captive_group_offset);
+        assert(gs->captive_runtime.schedule.death_count == 1u);
+        assert(gs->droids[0].xp == initial_xp + 2u * (value + 3u + 21u) * 12u);
         tested = true;
     }
     assert(tested);
