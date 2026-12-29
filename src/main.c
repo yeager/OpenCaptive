@@ -5603,6 +5603,10 @@ static bool captive_map_recovery_available(const char *path) {
 
 /* A returned holomap may still have the last generated level in memory.
  * A navigation save contains only the ship and roster, as on a fresh map. */
+static void captive_render_orbit_view(const GameState *gs, uint32_t *pixels);
+static void captive_render_holomap_view(const GameState *gs, uint32_t *pixels);
+static void captive_render_flight_view(uint32_t *pixels);
+
 static bool captive_save_holomap(const GameState *gs, const char *path) {
     if (!gs || (gs->mode != STATE_HOLAMAP && gs->mode != STATE_ORBIT &&
                 gs->mode != STATE_SPACE_FLIGHT)) return false;
@@ -5680,8 +5684,13 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
     snapshot->captive_view_cursor_y = (uint8_t)saved_map->cursor_y;
     CreatureList no_creatures = {0};
     PuzzleList no_puzzles = {0};
-    bool saved = captive_saved_reveal_valid(snapshot) && save_game_with_thumbnail(snapshot, &no_creatures, &no_puzzles, path,
-        framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    static uint32_t thumbnail[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+    if (gs->mode == STATE_ORBIT) captive_render_orbit_view(gs, thumbnail);
+    else if (gs->mode == STATE_SPACE_FLIGHT) captive_render_flight_view(thumbnail);
+    else captive_render_holomap_view(gs, thumbnail);
+    bool saved = captive_saved_reveal_valid(snapshot) &&
+        save_game_with_thumbnail(snapshot, &no_creatures, &no_puzzles, path,
+            thumbnail, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
     int error = errno;
     free(snapshot);
     errno = error;
@@ -5690,7 +5699,6 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
 
 /* Orbiting a retained dungeon is a resumable session. Keep its map, actors
  * and schedule alongside the orbit token when saving from this surface. */
-static void captive_render_orbit_view(const GameState *gs, uint32_t *pixels);
 
 static bool captive_save_navigation(const GameState *gs, const CreatureList *actors,
                                     const PuzzleList *level_puzzles, const char *path) {
@@ -10504,6 +10512,26 @@ static bool captive_native_view_check(const GameState *gs, const TextureAtlas *a
 static bool captive_route_check_abandoned_orbit_save(const GameState *gs,
     const CreatureList *actors, const PuzzleList *puzzles, uint16_t index);
 
+/* Compare the saved preview against the view for the current navigation
+ * state, independently of the previous host frame. */
+static bool captive_check_navigation_preview(const GameState *gs, const char *path) {
+    if (!gs || !path) return false;
+    static uint32_t view[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+    static uint32_t preview[SAVE_THUMB_PIXELS];
+    if (gs->mode == STATE_ORBIT) captive_render_orbit_view(gs, view);
+    else if (gs->mode == STATE_SPACE_FLIGHT) captive_render_flight_view(view);
+    else if (gs->mode == STATE_HOLAMAP) captive_render_holomap_view(gs, view);
+    else return false;
+    if (!save_read_thumbnail(path, preview)) return false;
+    for (int y = 0; y < SAVE_THUMB_H; ++y)
+        for (int x = 0; x < SAVE_THUMB_W; ++x)
+            if (preview[y * SAVE_THUMB_W + x] !=
+                view[(y * CAPTIVE_ORIGINAL_HEIGHT / SAVE_THUMB_H) *
+                     CAPTIVE_ORIGINAL_WIDTH + x * CAPTIVE_ORIGINAL_WIDTH / SAVE_THUMB_W])
+                return false;
+    return true;
+}
+
 /* Resume navigation after a seed advance using the actual save format. */
 static bool captive_check_navigation_save(GameState *gs) {
     if (!gs || gs->mode != STATE_HOLAMAP || gs->num_levels) return false;
@@ -10522,6 +10550,7 @@ static bool captive_check_navigation_save(GameState *gs) {
     PuzzleList *puzzles = calloc(1u, sizeof(*puzzles));
     if (loaded) loaded->config = gs->config;
     bool ok = loaded && actors && puzzles && captive_save_holomap(gs, path) &&
+        captive_check_navigation_preview(gs, path) &&
         load_game(loaded, actors, puzzles, path) &&
         loaded->mode == STATE_HOLAMAP && !loaded->num_levels &&
         loaded->mission_seed == gs->mission_seed &&
@@ -20135,6 +20164,93 @@ static void captive_render_orbit_view(const GameState *gs, uint32_t *pixels) {
     captive_draw_navigation_panel_line(pixels, 190, label, 0xFFFFFF44u);
 }
 
+/* Compose the same navigation views for display and save previews. */
+static void captive_render_holomap_view(const GameState *gs, uint32_t *pixels) {
+    if (!gs || !pixels) return;
+    /* Compose the native point layers over the reference frame. */
+    memset(pixels, 0, CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT * sizeof(*pixels));
+    if (captive_live_session_active && captive_dos_memory_active)
+        (void)captive_dos_runtime_render(
+            captive_dos_memory, DOS_VGA_MEMORY_SIZE,
+            captive_dos_ds_segment, captive_dos_source_bank_segment,
+            pixels, CAPTIVE_ORIGINAL_WIDTH,
+            CAPTIVE_ORIGINAL_HEIGHT);
+    else
+        holamap_render(&captive_holamap, pixels,
+                       CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    if (!captive_live_session_active)
+        holamap_render_flight_markers(&captive_holamap, &captive_flight_style,
+            NULL, pixels, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    if (!captive_live_session_active && !captive_native_reveal.active) {
+        draw_simple_text(pixels, CAPTIVE_ORIGINAL_WIDTH,
+            CAPTIVE_ORIGINAL_HEIGHT, 183, 161,
+            captive_probe_dungeon_overlay ? _("Space: drop") : _("Tab: select"), 0xffccccccu, 1);
+        captive_draw_native_navigation_controls(pixels, true, false);
+        if (!captive_probe_dungeon_overlay) {
+            captive_draw_native_route_hint(pixels, false);
+        }
+    }
+    if (!captive_live_session_active && !captive_native_reveal.active &&
+        !captive_probe_dungeon_overlay && captive_probe_droid < 0)
+        captive_draw_native_chip_button(pixels, gs);
+    if (!captive_touch_pause_enabled() && !captive_live_session_active &&
+        !captive_native_reveal.active && !captive_probe_dungeon_overlay)
+        captive_draw_holomap_shortcuts(pixels);
+    if (!captive_live_session_active && captive_native_reveal.active)
+        holamap_render_probe_reveal(&captive_holamap, &captive_native_reveal,
+            &captive_reveal_style, pixels,
+            CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    if (!captive_live_session_active && captive_native_reveal.active)
+        draw_centered(pixels, CAPTIVE_ORIGINAL_WIDTH,
+            CAPTIVE_ORIGINAL_HEIGHT, 190, _("Esc: finish reveal"), 0xFFFFFF44u, 1);
+    if (!captive_live_session_active && !captive_native_reveal.active &&
+        captive_probe_droid < 0)
+        captive_draw_selected_target(pixels);
+    if (captive_holomap_status_available(gs)) {
+        uint16_t route;
+        captive_draw_navigation_panel_line(pixels, 190,
+            holamap_route_point_under_cursor(&captive_holamap, &route)
+                ? _("Click: ORBIT") : _("Click: browse routes"), 0xffffff44u);
+    }
+    if (captive_probe_droid >= 0) {
+        char probe_hint[80];
+        snprintf(probe_hint, sizeof(probe_hint),
+                 captive_probe_dungeon_overlay ? _("Droid %d slot %d: Tab select") :
+                     _("Droid %d slot %d: drag to map, Tab select"),
+                 droid_ui_party_slot(gs, captive_probe_droid) + 1,
+                 captive_probe_slot + 1);
+        uint32_t border = captive_probe_dragging ? 0xFFFFFFFFu : 0xFF887722u;
+        draw_rect(pixels, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                  12, 174, 296, 1, border);
+        draw_rect(pixels, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                  12, 196, 296, 1, border);
+        draw_centered(pixels, CAPTIVE_ORIGINAL_WIDTH,
+                      CAPTIVE_ORIGINAL_HEIGHT, 179,
+                      probe_hint, 0xFFFFFF44u, 1);
+        draw_centered(pixels, CAPTIVE_ORIGINAL_WIDTH,
+                      CAPTIVE_ORIGINAL_HEIGHT, 190,
+                      captive_probe_dungeon_overlay ? _("Space/click drop, Esc return") :
+                          _("Space/click drop, Esc cancel"), 0xFFFFFF44u, 1);
+    } else if (captive_probe_dungeon_overlay && !captive_native_reveal.active) {
+        draw_centered(pixels, CAPTIVE_ORIGINAL_WIDTH,
+                      CAPTIVE_ORIGINAL_HEIGHT, 190,
+                      _("Tap/Esc: return to dungeon"), 0xFFFFFF44u, 1);
+    }
+    /* Native hit targets stay visible over the reference frame. */
+}
+
+static void captive_render_flight_view(uint32_t *pixels) {
+    if (!pixels) return;
+    memset(pixels, 0, CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT * sizeof(*pixels));
+    holamap_render(&captive_holamap, pixels, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    holamap_render_flight_markers(&captive_holamap, &captive_flight_style,
+        &captive_native_flight, pixels, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    captive_draw_native_navigation_controls(pixels, false, false);
+    draw_simple_text(pixels, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+        64, 179, "FLIGHT PATH SET", 0xFF00FF00u, 1);
+    captive_draw_native_cancel_button(pixels);
+}
+
 int main(int argc, char *argv[]) {
     static char default_data_path[512];
     get_default_data_path(default_data_path, sizeof(default_data_path));
@@ -22771,6 +22887,15 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 233u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 233u && gs.mode == STATE_SPACE_FLIGHT) {
+                char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+                if (quicksave_slot >= 0)
+                    snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
+                else snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+                if (!save_path_for_read(app_save_directory, leaf, path, sizeof(path)) ||
+                    !captive_check_navigation_preview(&gs, path)) {
+                    fprintf(stderr, "Native flight save preview differs from current view\n");
+                    running = false; exit_status = 1; break;
+                }
                 if (!captive_native_flight_active ||
                     !captive_flight_states_equal(&captive_flow_saved_flight,
                                                   &captive_native_flight) ||
@@ -30352,76 +30477,7 @@ int main(int argc, char *argv[]) {
                 break;
 
             case STATE_HOLAMAP: {
-                /* Compose the native point layers over the reference frame. */
-                memset(framebuffer, 0, sizeof(framebuffer));
-                if (captive_live_session_active && captive_dos_memory_active)
-                    (void)captive_dos_runtime_render(
-                        captive_dos_memory, DOS_VGA_MEMORY_SIZE,
-                        captive_dos_ds_segment, captive_dos_source_bank_segment,
-                        framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                        CAPTIVE_ORIGINAL_HEIGHT);
-                else
-                    holamap_render(&captive_holamap, framebuffer,
-                                   CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
-                if (!captive_live_session_active)
-                    holamap_render_flight_markers(&captive_holamap, &captive_flight_style,
-                        NULL, framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
-                if (!captive_live_session_active && !captive_native_reveal.active) {
-                    draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                        CAPTIVE_ORIGINAL_HEIGHT, 183, 161,
-                        captive_probe_dungeon_overlay ? _("Space: drop") : _("Tab: select"), 0xffccccccu, 1);
-                    captive_draw_native_navigation_controls(framebuffer, true, false);
-                    if (!captive_probe_dungeon_overlay) {
-                        captive_draw_native_route_hint(framebuffer, false);
-                    }
-                }
-                if (!captive_live_session_active && !captive_native_reveal.active &&
-                    !captive_probe_dungeon_overlay && captive_probe_droid < 0)
-                    captive_draw_native_chip_button(framebuffer, &gs);
-                if (!captive_touch_pause_enabled() && !captive_live_session_active &&
-                    !captive_native_reveal.active && !captive_probe_dungeon_overlay)
-                    captive_draw_holomap_shortcuts(framebuffer);
-                if (!captive_live_session_active && captive_native_reveal.active)
-                    holamap_render_probe_reveal(&captive_holamap, &captive_native_reveal,
-                        &captive_reveal_style, framebuffer,
-                        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
-                if (!captive_live_session_active && captive_native_reveal.active)
-                    draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                        CAPTIVE_ORIGINAL_HEIGHT, 190, _("Esc: finish reveal"), 0xFFFFFF44u, 1);
-                if (!captive_live_session_active && !captive_native_reveal.active &&
-                    captive_probe_droid < 0)
-                    captive_draw_selected_target(framebuffer);
-                if (captive_holomap_status_available(&gs)) {
-                    uint16_t route;
-                    captive_draw_navigation_panel_line(framebuffer, 190,
-                        holamap_route_point_under_cursor(&captive_holamap, &route)
-                            ? _("Click: ORBIT") : _("Click: browse routes"), 0xffffff44u);
-                }
-                if (captive_probe_droid >= 0) {
-                    char probe_hint[80];
-                    snprintf(probe_hint, sizeof(probe_hint),
-                             captive_probe_dungeon_overlay ? _("Droid %d slot %d: Tab select") :
-                                 _("Droid %d slot %d: drag to map, Tab select"),
-                             droid_ui_party_slot(&gs, captive_probe_droid) + 1,
-                             captive_probe_slot + 1);
-                    uint32_t border = captive_probe_dragging ? 0xFFFFFFFFu : 0xFF887722u;
-                    draw_rect(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
-                              12, 174, 296, 1, border);
-                    draw_rect(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
-                              12, 196, 296, 1, border);
-                    draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                                  CAPTIVE_ORIGINAL_HEIGHT, 179,
-                                  probe_hint, 0xFFFFFF44u, 1);
-                    draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                                  CAPTIVE_ORIGINAL_HEIGHT, 190,
-                                  captive_probe_dungeon_overlay ? _("Space/click drop, Esc return") :
-                                      _("Space/click drop, Esc cancel"), 0xFFFFFF44u, 1);
-                } else if (captive_probe_dungeon_overlay && !captive_native_reveal.active) {
-                    draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                                  CAPTIVE_ORIGINAL_HEIGHT, 190,
-                                  _("Tap/Esc: return to dungeon"), 0xFFFFFF44u, 1);
-                }
-                /* Native hit targets stay visible over the reference frame. */
+                captive_render_holomap_view(&gs, framebuffer);
                 break;
             }
 
@@ -30434,19 +30490,7 @@ int main(int argc, char *argv[]) {
                             framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                             CAPTIVE_ORIGINAL_HEIGHT);
                     else if (captive_native_flight_active) {
-                        /* CFDE plots the live ship and the initial destination
-                         * on the holomap while the route is in transit. */
-                        holamap_render(&captive_holamap, framebuffer,
-                                       CAPTIVE_ORIGINAL_WIDTH,
-                                       CAPTIVE_ORIGINAL_HEIGHT);
-                        holamap_render_flight_markers(&captive_holamap, &captive_flight_style,
-                            &captive_native_flight, framebuffer,
-                            CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
-                        captive_draw_native_navigation_controls(framebuffer, false, false);
-                        draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                                         CAPTIVE_ORIGINAL_HEIGHT, 64, 179,
-                                         "FLIGHT PATH SET", 0xFF00FF00, 1);
-                        captive_draw_native_cancel_button(framebuffer);
+                        captive_render_flight_view(framebuffer);
                     }
                 } else {
                     space_flight_render(&gs, &starfield, framebuffer,
