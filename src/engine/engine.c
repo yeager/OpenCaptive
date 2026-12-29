@@ -917,7 +917,7 @@ CaptivePickupResult game_state_captive_collect_floor_item(GameState *gs) {
                 bool restore_mark = drop->restore_mark;
                 uint8_t carried_id = captive_carried_record_item(drop->raw);
                 if (carried_id) droid->items[slot] = carried_id;
-                else if (drop->raw[1] && drop->raw[1] <= 24u)
+                else if (captive_floor_record_supported(drop->raw))
                     memcpy(droid->captive_components[slot], drop->raw, 4u);
                 else return CAPTIVE_PICKUP_UNAVAILABLE;
                 memmove(drop, drop + 1, (gs->captive_floor_component_count - i - 1u) * sizeof(*drop));

@@ -2274,6 +2274,19 @@ static void test_native_carried_disable_drop(void) {
         probe |= receiver->items[i] == ITEM_ID_PLANET_PROBE;
     }
     assert(probe && clipboard && !gs.captive_floor_component_count && cell->captive_code == 0x20u);
+    /* A catalogue item with extra packed data must survive pickup and another
+     * disable without being converted to a lossy UI ID. */
+    const uint8_t packed_item[4] = {0x21u, 91u, 0x52u, 0x88u};
+    disabled->captive_drop_resolved = false;
+    memcpy(disabled->captive_components[2], packed_item, 4u);
+    combat_captive_resolve_disabled(&gs);
+    assert(!disabled->captive_components[2][1] && gs.captive_floor_component_count == 1u);
+    assert(memcmp(gs.captive_floor_components[0].raw, packed_item, 4u) == 0);
+    assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
+    bool packed_found = false;
+    for (unsigned i = 0u; i < 10u; ++i)
+        packed_found |= memcmp(receiver->captive_components[i], packed_item, 4u) == 0;
+    assert(packed_found && !gs.captive_floor_component_count);
     /* A blocked placement retains both the carried and installed records. */
     disabled->captive_drop_resolved = false;
     disabled->items[2] = ITEM_ID_DROID_CHIP;

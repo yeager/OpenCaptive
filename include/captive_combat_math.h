@@ -423,9 +423,13 @@ static inline bool captive_combat_component_target(
     if (!raw || !scales || !steps || !random || !scratch || !target) return false;
     uint16_t next = *random, cached[CAPTIVE_COMBAT_SLOT_COUNT] = {0};
     uint8_t staged[16], current;
-    for (unsigned i = 0u; i < CAPTIVE_COMBAT_SLOT_COUNT; ++i)
-        if (raw[i][1] && !captive_combat_slot_cache(raw[i], scales, &cached[i], &current))
+    for (unsigned i = 0u; i < CAPTIVE_COMBAT_SLOT_COUNT; ++i) {
+        /* Catalogue items in UI slots have no installed condition. */
+        if (raw[i][1] > 113u) return false;
+        if (raw[i][1] && raw[i][1] <= 24u &&
+            !captive_combat_slot_cache(raw[i], scales, &cached[i], &current))
             return false;
+    }
     for (unsigned i = 0u; i < 16u; ++i) staged[i] = scratch[i];
     uint8_t start = captive_combat_component_start(&next, staged);
     uint8_t slot = captive_combat_select_slot(cached, steps, step_count, start);

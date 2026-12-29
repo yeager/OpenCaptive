@@ -4269,3 +4269,12 @@ deterministic gate. It does not establish parity for nested passage redraws
 or unrepresented carried slots. Run
 `python3 tools/verify_captive_disable_drop.py CAPPO_EXE` with the local
 executable. No executable bytes are written to the repository.
+
+Packed catalogue records with additional fields now retain all four bytes
+when collected into a native inventory slot. They contribute catalogue
+weight, are excluded from installed-component damage selection, and are
+placed in forward slot order on disable. Floor saves accept these records.
+The local disable verifier additionally compares 500 mixed packed catalogue
+and installed sequences against CAPPO. The native UI still has ten shared
+slots, so this does not establish support for all 23 carried slots or every
+item's use action. Nested passage redraw parity remains open.

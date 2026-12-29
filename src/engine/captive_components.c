@@ -28,7 +28,7 @@ static void captive_check_disabled_current(Droid *droid, const uint8_t *current_
     uint16_t cached = 0u;
     uint8_t current = 0u;
     if (current_override) current = *current_override;
-    else if (droid->captive_components[1][1] &&
+    else if (droid->captive_components[1][1] && droid->captive_components[1][1] <= 24u &&
         !captive_combat_slot_cache(droid->captive_components[1],
             captive_component_scales, &cached, &current)) return;
     uint32_t energy = droid->energy > 0 ? (uint32_t)(uint16_t)droid->energy << 8u : 0u;
@@ -90,7 +90,8 @@ bool combat_captive_damage_component(Droid *droid, unsigned start, uint16_t dama
     uint8_t current[CAPTIVE_COMBAT_SLOT_COUNT] = {0};
     for (unsigned i = 0; i < CAPTIVE_COMBAT_SLOT_COUNT; ++i) {
         const uint8_t *raw = droid->captive_components[i];
-        if (raw[1] && !captive_combat_slot_cache(raw, captive_component_scales,
+        if (raw[1] > 113u) return false;
+        if (raw[1] && raw[1] <= 24u && !captive_combat_slot_cache(raw, captive_component_scales,
                                                  &cached[i], &current[i]))
             return false;
     }
@@ -188,9 +189,18 @@ bool combat_captive_movement_delay(const GameState *gs, unsigned *delay) {
         for (unsigned i = 0u; i < sizeof(droid->weapons); ++i)
             if (droid->weapons[i]) return false;
         carried[d] = weight;
-        for (unsigned i = 0u; i < 10u; ++i)
-            capacity[d] = (uint16_t)(capacity[d] + captive_combat_component_weight(
-                droid->captive_components[i], captive_weight_classes));
+        for (unsigned i = 0u; i < 10u; ++i) {
+            const uint8_t *raw = droid->captive_components[i];
+            if (raw[1] > 24u) {
+                uint16_t item_weight;
+                if (!captive_combat_catalogue_weight(raw, captive_catalogue_weights,
+                                                     95u, &item_weight)) return false;
+                carried[d] = (uint16_t)(carried[d] + item_weight);
+            } else {
+                capacity[d] = (uint16_t)(capacity[d] + captive_combat_component_weight(
+                    raw, captive_weight_classes));
+            }
+        }
         if (droid->captive_disabled) continue;
         ++active;
         uint16_t cached;
@@ -359,7 +369,9 @@ bool combat_captive_drop_inventory_component(GameState *gs, unsigned index, unsi
     uint8_t prepared[4];
     memcpy(prepared, droid->captive_components[slot], sizeof(prepared));
     uint32_t energy = ((uint32_t)(uint16_t)droid->energy << 8u) | droid->captive_energy_fraction;
-    if (!captive_combat_prepare_transfer(prepared, captive_component_scales, energy) ||
+    if ((prepared[1] <= 24u &&
+         !captive_combat_prepare_transfer(prepared, captive_component_scales, energy)) ||
+        !captive_floor_record_supported(prepared) ||
         !captive_place_component(gs, prepared)) return false;
     memset(droid->captive_components[slot], 0, sizeof(prepared));
     captive_check_disabled(droid);
@@ -380,13 +392,18 @@ void combat_captive_resolve_disabled(GameState *gs) {
         bool placed = true;
         for (unsigned n = 0u; n < sizeof(droid->items); ++n) {
             uint8_t *id = &droid->items[n];
-            if (!*id) continue;
             uint8_t raw[4];
-            if (!captive_carried_item_record(*id, raw) || !captive_place_component(gs, raw)) {
+            uint8_t *packed = droid->captive_components[n];
+            if (!*id && packed[1] <= 24u) continue;
+            bool valid = *id ? captive_carried_item_record(*id, raw) :
+                               captive_floor_record_supported(packed);
+            if (!*id) memcpy(raw, packed, 4u);
+            if (!valid || !captive_place_component(gs, raw)) {
                 placed = false;
                 break;
             }
-            *id = 0u;
+            if (*id) *id = 0u;
+            else memset(packed, 0, 4u);
         }
         if (!placed) continue;
         for (unsigned n = CAPTIVE_COMBAT_SLOT_COUNT; n > 0; --n) {

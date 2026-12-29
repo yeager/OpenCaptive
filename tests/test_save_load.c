@@ -172,6 +172,10 @@ static void test_carried_floor_round_trip(void) {
     assert(loaded.captive_floor_components[0].raw[1] == 91u);
     assert(loaded.captive_floor_components[1].raw[1] == 93u);
     saved.captive_floor_components[1].raw[2] = 1u;
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.captive_floor_components[1].raw[2] == 1u);
+    saved.captive_floor_components[1].raw[1] = 114u;
     assert(!save_game(&saved, &creatures, &puzzles, save_path));
 }
 

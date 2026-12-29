@@ -138,6 +138,39 @@ int run(const uint8_t *module, size_t size, uint8_t *items, uint8_t *raw,
                 bytes(actual_raw) != expected_raw or bytes(actual_ids) != bytes(expected_ids)):
                 raise AssertionError(f"disable/drop mismatch in case {case}, limit={limit[0]}")
         print("500 CAPPO disable/drop sequences matched, including rejected placements")
+        for case in range(500):
+            records = [bytes((rng.randrange(256), rng.randrange(25, 114),
+                              rng.randrange(256), rng.randrange(256))) if rng.randrange(2)
+                       else bytes((0, rng.randrange(1, 25), rng.randrange(256), rng.randrange(256)))
+                       for _ in range(10)]
+            carried = [r if r[1] > 24 else bytes(4) for r in records]
+            installed = [r if r[1] <= 24 else bytes(4) for r in records]
+            address = 0x30000 + record
+            cpu.mem_write(address, bytes(0x10e))
+            cpu.mem_write(address + 0x36, b"".join(carried))
+            cpu.mem_write(address + 0x96, b"".join(installed))
+            for slot, raw_record in enumerate(installed):
+                if raw_record[1]:
+                    call(0x5d46, record + 0x96 + 4*slot, record)
+            energy = rng.randrange(0x1000000)
+            limit[0] = rng.randrange(21)
+            cpu.mem_write(address + 0x2a, energy.to_bytes(4, "little"))
+            attempts.clear()
+            call(0x835a, 0, record)
+            count = min(len(attempts), limit[0])
+            expected = []
+            for slot in range(10):
+                a = bytes(cpu.mem_read(address + 0x36 + 4*slot, 4))
+                b = bytes(cpu.mem_read(address + 0x96 + 4*slot, 4))
+                expected.append(a if a[1] else b)
+            actual = (ctypes.c_uint8 * 40).from_buffer_copy(b"".join(records))
+            items = (ctypes.c_uint8 * 10)()
+            drops = (ctypes.c_uint8 * 80)()
+            result = run(module, len(image), items, actual, energy, limit[0], drops)
+            if (result != count or bytes(drops[:4*count]) != b"".join(attempts[:count]) or
+                bytes(actual) != b"".join(expected)):
+                raise AssertionError(f"packed carried mismatch in case {case}")
+        print("500 packed catalogue and installed record sequences matched")
 
 
 if __name__ == "__main__":

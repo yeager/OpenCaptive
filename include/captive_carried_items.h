@@ -32,7 +32,7 @@ static inline uint8_t captive_carried_record_item(const uint8_t raw[4]) {
 }
 
 static inline bool captive_floor_record_supported(const uint8_t raw[4]) {
-    return raw && raw[1] && (raw[1] <= 24u || captive_carried_record_item(raw));
+    return raw && raw[1] && raw[1] <= 113u;
 }
 
 #endif
