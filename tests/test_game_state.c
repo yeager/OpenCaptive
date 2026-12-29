@@ -2869,7 +2869,7 @@ static void test_native_component_damage(void) {
                                               .runtime = &runtime, .party = &party};
             hit.droids[0] = droid;
             rewards.party[0].xp = 12u;
-            assert(captive_placement_party_hit(&hit, 0u, 0x0404u, &rewards));
+            assert(captive_placement_party_hit(&hit, 0u, 0x0404u, 0u, 0u, &rewards));
             assert(hit.droids[0].xp == rewards.party[0].xp && rewards.party[0].xp > 12u);
             assert(runtime.combat_random != 123u);
             free(hit_module);

@@ -4506,3 +4506,16 @@ Run `python3 tools/verify_captive_party_strength.py LOCAL_CAPPO` to compare
 the distribution against 8933 with component calls intercepted. The check
 covers 5,120 cases and verifies strength inputs, including overflow. Component
 mutation and nested death effects remain separate verification concerns.
+
+### Source-aware party component hits
+
+CAPPO 8C3D reads its strength shift, forced-hit flag and scratch selection
+from the attacking record before 8B13 selects the target droid. Placement
+and passage hits now pass those source bytes through to the component
+handler. The special 5354 path supplies its own source template as well.
+
+Run `python3 tools/verify_captive_party_components.py LOCAL_CAPPO` with
+Unicorn to compare the live party adapter with 8933 and 8C3D. The comparison
+checks packed slots, XP, random state, the forced flag and disabled status.
+It intercepts drawing and defers cases entering the 835A disable continuation.
+The generated fixtures use active droids with valid second components.

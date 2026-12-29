@@ -283,7 +283,7 @@ typedef struct {
     /* Optional live 8933 party-hit handler. The caller stages its state
      * until the complete placement pass succeeds. */
     bool (*party_hit)(void *context, uint8_t selector, uint16_t damage_word,
-                      CaptiveDeathRewards *rewards);
+                      uint8_t source_type, uint8_t source_variant, CaptiveDeathRewards *rewards);
     void *party_hit_context;
 } CaptivePlacementPassages;
 /* Execute the 98E8/985C passage redraw at an existing map position.

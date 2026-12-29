@@ -747,7 +747,10 @@ static bool captive_bridge_step_special(GameState *gs, CaptiveDungeonBridge *bri
             !captive_cappo_party_selection(module, size, party.facing, party.order,
                 module[selector_at] & 15u, party.inactive_mask, order, &matches))
             return false;
-        if (matches && !captive_placement_party_hit(&party_hit, module[selector_at] & 15u, 0x1019u, &rewards))
+        size_t source = 0x0e3fu * 16u + 0x9c5au;
+        if (matches && (size <= source + 3u ||
+            !captive_placement_party_hit(&party_hit, module[selector_at] & 15u, 0x1019u,
+                                        module[source + 2u], module[source + 3u], &rewards)))
             return false;
         /* 8933 returns zero after processing matches and FFFF otherwise. */
         staged.special_selector_mode = true;

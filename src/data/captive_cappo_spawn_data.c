@@ -661,7 +661,7 @@ static bool placement_matched_party_effect(CaptiveCappoPlacementSlots *slots, si
                                       ((unsigned)record[7] << 8u));
     if (passages && passages->party_hit &&
         !passages->party_hit(passages->party_hit_context, module[table + index] & 15u,
-                             damage_word, passages->death_rewards)) return false;
+                             damage_word, record[2], record[3], passages->death_rewards)) return false;
     record[5] = (uint8_t)((flags & 0xE0u) | module[table + index]);
     /* 4EA3 returns directly for 6Dh/6Eh after the initial countdown. */
     if (record[2] == 0x6du || record[2] == 0x6eu) {
@@ -1007,15 +1007,17 @@ uint16_t captive_cappo_passage_damage_word(uint16_t depth, uint8_t random_high) 
  * calls. The live handler stages component changes with the outer scan. */
 static bool placement_passage_party_effect(const uint8_t *module, size_t size,
     const CaptivePlacementParty *party, const CaptivePlacementPassages *passages,
-    uint8_t selector) {
+    uint8_t selector, unsigned template_offset) {
     uint8_t order[4], matches;
     if (!party || party->facing >= 4u || !passages ||
         !captive_cappo_party_selection(module, size, party->facing,
             party->order, selector, party->inactive_mask, order, &matches)) return false;
     if (!matches) return true;
+    size_t source = 0x0e3fu * 16u + template_offset;
+    if (source + 3u >= size) return false;
     uint16_t damage = captive_cappo_passage_damage_word(passages->depth, passages->random_high);
     return passages->party_hit && passages->party_hit(passages->party_hit_context, selector,
-                                                     damage, passages->death_rewards);
+        damage, module[source + 2u], module[source + 3u], passages->death_rewards);
 }
 
 /* 98E8 selects a neighbour by byte subtraction, testing X first. */
@@ -1035,7 +1037,7 @@ static bool placement_passage_neighbour_clear(const uint8_t *module, size_t size
     uint16_t neighbour = (uint16_t)(((unsigned)ny << 8u) | nx);
     uint8_t selector = module[table + 8u + (unsigned)direction] & 15u;
     if (party->position == neighbour)
-        return placement_passage_party_effect(module, size, party, passages, selector);
+        return placement_passage_party_effect(module, size, party, passages, selector, 0x9c88u);
     if (!placement_group_lookup(module, size, passages, neighbour, selector, header)) return false;
     return true;
 }
@@ -1094,7 +1096,7 @@ static bool placement_open_passage(CaptiveCappoPlacementSlots *slots, size_t off
     size_t neighbour_header = SIZE_MAX, source_header = SIZE_MAX;
     if (party->position == position) {
         if (!placement_passage_party_effect(module, size, party, passages,
-                                            module[data + 0x9c79u] & 15u)) return false;
+                                            module[data + 0x9c79u] & 15u, 0x9c74u)) return false;
     } else if (!placement_passage_neighbour_clear(module, size, party, passages,
                                                    (uint8_t)x, (uint8_t)y,
                                                    &neighbour_header)) return false;

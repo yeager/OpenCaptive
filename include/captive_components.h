@@ -17,6 +17,9 @@ bool combat_captive_apply_component_hit(Droid *droid, uint16_t strength,
     uint16_t *random, const uint8_t scratch[16]);
 bool combat_captive_apply_component_hit_pending(Droid *droid, uint16_t strength,
     uint16_t *random, const uint8_t scratch[16], bool *forced_disable);
+bool combat_captive_apply_component_hit_source(Droid *droid, uint16_t strength,
+    uint16_t *random, const uint8_t scratch[16], bool *forced_disable,
+    uint8_t source_type, uint8_t source_variant);
 void combat_captive_sync_energy(Droid *droid);
 /* Update the packed energy record without triggering the 8D69 damage check. */
 void combat_captive_store_energy(Droid *droid);

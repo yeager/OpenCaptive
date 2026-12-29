@@ -7,14 +7,21 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct { unsigned calls; uint8_t selector; uint16_t damage; bool accept; } HitCheck;
+typedef struct {
+    unsigned calls;
+    uint8_t selector, source_type, source_variant;
+    uint16_t damage;
+    bool accept;
+} HitCheck;
 static bool check_party_hit(void *context, uint8_t selector, uint16_t damage,
-    CaptiveDeathRewards *rewards) {
+    uint8_t source_type, uint8_t source_variant, CaptiveDeathRewards *rewards) {
     if (rewards) ++rewards->party[0].xp;
     HitCheck *check = context;
     ++check->calls;
     check->selector = selector;
     check->damage = damage;
+    check->source_type = source_type;
+    check->source_variant = source_variant;
     return check->accept;
 }
 
@@ -33,6 +40,10 @@ int main(void) {
         module[data + 0x1001u] = 2u;
         module[data + 0x9c7eu] = 1u;
         module[data + 0x9c86u] = 1u;
+        module[data + 0x9c74u + 2u] = 0x67u;
+        module[data + 0x9c74u + 3u] = 4u;
+        module[data + 0x9c88u + 2u] = 0x68u;
+        module[data + 0x9c88u + 3u] = 7u;
         uint8_t groups[] = {0x82u, 0x88u, 0x81u, 0x88u};
         CaptivePassageRecord bank[4] = {{0xffffu}, {0xffffu}, {0xffffu}, {0xffffu}};
         CaptiveDeathRewards rewards = {0};
@@ -53,6 +64,8 @@ int main(void) {
             assert(!captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
                 module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &effects));
             assert(hit.calls == 1u && hit.selector == neighbour && hit.damage == 0xad3eu);
+            assert(hit.source_type == (neighbour ? 0x68u : 0x67u));
+            assert(hit.source_variant == (neighbour ? 7u : 4u));
             assert(rewards.party[0].xp == neighbour);
             assert(map[12 * 64 + 20] == 0x22u && !memcmp(slots.slots + 248u, record, 8u));
             hit.accept = true;
@@ -554,7 +567,7 @@ int main(void) {
         HitCheck hit = {.accept = false};
         CaptivePlacementPassages effects = {.records = bank, .party_hit = check_party_hit,
                                              .party_hit_context = &hit};
-        const uint8_t selected_hit[8] = {4, 3, 0x70, 0, 0, 5, 4, 0};
+        const uint8_t selected_hit[8] = {4, 3, 0x70, 9, 0, 5, 4, 0};
         memset(slots.slots, 0x80, sizeof(slots.slots));
         slots.cursor = 240u;
         module[data + 0xa15fu] = 0x6fu; /* appended redraw skips selection */
@@ -564,6 +577,7 @@ int main(void) {
         assert(!captive_cappo_placement_expire_pass_with_passages(&slots, 0, &offset,
             module, size, map, sizeof(map), 3, NULL, NULL, NULL, &party, &effects));
         assert(hit.calls == 1u && hit.selector == 10u && hit.damage == 3u);
+        assert(hit.source_type == 0x70u && hit.source_variant == 9u);
         assert(!memcmp(slots.slots, selected_hit, sizeof(selected_hit)));
         hit.accept = true;
         assert(captive_cappo_placement_expire_pass_with_passages(&slots, 0, &offset,

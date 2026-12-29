@@ -113,6 +113,14 @@ bool combat_captive_apply_component_hit(Droid *droid, uint16_t strength,
 
 bool combat_captive_apply_component_hit_pending(Droid *droid, uint16_t strength,
     uint16_t *random, const uint8_t scratch[16], bool *forced_disable) {
+    if (!droid) return false;
+    return combat_captive_apply_component_hit_source(droid, strength, random, scratch,
+        forced_disable, (uint8_t)droid->name[2], (uint8_t)droid->name[3]);
+}
+
+bool combat_captive_apply_component_hit_source(Droid *droid, uint16_t strength,
+    uint16_t *random, const uint8_t scratch[16], bool *forced_disable,
+    uint8_t source_type, uint8_t source_variant) {
     if (!captive_components_configured || !droid || !random || !scratch || !forced_disable ||
         !droid->captive_components_valid || !droid->chip_installed ||
         droid->captive_disabled || droid->energy < 0 || droid->energy > UINT16_MAX ||
@@ -128,14 +136,14 @@ bool combat_captive_apply_component_hit_pending(Droid *droid, uint16_t strength,
                       droid->captive_energy_fraction;
     uint8_t second_current;
     bool rolled;
-    unsigned shift = droid->name[2] == 'n' ? captive_component_shift_n : captive_component_shift;
+    unsigned shift = source_type == 'n' ? captive_component_shift_n : captive_component_shift;
     strength = (uint16_t)(strength >> shift);
     bool applied = captive_combat_component_apply(droid->captive_components, captive_component_scales,
         captive_component_steps, sizeof(captive_component_steps), (uint8_t)droid->name[0],
         droid->character_values[1], strength, energy, random, staged_scratch, &droid->xp,
         &second_current, &rolled);
     if (applied) {
-        if (droid->name[2] == 'h') *forced_disable = true;
+        if (source_type == 'h') *forced_disable = true;
         if (rolled && *forced_disable) {
             second_current = 0u;
             *forced_disable = false;

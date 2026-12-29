@@ -17,7 +17,7 @@ typedef struct {
 
 /* The caller owns the staged runtime, party and droids until commit. */
 bool captive_placement_party_hit(void *context, uint8_t selector, uint16_t damage_word,
-    CaptiveDeathRewards *rewards);
+    uint8_t source_type, uint8_t source_variant, CaptiveDeathRewards *rewards);
 void captive_placement_commit_party(GameState *gs, const CaptivePlacementPartyHit *hit,
     const CaptiveDeathRewards *rewards, CreatureList *actors);
 

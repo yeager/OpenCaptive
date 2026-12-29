@@ -192,11 +192,12 @@ bool combat_materialize_captive_group(CreatureList *cl,
 /* 8933 calls 8C3D for each matching active droid. All writes here are
  * staged by the scan, including the component random stream. */
 bool captive_placement_party_hit(void *context, uint8_t selector, uint16_t damage_word,
-    CaptiveDeathRewards *rewards) {
+    uint8_t source_type, uint8_t source_variant, CaptiveDeathRewards *rewards) {
     CaptivePlacementPartyHit *hit = context;
     uint8_t order[4], matches;
     const size_t scratch = 0x0e3fu * 16u + 0xa4c5u;
-    if (!hit || !hit->module || !rewards || !captive_cappo_party_selection(hit->module, hit->module_size,
+    if (!hit || !hit->module || !hit->party || !hit->runtime || !rewards ||
+        !captive_cappo_party_selection(hit->module, hit->module_size,
             hit->party->facing, hit->party->order, selector, hit->party->inactive_mask,
             order, &matches)) return false;
     unsigned count = 0u;
@@ -207,12 +208,11 @@ bool captive_placement_party_hit(void *context, uint8_t selector, uint16_t damag
         if (!(matches & (1u << i))) continue;
         Droid *d = &hit->droids[i];
         d->xp = rewards->party[i].xp;
-        size_t block = scratch + captive_combat_scratch_offset((uint8_t)d->name[2],
-                                                               (uint8_t)d->name[3]);
+        size_t block = scratch + captive_combat_scratch_offset(source_type, source_variant);
         if (block > hit->module_size || hit->module_size - block < 16u ||
-            !combat_captive_apply_component_hit_pending(d, strength,
+            !combat_captive_apply_component_hit_source(d, strength,
                 &hit->runtime->combat_random, hit->module + block,
-                &hit->runtime->forced_component_disable)) return false;
+                &hit->runtime->forced_component_disable, source_type, source_variant)) return false;
         rewards->party[i].xp = d->xp;
         if (d->captive_disabled) {
             hit->party->inactive_mask |= (uint8_t)(1u << i);
