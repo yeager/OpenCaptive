@@ -1,4 +1,5 @@
 #include "captive_data.h"
+#include "captive_carried_items.h"
 #include "game_state.h"
 #include "inventory.h"
 #include <string.h>
@@ -45,14 +46,23 @@ bool captive_droid_initialize_character(Droid *droid, const char *name) {
     return true;
 }
 
+bool captive_droid_chip_available(const Droid *droid, unsigned slot) {
+    if (!droid || droid->chip_installed) return false;
+    if (slot < sizeof(droid->items))
+        return droid->items[slot] == ITEM_ID_DROID_CHIP;
+    slot -= (unsigned)sizeof(droid->items);
+    return droid->captive_components_valid && slot < CAPTIVE_CARRIED_SLOT_COUNT &&
+           captive_carried_record_item(droid->captive_carried_extra[slot]) == ITEM_ID_DROID_CHIP;
+}
+
 bool captive_droid_connect_chip(Droid *droid, unsigned inventory_slot,
                                 const char *name) {
-    if (!droid || droid->chip_installed ||
-        inventory_slot >= sizeof(droid->items) ||
-        droid->items[inventory_slot] != ITEM_ID_DROID_CHIP)
-        return false;
+    if (!captive_droid_chip_available(droid, inventory_slot)) return false;
     if (!captive_droid_initialize_character(droid, name)) return false;
-    droid->items[inventory_slot] = 0;
+    if (inventory_slot < sizeof(droid->items))
+        droid->items[inventory_slot] = 0;
+    else
+        memset(droid->captive_carried_extra[inventory_slot - sizeof(droid->items)], 0, 4u);
     droid->chip_installed = true;
     return true;
 }

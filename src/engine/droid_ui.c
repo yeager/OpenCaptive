@@ -88,9 +88,11 @@ void droid_ui_select_droid(DroidUIState *ui, int droid_idx) {
 
 bool droid_ui_cancel_chip(DroidUIState *ui) {
     if (!ui || !ui->active || ui->chip_slot < 0 ||
-        ui->chip_slot >= 10) return false;
+        ui->chip_slot >= 10 + CAPTIVE_CARRIED_SLOT_COUNT) return false;
     ui->ui_mode = DROID_UI_INVENTORY;
-    ui->cursor = ui->chip_slot;
+    int slot = ui->chip_slot;
+    ui->inventory_page = slot < 10 ? 0 : 1 + (slot - 10) / 10;
+    ui->cursor = slot < 10 ? slot : (slot - 10) % 10;
     ui->chip_slot = -1;
     ui->entering_name = false;
     ui->name_entry[0] = '\0';
@@ -597,6 +599,13 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
             combat_captive_drop_carried_extra(gs, (unsigned)ui->droid_idx, slot);
         if (key == 0x0D && slot < CAPTIVE_CARRIED_SLOT_COUNT) {
             Droid *d = &gs->droids[ui->droid_idx];
+            if (captive_droid_chip_available(d, 10u + slot)) {
+                ui->chip_slot = (int)(10u + slot);
+                ui->ui_mode = DROID_UI_EQUIP;
+                ui->inventory_page = 0;
+                ui->cursor = 0;
+                return true;
+            }
             unsigned anchor = (unsigned)ui->inventory_anchor;
             if (!d->captive_components_valid || anchor >= 10u) return false;
             uint8_t *incoming = d->captive_carried_extra[slot];
@@ -672,8 +681,7 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
             /* Keep the pending chip transaction intact until the head
              * socket is selected or the player cancels it. */
             if (gs->game_type == GAME_CAPTIVE && ui->chip_slot >= 0) {
-                if (ui->chip_slot >= (int)sizeof(d->items) ||
-                    d->chip_installed || d->items[ui->chip_slot] != ITEM_ID_DROID_CHIP) {
+                if (!captive_droid_chip_available(d, (unsigned)ui->chip_slot)) {
                     ui->chip_slot = -1;
                     return false;
                 }

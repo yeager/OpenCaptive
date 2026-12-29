@@ -17107,6 +17107,13 @@ static int captive_native_unconnected_chip(const GameState *state, int *slot) {
                 return record;
             }
         }
+        for (unsigned j = 0; j < CAPTIVE_CARRIED_SLOT_COUNT; ++j) {
+            unsigned candidate = (unsigned)sizeof(state->droids[record].items) + j;
+            if (captive_droid_chip_available(&state->droids[record], candidate)) {
+                if (slot) *slot = (int)candidate;
+                return record;
+            }
+        }
     }
     return -1;
 }
@@ -27578,7 +27585,13 @@ int main(int argc, char *argv[]) {
                                 if (record >= 0) {
                                     gs.selected_droid = record;
                                     droid_ui_init(&droid_ui, record);
-                                    droid_ui.cursor = slot;
+                                    if (slot >= (int)sizeof(gs.droids[record].items)) {
+                                        int extra = slot - (int)sizeof(gs.droids[record].items);
+                                        droid_ui.inventory_page = 1 + extra / 10;
+                                        droid_ui.cursor = extra % 10;
+                                    } else {
+                                        droid_ui.cursor = slot;
+                                    }
                                     droid_ui.ui_mode = DROID_UI_INVENTORY;
                                     droid_ui.return_to_holomap = true;
                                     gs.mode = STATE_INVENTORY;

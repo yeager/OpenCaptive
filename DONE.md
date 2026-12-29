@@ -5800,3 +5800,8 @@ the footer and preservation of the party position.
 Power recovery now finds native batteries in both the first inventory page
 and the carried bank. The recovery footer opens the corresponding page and
 selects the battery. Tests cover using a battery from the last bank slot.
+
+Droid chip recovery also searches the carried bank. Selecting a chip there
+opens the head socket and name dialog without moving the packed record.
+Cancellation returns to the original page and slot. The UI test covers
+cancellation, a changed record and successful installation.

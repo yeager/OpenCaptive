@@ -106,6 +106,43 @@ static void test_captive_chip_name_commit_and_cancel(void) {
     assert(gs.droids[0].skill_levels[0] == 1 && gs.droids[0].skill_levels[1] == 1);
 }
 
+static void test_captive_carried_chip_transaction(void) {
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    Droid *d = &gs.droids[0];
+    d->captive_components_valid = true;
+    d->captive_carried_extra[22][1] = 99;
+    ItemDatabase db;
+    item_db_init(&db);
+    DroidUIState ui;
+    droid_ui_init(&ui, 0);
+    ui.ui_mode = DROID_UI_INVENTORY;
+    ui.inventory_page = 3;
+    ui.cursor = 2;
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(ui.chip_slot == 32 && ui.ui_mode == DROID_UI_EQUIP);
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(droid_ui_name_key(&ui, &gs, 0x1B));
+    assert(ui.inventory_page == 3 && ui.cursor == 2);
+    assert(d->captive_carried_extra[22][1] == 99 && !d->chip_installed);
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    d->captive_carried_extra[22][2] = 1;
+    assert(!droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(!d->chip_installed && d->captive_carried_extra[22][2] == 1);
+    d->captive_carried_extra[22][2] = 0;
+    ui.ui_mode = DROID_UI_INVENTORY;
+    ui.inventory_page = 3;
+    ui.cursor = 2;
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(!droid_ui_name_key(&ui, &gs, 0x0D));
+    assert(droid_ui_name_key(&ui, &gs, 'a'));
+    assert(droid_ui_name_key(&ui, &gs, 0x0D));
+    assert(d->chip_installed && d->captive_carried_extra[22][1] == 0);
+    assert(strcmp(d->name, "A") == 0);
+}
+
 static void test_captive_chip_drop_on_head(void) {
     static GameState gs;
     memset(&gs, 0, sizeof(gs));
@@ -791,6 +828,7 @@ int main(void) {
     test_captive_probe_holomap_handoff();
     test_droid_selector_clicks();
     test_captive_chip_name_commit_and_cancel();
+    test_captive_carried_chip_transaction();
     test_captive_chip_drop_on_head();
     test_captive_name_dialog_buttons();
     test_pending_chip_removed_before_socket_selection();

@@ -46,6 +46,7 @@ bool captive_droid_initialize_character(struct Droid *droid, const char *name);
 
 /* Commit the player's name and connect this droid's inventory chip. The
  * operation leaves the droid unchanged if the slot or name is invalid. */
+bool captive_droid_chip_available(const struct Droid *droid, unsigned inventory_slot);
 bool captive_droid_connect_chip(struct Droid *droid, unsigned inventory_slot,
                                 const char *name);
 
