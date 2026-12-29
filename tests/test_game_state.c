@@ -3005,6 +3005,24 @@ static void test_combat_level_up_uses_pre_attack_xp(void) {
     assert(gs.droids[0].hp_max == 110);
 }
 
+static void test_shared_xp_award_levels_without_actor_list(void) {
+    GameState gs;
+    CreatureList actors = {0};
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
+    Droid *d = &gs.droids[0];
+    d->xp = 1023;
+    d->hp_max = 100;
+    d->hp = 20;
+    d->energy_max = 50;
+    combat_apply_kill_xp(&gs, NULL, d, 1024);
+    assert(d->xp == 1024 && d->hp_max == 110 && d->hp == 110);
+    assert(d->energy_max == 55 && d->energy == 55);
+    combat_apply_kill_xp(&gs, &actors, d, 2048);
+    assert(d->hp_max == 120 && actors.level_up_occurred);
+    combat_apply_kill_xp(&gs, &actors, d, 2049);
+    assert(d->xp == 2049 && d->hp_max == 120);
+}
+
 static void test_combat_attack_events_are_per_attack(void) {
     GameState gs;
     CreatureList creatures = {0};
@@ -5017,6 +5035,7 @@ int main(void) {
     test_native_connected_droid_can_fire_without_health_mapping();
     test_combat_zero_wisdom_awards_no_xp();
     test_combat_level_up_uses_pre_attack_xp();
+    test_shared_xp_award_levels_without_actor_list();
     test_combat_attack_events_are_per_attack();
     test_combat_uses_ranged_hand_when_melee_is_first();
     test_combat_uses_damage_of_weapon_that_reaches_target();

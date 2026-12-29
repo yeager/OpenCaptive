@@ -82,6 +82,11 @@ typedef struct {
     bool     level_up_occurred;
 } CreatureList;
 
+/* Apply the shared XP award and its level-up effects. The actor list may be
+ * absent when a dungeon scan runs without materialized creatures. */
+void combat_apply_kill_xp(GameState *gs, CreatureList *cl, Droid *recipient,
+                          uint32_t new_xp);
+
 void combat_init(CreatureList *cl);
 /* The caller retains the local CAPPO image until this is cleared. */
 void combat_captive_set_death_module(const uint8_t *module, size_t size);

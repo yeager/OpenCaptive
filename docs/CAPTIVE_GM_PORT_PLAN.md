@@ -4454,3 +4454,8 @@ positions. Run `tools/verify_captive_passage_party_damage.py LOCAL_CAPPO`
 with Unicorn to compare the 9887 damage inputs against both original
 passage paths. This comparison checks the input word, not the complete
 component mutation or nested death effects.
+
+Placement and step-special rewards now use the same level-up handling as
+direct combat. The staged party is committed before level effects are applied,
+including when no creature list is materialized. A regression test covers
+crossing an XP boundary with and without a creature list.

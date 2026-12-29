@@ -459,6 +459,27 @@ static bool placement_party_hit(void *context, uint8_t selector, uint16_t damage
     return true;
 }
 
+/* Commit staged component changes before applying any earned level-ups.
+ * Level-up handling can update other droids through disabled-party recovery. */
+static void placement_commit_party(GameState *gs, const PlacementPartyHit *hit,
+    const CaptiveDeathRewards *rewards, CreatureList *actors) {
+    uint32_t previous_xp[4];
+    bool newly_disabled = false;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        previous_xp[i] = gs->droids[i].xp;
+        newly_disabled |= !gs->droids[i].captive_disabled && hit->droids[i].captive_disabled;
+        gs->droids[i] = hit->droids[i];
+        gs->droids[i].xp = previous_xp[i];
+    }
+    for (unsigned i = 0u; i < 4u; ++i) {
+        if (!rewards->party[i].inactive)
+            combat_apply_kill_xp(gs, actors, &gs->droids[i], rewards->party[i].xp);
+        else
+            gs->droids[i].xp = rewards->party[i].xp;
+    }
+    if (newly_disabled) combat_captive_resolve_disabled(gs);
+}
+
 static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
     CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
     uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors,
@@ -492,8 +513,6 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
     PlacementPartyHit party_hit = {.module = module, .module_size = module_size,
                                     .runtime = &gs->captive_runtime};
     memcpy(party_hit.droids, gs->droids, sizeof(party_hit.droids));
-    bool was_disabled[4];
-    for (unsigned i = 0u; i < 4u; ++i) was_disabled[i] = gs->droids[i].captive_disabled;
     for (unsigned i = 0u; i < 4u; ++i) {
         const Droid *d = &gs->droids[i];
         bool active = !d->captive_disabled && (d->hp_max > 0 ? d->hp > 0 : d->chip_installed);
@@ -648,13 +667,7 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
     }
     captive_bridge_commit_map(gs, bridge);
     if (actors) *actors = staged;
-    bool newly_disabled = false;
-    for (unsigned i = 0u; i < 4u; ++i) {
-        newly_disabled |= !was_disabled[i] && party_hit.droids[i].captive_disabled;
-        gs->droids[i] = party_hit.droids[i];
-        gs->droids[i].xp = rewards.party[i].xp;
-    }
-    if (newly_disabled) combat_captive_resolve_disabled(gs);
+    placement_commit_party(gs, &party_hit, &rewards, actors);
     gs->captive_step_records = staged_records;
     return result;
 }
@@ -758,13 +771,7 @@ static bool captive_bridge_step_special(GameState *gs, CaptiveDungeonBridge *bri
     }
     captive_bridge_commit_map(gs, bridge);
     if (actors) *actors = staged_actors;
-    bool newly_disabled = false;
-    for (unsigned i = 0u; i < 4u; ++i) {
-        newly_disabled |= !gs->droids[i].captive_disabled && party_hit.droids[i].captive_disabled;
-        gs->droids[i] = party_hit.droids[i];
-        gs->droids[i].xp = rewards.party[i].xp;
-    }
-    if (newly_disabled) combat_captive_resolve_disabled(gs);
+    placement_commit_party(gs, &party_hit, &rewards, actors);
     return true;
 }
 

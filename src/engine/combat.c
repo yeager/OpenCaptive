@@ -21,8 +21,6 @@
 static uint32_t combat_seed;
 static const uint8_t *combat_captive_death_module;
 static size_t combat_captive_death_module_size;
-static void combat_apply_kill_xp(GameState *gs, CreatureList *cl, Droid *recipient,
-                                 uint32_t new_xp);
 
 void combat_captive_set_death_module(const uint8_t *module, size_t size) {
     combat_captive_death_module = module;
@@ -556,25 +554,6 @@ static int combat_weapon_range(uint8_t item_id) {
     if (item_id == 37) return 30;
     if (item_id == 38) return 50;
     return 0;
-}
-
-static void combat_apply_kill_xp(GameState *gs, CreatureList *cl, Droid *recipient,
-                                 uint32_t new_xp) {
-    uint32_t old_xp = recipient->xp;
-    recipient->xp = new_xp;
-    if (xp_to_display_level(new_xp) <= xp_to_display_level(old_xp)) return;
-    if (recipient->hp_max > 0) {
-        recipient->hp_max = (recipient->hp_max > INT16_MAX - 10) ?
-            INT16_MAX : (int16_t)(recipient->hp_max + 10);
-        recipient->hp = recipient->hp_max;
-    }
-    recipient->energy_max = (recipient->energy_max > INT16_MAX - 5) ?
-        INT16_MAX : (int16_t)(recipient->energy_max + 5);
-    recipient->energy = recipient->energy_max;
-    recipient->captive_energy_fraction = 0u;
-    combat_captive_sync_energy(recipient);
-    combat_captive_resolve_disabled(gs);
-    cl->level_up_occurred = true;
 }
 
 static void combat_award_kill_xp(GameState *gs, CreatureList *cl,

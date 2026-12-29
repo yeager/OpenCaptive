@@ -1,4 +1,26 @@
 #include "captive_actor.h"
+#include "xp_level.h"
+
+#include <limits.h>
+
+void combat_apply_kill_xp(GameState *gs, CreatureList *cl, Droid *recipient,
+                          uint32_t new_xp) {
+    uint32_t old_xp = recipient->xp;
+    recipient->xp = new_xp;
+    if (xp_to_display_level(new_xp) <= xp_to_display_level(old_xp)) return;
+    if (recipient->hp_max > 0) {
+        recipient->hp_max = (recipient->hp_max > INT16_MAX - 10) ?
+            INT16_MAX : (int16_t)(recipient->hp_max + 10);
+        recipient->hp = recipient->hp_max;
+    }
+    recipient->energy_max = (recipient->energy_max > INT16_MAX - 5) ?
+        INT16_MAX : (int16_t)(recipient->energy_max + 5);
+    recipient->energy = recipient->energy_max;
+    recipient->captive_energy_fraction = 0u;
+    combat_captive_sync_energy(recipient);
+    combat_captive_resolve_disabled(gs);
+    if (cl) cl->level_up_occurred = true;
+}
 #include <limits.h>
 
 bool combat_rebind_captive_actors(CreatureList *actors, const CaptiveDungeonSchedule *before,

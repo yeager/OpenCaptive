@@ -1080,7 +1080,7 @@ target_include_directories(captive_runtime_handoff_fingerprint PRIVATE ${CMAKE_S
 target_link_libraries(captive_runtime_handoff_fingerprint PRIVATE ${MATH_LIBRARY})
 
 add_executable(test_captive_dungeon_runtime tests/test_captive_dungeon_runtime.c
-    src/engine/captive_actor.c src/engine/creature_stats.c
+    src/engine/captive_actor.c src/engine/creature_stats.c src/engine/xp_level.c
     src/engine/captive_dungeon_bridge.c
     src/engine/captive_landing_event.c
     src/engine/captive_iris.c
