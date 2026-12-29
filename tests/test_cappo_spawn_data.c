@@ -187,6 +187,23 @@ int main(void) {
         CaptiveGroupFeedbackEntry damage_entry;
         assert(captive_cappo_group_feedback_pop(&feedback, &damage_entry));
         assert(feedback.count == 0u && feedback.head == 1u);
+        /* Selector 1 forces a hit even when the ordinary accuracy roll
+         * would miss. The non-party group must still receive damage. */
+        assert(captive_cappo_placement_reset(&slots, 0u));
+        memcpy(slots.slots, expiring, 8u);
+        map[12 * 64 + 20] = 0x22u;
+        module[data + 0x9c79u] = 1u;
+        module[data + 0x9c92u] = 0x00u;
+        module[data + 0x9c93u] = 0x03u;
+        occupied[5] = 2u; occupied[8] = 6u;
+        occupied[10] = 0x60u; occupied[11] = 0xeau;
+        selector_rng = effect_rng = 0u;
+        assert(captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
+            module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
+        assert(occupied[8] == 7u && occupied[10] == 0x5eu && occupied[11] == 0xeau);
+        assert(feedback.count == 1u && effect_rng == 0x29u);
+        assert(captive_cappo_group_feedback_pop(&feedback, &damage_entry));
+        module[data + 0x9c79u] = 4u;
         /* A lethal continuation still rolls back all staged effects. */
         assert(captive_cappo_placement_reset(&slots, 0u));
         memcpy(slots.slots, expiring, 8u);

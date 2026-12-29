@@ -686,7 +686,6 @@ static bool placement_group_apply(const uint8_t *module, size_t size,
         p->last_group_selector = selector;
         /* 92AD is set by the separate environmental damage continuation. */
         if (!p->selector_random || !p->effect_random || !p->feedback || matches >= 256u ||
-            (selector & 15u) == 1u ||
             (!p->special_5354 && !p->special_selector_mode &&
              (module[data + 0x9306u] || module[data + 0x9307u])) ||
             module[data + 0x92adu]) return false;
@@ -715,7 +714,10 @@ static bool placement_group_apply(const uint8_t *module, size_t size,
                 .health = (uint16_t)(instance[2] | ((unsigned)instance[3] << 8u)),
                 .random = effect_rng, .accumulated = accumulated
             };
-            CaptiveGroupHitResult result = captive_cappo_group_hit(&hit, instance[4], (uint16_t)strength);
+            /* 8DC9 bypasses the accuracy threshold when 9315 is 1.
+             * 8933 copies the selector into that byte before group lookup. */
+            CaptiveGroupHitResult result = captive_cappo_group_hit_mode(
+                &hit, instance[4], (uint16_t)strength, false, selector == 1u);
             if (result == CAPTIVE_GROUP_DEATH) {
                 /* Removing an enclosing or earlier instance would invalidate
                  * saved 8AA1/8F03 pointers. Keep that case deferred. */

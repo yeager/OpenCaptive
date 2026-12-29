@@ -4312,3 +4312,12 @@ effect. If that effect cannot be resolved, the scan, tick, map and actor
 changes are discarded. The runtime reports failure so the UI can pause
 at the last safe checkpoint. A regression covers a truncated component
 table and verifies that the complete game state remains unchanged.
+
+### Forced group hits
+
+Selector 1 now resolves surviving non-party group hits through the original
+forced-hit path. The accuracy threshold is bypassed while damage and feedback
+still follow the ordinary calculation. The local group-pass verifier covers
+512 cases each for selectors 4 and 1 using `--selector 1` for the latter.
+The selector is changed only in the verifier's in-memory executable image.
+Lethal continuations retain their existing handling.

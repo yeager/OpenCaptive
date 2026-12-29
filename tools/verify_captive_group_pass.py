@@ -16,15 +16,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cappo", type=Path)
     parser.add_argument("fingerprint", type=Path)
+    parser.add_argument("--selector", type=int, choices=range(16), default=4,
+                        help="selector for a non-party group lookup")
     args = parser.parse_args()
     exe = read_dos_executable(args.cappo, "CAPPO.EXE")
-    image = unpack_lzexe(exe) if exe[28:32] == b"LZ91" else exe[struct.unpack_from("<H", exe, 8)[0]*16:]
+    image = bytearray(unpack_lzexe(exe) if exe[28:32] == b"LZ91" else
+                      exe[struct.unpack_from("<H", exe, 8)[0]*16:])
     base = 0xe3f * 16
+    image[base + 0x9c79] = args.selector
     data = image[base:]
-    ptr = struct.unpack_from("<H", data, 0x9c98)[0]
+    ptr = struct.unpack_from("<H", data, 0x9c90 + 2 * args.selector)[0]
     count = data[ptr] if data[ptr] <= 128 else 0
     candidates = sorted(set(data[ptr+1:ptr+2+count]) & set(range(16)))
-    assert candidates and data[0x9c79] == 4
+    assert candidates
     rng = random.Random(0x8a57)
     cases = []
     for _ in range(512):
@@ -35,14 +39,14 @@ def main():
                       rng.randrange(65536), instances))
     lines = [" ".join(map(str, (d, h, s, e, len(items), *(v for item in items for v in item))))
              for d, h, s, e, items in cases]
-    payload = struct.pack("<I", len(image)) + image + ("\n".join(lines) + "\n").encode()
+    payload = struct.pack("<I", len(image)) + bytes(image) + ("\n".join(lines) + "\n").encode()
     run = subprocess.run([str(args.fingerprint), "--group-pass"], input=payload,
                          capture_output=True, check=True)
     results = run.stdout.decode().splitlines()
     assert len(results) == len(cases)
     uc = Uc(UC_ARCH_X86, UC_MODE_16)
     uc.mem_map(0, 0x100000)
-    uc.mem_write(0, image)
+    uc.mem_write(0, bytes(image))
     death = [False]
     def trace(machine, address, _size, _context):
         if address == 0x8e21:
@@ -66,7 +70,8 @@ def main():
             put(offset, b"\0\0")
         put(0x5d13, b"\0")
         put(0x8d8b, struct.pack("<H", sr)); put(0x5e91, struct.pack("<H", er))
-        put(0xb000, struct.pack("<HBBBBBB", 0x0c14, 0, 0, 0, 4, depth*16+14, 0x81 | high))
+        put(0xb000, struct.pack("<HBBBBBB", 0x0c14, 0, 0, 0, args.selector,
+                                 depth*16+14, 0x81 | high))
         for reg, value in ((UC_X86_REG_CS, 0), (UC_X86_REG_DS, 0xe3f),
                            (UC_X86_REG_DI, 0xb000), (UC_X86_REG_SS, 0x7000),
                            (UC_X86_REG_SP, 0xfffc), (UC_X86_REG_AX, 0), (UC_X86_REG_CX, 0)):
