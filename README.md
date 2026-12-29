@@ -544,6 +544,8 @@ that continuation remains a compatibility value. Check the cache with
 This path currently uses the compatibility attack amount and a randomly
 chosen starting slot. CAPPO 8D69's disable decision is now applied after
 component damage and energy changes. Disabled droids cannot move or fire.
+Grenade input also uses native droid availability, allowing connected droids
+without legacy scalar health to throw. Disabled droids cannot throw.
 Party defeat checks use native droid availability, including after firing, so
 legacy zero health cannot end a session while a connected droid remains active.
 The decision is checked with

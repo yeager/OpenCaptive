@@ -19016,8 +19016,9 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 stair_flash_ttl = 6;
             return;
         case SDLK_G: {
-            Droid *gd = &gs->droids[gs->selected_droid];
-            if (gd->hp <= 0) return;
+            if (gs->selected_droid < 0 || gs->selected_droid >= 4) return;
+            /* The combat action checks native availability as well as legacy
+             * health. Native connected droids need not have scalar HP. */
             /* One grenade per press: auto-repeat would throw the whole
              * stock while the key is held. */
             if (event->key.repeat) return;

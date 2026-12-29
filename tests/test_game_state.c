@@ -3404,6 +3404,34 @@ static void test_combat_alternate_kill_path_awards_progression(void) {
     assert(gs.droids[0].xp == xp_after);
 }
 
+static void test_native_connected_droid_can_throw_grenade_without_scalar_hp(void) {
+    static GameState gs;
+    CreatureList creatures = {0};
+    ItemDatabase db;
+    item_db_init(&db);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_mission(&gs, 1));
+    gs.captive_runtime_active = true;
+    gs.selected_droid = 0;
+    gs.droids[0].captive_disabled = false;
+    gs.current_level = 0;
+    gs.party_x = gs.party_y = 10;
+    gs.party_dir = DIR_EAST;
+    gs.droids[0].hp = gs.droids[0].hp_max = 0;
+    gs.droids[0].chip_installed = true;
+    gs.droids[0].captive_components_valid = true;
+    gs.droids[0].items[0] = 60u;
+    creatures.num_creatures = 1;
+    creatures.creatures[0] = (Creature){.type = CREATURE_ALIEN1,
+        .hp = 100, .hp_max = 100, .x = 12, .y = 10, .level = 0, .active = true};
+    assert(combat_throw_grenade(&gs, &creatures, &db));
+    assert(!gs.droids[0].items[0] && creatures.creatures[0].hp < 100);
+    gs.droids[0].items[0] = 60u;
+    gs.droids[0].captive_disabled = true;
+    assert(!combat_throw_grenade(&gs, &creatures, &db));
+    assert(gs.droids[0].items[0] == 60u);
+}
+
 static void test_combat_dead_droid_cannot_throw_grenade(void) {
     GameState gs;
     CreatureList creatures = {0};
@@ -5105,6 +5133,7 @@ int main(void) {
     test_combat_uses_original_ranged_weapon_ranges();
     test_combat_spray_splash_awards_kill_progression();
     test_combat_alternate_kill_path_awards_progression();
+    test_native_connected_droid_can_throw_grenade_without_scalar_hp();
     test_combat_dead_droid_cannot_throw_grenade();
     test_combat_melee_rejects_diagonal_target();
     test_combat_does_not_treat_non_weapon_as_ranged();
