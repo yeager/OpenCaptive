@@ -136,6 +136,9 @@ words to zero and the fractional words to `0x8000`. The Pyramid handler at
 The native view applies the navigation bounds after projection. This keeps
 centering on a ship outside the map consistent with restoring that view
 from a save.
+When the navigation map is rebuilt after a seed change with the same
+point layout, the selected flight target is retained if it is still
+discovered. An invalid target is cleared.
 
 Route setup at `CS:DB53`–`DB9C` stores the selected point index, derives the
 target from `DS:93F4`, and initializes phase 1. `CS:DBA0` computes a table-

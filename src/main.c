@@ -7887,6 +7887,10 @@ static bool captive_sync_probe_map_seed(const GameState *gs) {
     captive_holamap.ship_world_x_16_16 = current.ship_world_x_16_16;
     captive_holamap.ship_world_y_16_16 = current.ship_world_y_16_16;
     captive_holamap.ship_heading = current.ship_heading;
+    /* Rebuilding the map must not drop an accepted route on the same
+     * layout. The current discovery mask still decides its validity. */
+    captive_holamap.flight_target_index = current.flight_target_index;
+    holamap_set_discovery_mask(&captive_holamap, captive_holamap.discovery_mask);
     if (captive_native_reveal.active)
         captive_reveal_destination.seed = gs->mission_seed;
     return true;
@@ -7999,6 +8003,13 @@ static bool captive_check_probe_overlay_world_close(const GameState *source) {
     probe->mission_seed = (uint16_t)(source->mission_seed + 1u);
     captive_holamap.navigation_points.metadata_a[0].flags ^= 2u;
     uint8_t route_flags = captive_holamap.navigation_points.metadata_a[0].flags;
+    uint16_t selected_route = UINT16_MAX;
+    for (uint16_t i = 0u; i <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT; ++i)
+        if (holamap_route_discovered(&captive_holamap, i)) {
+            selected_route = i;
+            break;
+        }
+    captive_holamap.flight_target_index = selected_route;
     /* Also cover the ordering where the return dispatcher has already
      * advanced the live map before the reveal is synchronized. */
     captive_holamap.seed = probe->mission_seed;
@@ -8007,12 +8018,22 @@ static bool captive_check_probe_overlay_world_close(const GameState *source) {
     captive_holamap.seed = saved_map.seed;
     captive_reveal_destination = saved_destination;
     bool synchronized = dispatcher_synchronized && captive_sync_probe_map_seed(probe) &&
+        selected_route != UINT16_MAX && captive_holamap.flight_target_index == selected_route &&
         captive_holamap.seed == probe->mission_seed &&
         captive_reveal_destination.seed == probe->mission_seed &&
         captive_holamap.navigation.x == saved_map.navigation.x &&
         captive_holamap.navigation.y == saved_map.navigation.y &&
         captive_reveal_destination.navigation.x == saved_destination.navigation.x &&
         captive_reveal_destination.navigation.y == saved_destination.navigation.y;
+    if (synchronized) {
+        Holamap synchronized_map = captive_holamap;
+        captive_holamap = saved_map;
+        captive_holamap.flight_target_index = UINT16_MAX - 1u;
+        captive_reveal_destination = saved_destination;
+        synchronized = captive_sync_probe_map_seed(probe) &&
+            captive_holamap.flight_target_index == UINT16_MAX;
+        captive_holamap = synchronized_map;
+    }
     /* The synchronized in-progress view must also form a valid save. */
     CaptiveNavigationPointSnapshot captured;
     if (synchronized) {
