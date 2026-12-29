@@ -635,7 +635,8 @@ static bool placement_blocked_step(CaptiveCappoPlacementSlots *slots,
  * It schedules the A15Eh placement and leaves the original slot at one tick.
  * The standalone record API cannot append a slot, so the pass handles it. */
 static bool placement_matched_party_effect(CaptiveCappoPlacementSlots *slots, size_t offset,
-    const uint8_t *module, size_t size, const CaptivePlacementParty *party) {
+    const uint8_t *module, size_t size, const CaptivePlacementParty *party,
+    const CaptivePlacementPassages *passages) {
     const size_t table = 0x0E3Fu * 16u + 0x9C0Cu;
     const size_t scratch = 0x0E3Fu * 16u + 0xA15Eu;
     if (!slots || !module || !party || scratch + 4u > size || offset + 8u > sizeof(slots->slots) ||
@@ -653,6 +654,14 @@ static bool placement_matched_party_effect(CaptiveCappoPlacementSlots *slots, si
         matched |= matches != 0u;
     }
     if (!matched) return false;
+    /* 8933 processes matching active droids before 4EA3 schedules the
+     * redraw. Slot-only callers can omit the live damage handler. */
+    /* 4C96 decrements the timer before 8933 reads the word at +6. */
+    uint16_t damage_word = (uint16_t)((uint8_t)(record[6] - 1u) |
+                                      ((unsigned)record[7] << 8u));
+    if (passages && passages->party_hit &&
+        !passages->party_hit(passages->party_hit_context, module[table + index] & 15u,
+                             damage_word)) return false;
     record[5] = (uint8_t)((flags & 0xE0u) | module[table + index]);
     /* 4EA3 returns directly for 6Dh/6Eh after the initial countdown. */
     if (record[2] == 0x6du || record[2] == 0x6eu) {
@@ -1280,7 +1289,8 @@ bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlot
                 party->position != UINT16_MAX &&
                 party->position == (uint16_t)(((unsigned)staged.slots[offset + 1u] << 8u) |
                                               staged.slots[offset]) &&
-                placement_matched_party_effect(&staged, offset, module, module_size, party)) {
+                placement_matched_party_effect(&staged, offset, module, module_size, party,
+                                               staged_context)) {
                 if (destination_special) staged_special = false;
                 continue;
             }

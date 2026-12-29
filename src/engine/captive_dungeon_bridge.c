@@ -418,6 +418,46 @@ static void captive_bridge_commit_map(GameState *gs, const CaptiveDungeonBridge 
         }
 }
 
+typedef struct {
+    const uint8_t *module;
+    size_t module_size;
+    Droid droids[4];
+    CaptiveDungeonRuntime *runtime;
+    CaptivePlacementParty *party;
+    CaptiveDeathRewards *rewards;
+} PlacementPartyHit;
+
+/* 8933 calls 8C3D for each matching active droid. All writes here are
+ * staged by the scan, including the component random stream. */
+static bool placement_party_hit(void *context, uint8_t selector, uint16_t damage_word) {
+    PlacementPartyHit *hit = context;
+    uint8_t order[4], matches;
+    const size_t scratch = 0x0e3fu * 16u + 0xa4c5u;
+    if (!hit || !hit->module || !captive_cappo_party_selection(hit->module, hit->module_size,
+            hit->party->facing, hit->party->order, selector, hit->party->inactive_mask,
+            order, &matches)) return false;
+    unsigned count = 0u;
+    for (unsigned i = 0u; i < 4u; ++i) if (matches & (1u << i)) ++count;
+    if (!count) return false;
+    uint16_t strength = (uint16_t)(captive_combat_scaled_damage(damage_word) / count) | 1u;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        if (!(matches & (1u << i))) continue;
+        Droid *d = &hit->droids[i];
+        size_t block = scratch + captive_combat_scratch_offset((uint8_t)d->name[2],
+                                                               (uint8_t)d->name[3]);
+        if (block > hit->module_size || hit->module_size - block < 16u ||
+            !combat_captive_apply_component_hit_pending(d, strength,
+                &hit->runtime->combat_random, hit->module + block,
+                &hit->runtime->forced_component_disable)) return false;
+        hit->rewards->party[i].xp = d->xp;
+        if (d->captive_disabled) {
+            hit->party->inactive_mask |= (uint8_t)(1u << i);
+            hit->rewards->party[i].inactive = 2u;
+        }
+    }
+    return true;
+}
+
 static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
     CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
     uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors,
@@ -448,6 +488,11 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
     if (actors) staged = *actors;
     CaptiveDeathRewards rewards = {.kills = gs->captive_runtime.schedule.death_count,
                                    .return_result = gs->captive_runtime.return_result};
+    PlacementPartyHit party_hit = {.module = module, .module_size = module_size,
+                                    .runtime = &gs->captive_runtime, .rewards = &rewards};
+    memcpy(party_hit.droids, gs->droids, sizeof(party_hit.droids));
+    bool was_disabled[4];
+    for (unsigned i = 0u; i < 4u; ++i) was_disabled[i] = gs->droids[i].captive_disabled;
     for (unsigned i = 0u; i < 4u; ++i) {
         const Droid *d = &gs->droids[i];
         bool active = !d->captive_disabled && (d->hp_max > 0 ? d->hp > 0 : d->chip_installed);
@@ -484,6 +529,9 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
         };
         passages.redraw_tables = bridge->work.b;
         passages.special_selector_mode = &gs->captive_runtime.special_selector_mode;
+        party_hit.party = &party;
+        passages.party_hit = placement_party_hit;
+        passages.party_hit_context = &party_hit;
         if (!captive_cappo_placement_expire_pass_with_passages(&gs->captive_runtime.slots,
                 gs->captive_runtime.placement_gate, &offset, module, module_size,
                 bridge->map, sizeof(bridge->map),
@@ -599,7 +647,13 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
     }
     captive_bridge_commit_map(gs, bridge);
     if (actors) *actors = staged;
-    for (unsigned i = 0u; i < 4u; ++i) gs->droids[i].xp = rewards.party[i].xp;
+    bool newly_disabled = false;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        newly_disabled |= !was_disabled[i] && party_hit.droids[i].captive_disabled;
+        gs->droids[i] = party_hit.droids[i];
+        gs->droids[i].xp = rewards.party[i].xp;
+    }
+    if (newly_disabled) combat_captive_resolve_disabled(gs);
     gs->captive_step_records = staged_records;
     return result;
 }

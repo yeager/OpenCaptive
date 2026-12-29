@@ -280,6 +280,10 @@ typedef struct {
     bool special_5354; /* 5354 supplies 1019h and sets the 9306 word. */
     bool forced_damage; /* Live 92AD environmental effect context. */
     bool *special_selector_mode; /* Live 9306 word, staged with the pass. */
+    /* Optional live 8933 party-hit handler. The caller stages its state
+     * until the complete placement pass succeeds. */
+    bool (*party_hit)(void *context, uint8_t selector, uint16_t damage_word);
+    void *party_hit_context;
 } CaptivePlacementPassages;
 /* Execute the 98E8/985C passage redraw at an existing map position.
  * The supplied context and map are committed only on success. */

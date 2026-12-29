@@ -7,6 +7,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+typedef struct { unsigned calls; uint8_t selector; uint16_t damage; bool accept; } HitCheck;
+static bool check_party_hit(void *context, uint8_t selector, uint16_t damage) {
+    HitCheck *check = context;
+    ++check->calls;
+    check->selector = selector;
+    check->damage = damage;
+    return check->accept;
+}
+
 int main(void) {
     uint8_t chain[] = {1,2,24,0,0,0,0,0, 6,1,2,3,4,5,0,0,
         7,1,2,3,4,5,0,0, 3,4,16,0,0,0,0,0, 8,1,2,3,4,5,0,0, 0x82,0x88,0x81,0x88};
@@ -493,6 +502,27 @@ int main(void) {
         assert(captive_cappo_placement_expire_pass_with_party(&slots, 0, &offset,
             module, size, map, sizeof(map), 3, NULL, NULL, NULL, &party));
         assert(slots.slots[6] == 3u);
+        /* Live hits receive the selected list and decremented timer. A
+         * rejected handler must leave the entire placement ring unchanged. */
+        CaptivePassageRecord bank[4] = {0};
+        HitCheck hit = {.accept = false};
+        CaptivePlacementPassages effects = {.records = bank, .party_hit = check_party_hit,
+                                             .party_hit_context = &hit};
+        const uint8_t selected_hit[8] = {4, 3, 0x70, 0, 0, 5, 4, 0};
+        memset(slots.slots, 0x80, sizeof(slots.slots));
+        slots.cursor = 240u;
+        module[data + 0xa15fu] = 0x6fu; /* appended redraw skips selection */
+        memcpy(slots.slots, selected_hit, sizeof(selected_hit));
+        map[196] = 0xa0u;
+        module[data + 0x1001u] = 2u;
+        assert(!captive_cappo_placement_expire_pass_with_passages(&slots, 0, &offset,
+            module, size, map, sizeof(map), 3, NULL, NULL, NULL, &party, &effects));
+        assert(hit.calls == 1u && hit.selector == 10u && hit.damage == 3u);
+        assert(!memcmp(slots.slots, selected_hit, sizeof(selected_hit)));
+        hit.accept = true;
+        assert(captive_cappo_placement_expire_pass_with_passages(&slots, 0, &offset,
+            module, size, map, sizeof(map), 3, NULL, NULL, NULL, &party, &effects));
+        assert(hit.calls == 2u && slots.slots[6] == 1u);
         free(module);
     }
     {

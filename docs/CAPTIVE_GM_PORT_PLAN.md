@@ -4437,3 +4437,12 @@ reentry separately at the return edge.
 The strict seed 7, point 25 run reached the edge with an idle return clock
 and found no reachable carving command from the sampled interior endpoints.
 Natural reentry for that route remains unverified.
+
+### Matching party hits in placement scans
+
+The live placement pass now applies the 8933 matching-party component hit
+before committing the 4EA3 redraw continuation. It uses the decremented slot
+timer for the 93FC damage input and stages droids and the combat random stream
+with the scan. A failed scan leaves the droids unchanged. The slot test covers
+the callback arguments and rejection. Full matched-party damage and nested
+passage effects still need comparison against CAPPO in a live dungeon.
