@@ -3480,11 +3480,9 @@ static bool captive_map_waypoint_passage_route(const GameState *gs, const bool *
     bool found = false;
     for (unsigned d = 0u; d < 4u; ++d) {
         int ax = x - dx[d], ay = y - dy[d], direction = -1;
-        if (ax < 0 || ax >= MAP_WIDTH || ay < 0 || ay >= MAP_HEIGHT ||
-            !captive_map_waypoint_route(gs, visible, ax, ay, trial, &direction)) continue;
         unsigned distance = 0u;
-        for (int row = 0; row < MAP_HEIGHT; ++row)
-            for (int col = 0; col < MAP_WIDTH; ++col) distance += trial[row][col];
+        if (ax < 0 || ax >= MAP_WIDTH || ay < 0 || ay >= MAP_HEIGHT ||
+            !captive_map_waypoint_route_length(gs, visible, ax, ay, trial, &direction, &distance)) continue;
         if (distance >= best) continue;
         best = distance;
         memcpy(route, trial, sizeof(trial));

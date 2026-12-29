@@ -1680,3 +1680,11 @@ with occupancy markers removed reached 114 cells and found no adjacent
 carving marker in that component. This static observation does not rule out
 a later dynamic transition. The audit must retain the failure until a live
 transition or another authenticated route is verified.
+
+### Waypoint approach distance
+
+When choosing a side of a passage, the map compares movement steps.
+A linked passage can mark both its entrance and its exit on the trail
+while consuming one movement step. Counting highlighted cells can
+therefore select a longer approach. The route search now reports the
+number of parent transitions, including a terminal entrance step.

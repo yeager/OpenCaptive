@@ -27,6 +27,10 @@ bool captive_map_route_step(const GameState *gs, const bool *visible,
 bool captive_map_waypoint_route(const GameState *gs, const bool *visible,
     int x, int y, bool route[MAP_HEIGHT][MAP_WIDTH], int *first_direction);
 
+/* Count movement steps, including a linked passage as one step. */
+bool captive_map_waypoint_route_length(const GameState *gs, const bool *visible,
+    int x, int y, bool route[MAP_HEIGHT][MAP_WIDTH], int *first_direction, unsigned *steps);
+
 /* Approach a visible occupied waypoint without entering its cell. */
 bool captive_map_waypoint_approach_route(const GameState *gs, const bool *visible,
     int x, int y, bool route[MAP_HEIGHT][MAP_WIDTH], int *first_direction,

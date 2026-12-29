@@ -4953,6 +4953,12 @@ static void test_map_route_link_landing(void) {
     int first = -1;
     assert(captive_map_waypoint_route(gs, visible, 6, 1, route, &first));
     assert(first == DIR_EAST && route[1][2] && route[1][5] && route[1][6]);
+    unsigned steps = 99u;
+    assert(captive_map_waypoint_route_length(gs, visible, 6, 1, route, &first, &steps));
+    assert(steps == 2u && first == DIR_EAST);
+    assert(captive_map_waypoint_route_length(gs, visible, 1, 1, route, &first, &steps));
+    assert(steps == 0u && first == -1);
+
     /* A clicked entrance is a valid destination even though stepping onto
      * it immediately transports the party elsewhere. No hidden exit is shown. */
     visible[MAP_WIDTH + 5] = false;
