@@ -3932,7 +3932,7 @@ static bool captive_native_start_checked_carving(GameState *gs, int x, int y,
 }
 
 static bool captive_native_carving_tick(GameState *gs, const CaptiveDungeonBridge *bridge,
-                                         uint16_t *view_frame) {
+                                         CreatureList *actors, uint16_t *view_frame) {
     if (view_frame) *view_frame = 0u;
     CaptiveDungeonRuntime *runtime = &gs->captive_runtime;
     CaptiveNavigationReturnClock previous = runtime->return_clock;
@@ -3973,8 +3973,8 @@ static bool captive_native_carving_tick(GameState *gs, const CaptiveDungeonBridg
         }
     } else if (tick == CAPTIVE_RETURN_TICK_FRAME) {
         bool opened;
-        if (game_state_captive_return_view_open_with_placement(gs, runtime->return_position,
-                captive_runtime_module, captive_runtime_module_size, &opened)) {
+        if (game_state_captive_return_view_open_with_effects(gs, bridge, runtime->return_position,
+                captive_runtime_module, captive_runtime_module_size, actors, &opened)) {
             if (view_frame) *view_frame = frame;
             return true;
         }
@@ -4027,7 +4027,7 @@ static CaptiveDungeonBridgeResult captive_native_transition_tick(GameState *gs,
     }
     CaptiveDungeonBridgeResult result = game_state_captive_runtime_advance_tick(gs, bridge,
         captive_runtime_module, captive_runtime_module_size, source_high, step, actors);
-    if (result == CAPTIVE_BRIDGE_DONE && !captive_native_carving_tick(gs, bridge, view_frame)) {
+    if (result == CAPTIVE_BRIDGE_DONE && !captive_native_carving_tick(gs, bridge, actors, view_frame)) {
         *transition_failed = true;
         result = CAPTIVE_BRIDGE_INVALID;
     }
@@ -12080,7 +12080,7 @@ static bool captive_check_native_carving(const GameState *gs,
                     probe->captive_runtime.camera_preview = camera;
                 }
                 for (unsigned tick = 0u; tick < 100u && ok; ++tick)
-                    ok = captive_native_carving_tick(probe, entry_bridge, NULL);
+                    ok = captive_native_carving_tick(probe, entry_bridge, NULL, NULL);
                 free(entry_bridge);
                 ok = ok && probe->captive_runtime.return_clock.phase == 2u &&
                     probe->captive_runtime.return_clock.countdown == 0u;
@@ -12165,7 +12165,7 @@ static bool captive_check_native_carving(const GameState *gs,
                         free(before);
                         free(bridge_before);
                         for (unsigned tick = 0u; tick < 14u && ok; ++tick)
-                            ok = captive_native_carving_tick(probe, local, NULL);
+                            ok = captive_native_carving_tick(probe, local, NULL, NULL);
                         ok = ok && (probe->captive_runtime.return_clock.phase == 2u ||
                                     probe->captive_runtime.return_clock.phase == 3u) &&
                             probe->captive_runtime.return_clock.countdown == 0u &&
@@ -12183,7 +12183,7 @@ static bool captive_check_native_carving(const GameState *gs,
                                 }
                                 visited[at] = true;
                                 for (unsigned tick = 0u; tick < 14u && ok; ++tick)
-                                    ok = captive_native_carving_tick(probe, local, NULL);
+                                    ok = captive_native_carving_tick(probe, local, NULL, NULL);
                                 if (!ok) fprintf(stderr, "Native carving sequence stopped at step %u, position %04x\n", steps, pos);
                                 ++steps;
                             }
@@ -12477,7 +12477,7 @@ static bool captive_check_native_carving(const GameState *gs,
                                     if (ok) {
                                         uint16_t frame = 0u;
                                         probe->captive_runtime.return_clock.countdown = 195u;
-                                        ok = captive_native_carving_tick(probe, local, &frame) &&
+                                        ok = captive_native_carving_tick(probe, local, &reentered_actors, &frame) &&
                                             frame == 1u &&
                                             probe->captive_runtime.return_clock.countdown == 196u;
                                         if (ok) {

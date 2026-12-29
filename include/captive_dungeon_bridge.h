@@ -43,6 +43,11 @@ typedef struct {
     bool initialized;
 } CaptiveDungeonBridge;
 
+/* Resolve the viewport's passage effects together with the live actor state. */
+bool game_state_captive_return_view_open_with_effects(GameState *gs,
+    const CaptiveDungeonBridge *bridge, uint16_t target, const uint8_t *module,
+    size_t module_size, CreatureList *actors, bool *opened);
+
 /* Discard transient workspace after loading a save or replacing a level,
  * including when the new level has the same generator parameters. */
 void captive_dungeon_bridge_reset(CaptiveDungeonBridge *bridge);

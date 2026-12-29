@@ -4459,3 +4459,9 @@ Placement and step-special rewards now use the same level-up handling as
 direct combat. The staged party is committed before level effects are applied,
 including when no creature list is materialized. A regression test covers
 crossing an XP boundary with and without a creature list.
+
+The return-camera passage opening now runs the same staged passage effects
+as placement scans, including party hits, group changes and actor rebinding.
+The viewport regression covers rejection without map or slot changes and
+repeated frames after a successful opening. Full CAPPO comparison of the
+combined camera and nested combat effects remains open.

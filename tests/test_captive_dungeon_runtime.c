@@ -1133,6 +1133,35 @@ static void test_return_map_bridge(void) {
     assert(game_state_captive_return_view_open_with_placement(gs, 0x0a0au,
         module, 0x19000u, &opened) && !opened);
     assert(!memcmp(&before, &gs->captive_runtime.slots, sizeof(before)));
+    /* A viewport opening resolves the live group context atomically. */
+    CaptiveDungeonBridge *view_bridge = calloc(1u, sizeof(*view_bridge));
+    assert(view_bridge);
+    view_bridge->initialized = true;
+    int saved_x = gs->party_x, saved_y = gs->party_y;
+    CaptiveDungeonRuntime saved_runtime = gs->captive_runtime;
+    gs->party_x = 40;
+    gs->party_y = 20;
+    cell->captive_code = 0xa2u;
+    cell->type = CELL_WALL;
+    gs->captive_runtime.schedule.size = 4u;
+    memset(gs->captive_runtime.schedule.records, 0, 4u);
+    before = gs->captive_runtime.slots;
+    assert(!game_state_captive_return_view_open_with_effects(gs, view_bridge, 0x0a0au,
+        module, 0x19000u, NULL, &opened));
+    assert(cell->captive_code == 0xa2u &&
+        !memcmp(&before, &gs->captive_runtime.slots, sizeof(before)));
+    memcpy(gs->captive_runtime.schedule.records, "\x82\x88\x81\x88", 4u);
+    assert(game_state_captive_return_view_open_with_effects(gs, view_bridge, 0x0a0au,
+        module, 0x19000u, NULL, &opened) && opened);
+    assert(cell->captive_code == 0xa0u);
+    before = gs->captive_runtime.slots;
+    assert(game_state_captive_return_view_open_with_effects(gs, view_bridge, 0x0a0au,
+        module, 0x19000u, NULL, &opened) && !opened);
+    assert(!memcmp(&before, &gs->captive_runtime.slots, sizeof(before)));
+    gs->captive_runtime = saved_runtime;
+    gs->party_x = saved_x;
+    gs->party_y = saved_y;
+    free(view_bridge);
     /* A direct 71A1 redraw invokes 98E8 without setting the 929B gate. */
     gs->party_x = gs->party_y = 10;
     cell->captive_code = 0xa2u;

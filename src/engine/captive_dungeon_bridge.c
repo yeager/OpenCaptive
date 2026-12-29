@@ -480,6 +480,75 @@ static void placement_commit_party(GameState *gs, const PlacementPartyHit *hit,
     if (newly_disabled) combat_captive_resolve_disabled(gs);
 }
 
+bool game_state_captive_return_view_open_with_effects(GameState *gs,
+    const CaptiveDungeonBridge *bridge, uint16_t target, const uint8_t *module,
+    size_t size, CreatureList *actors, bool *opened) {
+    if (!return_map_available(gs) || !bridge || !bridge->initialized || !module ||
+        !opened || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT ||
+        (target & 255u) >= MAP_WIDTH || (target >> 8u) >= MAP_HEIGHT)
+        return false;
+    uint8_t map[MAP_WIDTH * MAP_HEIGHT];
+    return_map_read(gs, map);
+    unsigned at = (target >> 8u) * MAP_WIDTH + (target & 255u);
+    *opened = (map[at] & 0x7eu) == 0x22u;
+    if (!*opened) return true;
+
+    CaptiveDungeonRuntime staged = gs->captive_runtime;
+    CaptiveStepRecords records = gs->captive_step_records;
+    CreatureList staged_actors;
+    if (actors) staged_actors = *actors;
+    CaptiveDeathRewards rewards = {.kills = staged.schedule.death_count,
+                                   .return_result = staged.return_result};
+    CaptivePlacementParty party = {
+        .position = (uint16_t)((gs->party_y << 8) | gs->party_x),
+        .facing = captive_raw_direction(gs->party_dir)
+    };
+    memcpy(party.order, gs->captive_party_order, sizeof(party.order));
+    for (unsigned i = 0u; i < 4u; ++i) {
+        const Droid *d = &gs->droids[i];
+        bool active = !d->captive_disabled && (d->hp_max > 0 ? d->hp > 0 : d->chip_installed);
+        rewards.party[i] = (CaptiveDeathPartySlot){d->xp, active ? 0u : 2u,
+                                                   d->character_values[2]};
+        if (!active) party.inactive_mask |= (uint8_t)(1u << i);
+    }
+    PlacementPartyHit hit = {.module = module, .module_size = size, .runtime = &staged,
+                             .party = &party};
+    memcpy(hit.droids, gs->droids, sizeof(hit.droids));
+    CaptivePlacementPassages effects = {
+        .records = staged.passages, .depth = gs->captive_gm_ax,
+        .random_high = (uint8_t)(staged.schedule.clock.random_word >> 8u),
+        .groups = staged.schedule.records, .groups_size = staged.schedule.size,
+        .dispatch_state = &staged.dispatch_state, .selector_random = &staged.selector_random,
+        .effect_random = &staged.effect_random, .feedback = &staged.group_feedback,
+        .schedule = &staged.schedule, .death_rewards = &rewards,
+        .remove_instance = captive_dungeon_schedule_remove_instance,
+        .redraw_records = &records, .redraw_tables = bridge->work.b, .redraw_party = &party,
+        .special_selector_mode = &staged.special_selector_mode,
+        .party_hit = placement_party_hit, .party_hit_context = &hit
+    };
+    if (!captive_cappo_redraw_passage(&staged.slots, target, module, size, map,
+                                      &party, &effects) ||
+        (actors && !combat_rebind_captive_actors(&staged_actors,
+            &gs->captive_runtime.schedule, &staged.schedule))) return false;
+    if (actors) for (int i = 0; i < staged_actors.num_creatures; ++i) {
+        Creature *actor = &staged_actors.creatures[i];
+        uint8_t species;
+        uint16_t hp;
+        if (actor->active && actor->captive_group_offset &&
+            captive_dungeon_schedule_instance_stats(&staged.schedule, actor->captive_group_offset,
+                actor->captive_group_instance, &species, &hp) &&
+            species == (unsigned)actor->type && hp < actor->hp) actor->hp = hp;
+    }
+    staged.return_result = rewards.return_result;
+    gs->captive_runtime = staged;
+    gs->captive_step_records = records;
+    return_map_commit(gs, map);
+    if (actors) *actors = staged_actors;
+    placement_commit_party(gs, &hit, &rewards, actors);
+    return true;
+}
+
 static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
     CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
     uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors,
