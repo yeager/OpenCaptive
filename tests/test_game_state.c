@@ -4986,6 +4986,29 @@ static void test_map_route_link_landing(void) {
     assert(gs->party_x == 1 && gs->party_y == 1);
     assert(gs->captive_runtime.links[0] == 0xffu);
     assert(gs->levels[0].cells[1][1].captive_code == 0u);
+    /* A link can land beyond its own entrance. The route back through
+     * that entrance must use the consumed link, not teleport again. */
+    memset(visible, 0, sizeof(visible));
+    const int corridor[][2] = {{1,1}, {2,1}, {3,1}, {4,1}, {2,2}};
+    for (unsigned i = 0u; i < sizeof(corridor) / sizeof(corridor[0]); ++i) {
+        int x = corridor[i][0], y = corridor[i][1];
+        MapCell *cell = &gs->levels[0].cells[y][x];
+        cell->type = CELL_FLOOR;
+        cell->captive_code = 0x20u;
+        cell->gm_source_type = UINT16_MAX;
+        cell->flags = 0u;
+        visible[y * MAP_WIDTH + x] = true;
+    }
+    gs->levels[0].cells[1][2].captive_code = 0x36u;
+    gs->captive_runtime.links[0] = 2u;
+    gs->captive_runtime.links[1] = 1u;
+    gs->captive_runtime.links[2] = 4u;
+    gs->captive_runtime.links[3] = 1u;
+    assert(captive_map_waypoint_route(gs, visible, 2, 2, route, &first));
+    assert(first == DIR_EAST && route[1][2] && route[1][3] &&
+           route[1][4] && route[2][2]);
+    assert(gs->captive_runtime.links[0] == 2u &&
+           gs->levels[0].cells[1][4].captive_code == 0x20u);
     free(gs);
 }
 

@@ -4532,3 +4532,10 @@ The party comparison now checks ordinary disable transitions and forced
 transfers against CAPPO with placement intercepted. It also executes
 second-component removal followed by the ordinary disable continuation.
 Full nested passage placement remains a separate verification boundary.
+
+## Native route guidance
+
+The map route search tracks consumed passage links along each explored
+branch. It tests later steps against the cleared destination and retired
+link record without changing the live dungeon. A regression test covers
+walking back through a previously used entrance.

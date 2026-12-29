@@ -77,6 +77,7 @@ static bool map_route(const GameState *gs, const bool *visible,
     *probe = *gs;
     int parent[MAP_WIDTH * MAP_HEIGHT], via[MAP_WIDTH * MAP_HEIGHT];
     int queue[MAP_WIDTH * MAP_HEIGHT];
+    uint16_t consumed[MAP_WIDTH * MAP_HEIGHT] = {0};
     signed char checked[MAP_WIDTH * MAP_HEIGHT] = {0};
     for (int i = 0; i < MAP_WIDTH * MAP_HEIGHT; ++i) parent[i] = -1;
     int start = gs->party_y * MAP_WIDTH + gs->party_x;
@@ -86,26 +87,37 @@ static bool map_route(const GameState *gs, const bool *visible,
     parent[start] = start;
     queue[tail++] = start;
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
-    MapCell *temporary_landing = NULL;
-    MapCell saved_landing;
+    uint16_t applied = 0u;
     while (head < tail && terminal_entry_from < 0 && (frontier || goal < 0 || parent[goal] < 0)) {
-        if (temporary_landing) {
-            *temporary_landing = saved_landing;
-            temporary_landing = NULL;
+        /* Each branch sees the link changes made along its own path.
+         * A consumed source becomes an ordinary traversable cell on later
+         * visits, and the destination has been cleared by the runtime. */
+        for (unsigned i = 0u; i < 16u; ++i) {
+            if (!(applied & (1u << i))) continue;
+            const uint8_t *link = gs->captive_runtime.links + i * 6u;
+            unsigned x = link[2], y = link[3];
+            if (x < MAP_WIDTH && y < MAP_HEIGHT)
+                probe->levels[0].cells[y][x] = gs->levels[0].cells[y][x];
         }
+        memcpy(probe->captive_runtime.links, gs->captive_runtime.links,
+               sizeof(probe->captive_runtime.links));
         int pos = queue[head++];
+        applied = consumed[pos];
+        for (unsigned i = 0u; i < 16u; ++i) {
+            if (!(applied & (1u << i))) continue;
+            uint8_t *link = probe->captive_runtime.links + i * 6u;
+            unsigned x = link[2], y = link[3];
+            link[0] = 0xffu;
+            if (x >= MAP_WIDTH || y >= MAP_HEIGHT) continue;
+            MapCell *cell = &probe->levels[0].cells[y][x];
+            link[1] = cell->captive_code & 0x7fu;
+            cell->type = CELL_FLOOR;
+            cell->captive_code = 0u;
+            cell->captive_iris_index = 0u;
+            cell->flags &= 0x7fu;
+        }
         probe->party_x = pos % MAP_WIDTH;
         probe->party_y = pos / MAP_WIDTH;
-        if (pos != start && via[pos] != pos) {
-            /* Entering a linked passage clears its destination before the
-             * next step. Test outgoing edges from that live floor cell. */
-            temporary_landing = &probe->levels[0].cells[probe->party_y][probe->party_x];
-            saved_landing = *temporary_landing;
-            temporary_landing->type = CELL_FLOOR;
-            temporary_landing->captive_code = 0u;
-            temporary_landing->captive_iris_index = 0u;
-            temporary_landing->flags |= 0x80u;
-        }
         if (approach && abs(probe->party_x - gx) + abs(probe->party_y - gy) == 1) {
             MapCell *destination = &probe->levels[0].cells[gy][gx];
             uint8_t flags = destination->flags;
@@ -182,10 +194,20 @@ static bool map_route(const GameState *gs, const bool *visible,
             if (parent[next] >= 0 || (visible && !visible[next])) continue;
             parent[next] = pos;
             via[next] = y * MAP_WIDTH + x;
+            consumed[next] = consumed[pos];
+            if ((probe->levels[0].cells[y][x].captive_code & 0x7fu) == 0x36u) {
+                uint16_t source = (uint16_t)((y << 8) | x);
+                for (unsigned i = 0u; i < 16u; ++i) {
+                    const uint8_t *link = probe->captive_runtime.links + i * 6u;
+                    if (((unsigned)link[1] << 8u | link[0]) == source) {
+                        consumed[next] |= (uint16_t)(1u << i);
+                        break;
+                    }
+                }
+            }
             queue[tail++] = next;
         }
     }
-    if (temporary_landing) *temporary_landing = saved_landing;
     bool found = terminal_entry_from >= 0 ||
         (goal >= 0 && parent[goal] >= 0 && (!frontier || goal != start));
     if (found) {
