@@ -35,7 +35,10 @@ def main():
     class Context(c.Structure):
         _fields_ = [("records", c.POINTER(Passage)), ("depth", c.c_uint16),
                     ("random_high", byte), ("groups", c.POINTER(byte)),
-                    ("groups_size", c.c_size_t)]
+                    ("groups_size", c.c_size_t),
+                    # The C pass copies the complete context. These tests leave
+                    # the optional fields after groups_size zero-initialized.
+                    ("optional_context", c.c_uint64 * 32)]
 
     run = c.CDLL(str(args.library.resolve())).captive_cappo_placement_expire_pass_with_passages
     run.argtypes = [c.POINTER(Slots), byte, c.c_void_p, c.POINTER(byte), c.c_size_t,

@@ -424,16 +424,16 @@ typedef struct {
     Droid droids[4];
     CaptiveDungeonRuntime *runtime;
     CaptivePlacementParty *party;
-    CaptiveDeathRewards *rewards;
 } PlacementPartyHit;
 
 /* 8933 calls 8C3D for each matching active droid. All writes here are
  * staged by the scan, including the component random stream. */
-static bool placement_party_hit(void *context, uint8_t selector, uint16_t damage_word) {
+static bool placement_party_hit(void *context, uint8_t selector, uint16_t damage_word,
+    CaptiveDeathRewards *rewards) {
     PlacementPartyHit *hit = context;
     uint8_t order[4], matches;
     const size_t scratch = 0x0e3fu * 16u + 0xa4c5u;
-    if (!hit || !hit->module || !captive_cappo_party_selection(hit->module, hit->module_size,
+    if (!hit || !hit->module || !rewards || !captive_cappo_party_selection(hit->module, hit->module_size,
             hit->party->facing, hit->party->order, selector, hit->party->inactive_mask,
             order, &matches)) return false;
     unsigned count = 0u;
@@ -443,16 +443,17 @@ static bool placement_party_hit(void *context, uint8_t selector, uint16_t damage
     for (unsigned i = 0u; i < 4u; ++i) {
         if (!(matches & (1u << i))) continue;
         Droid *d = &hit->droids[i];
+        d->xp = rewards->party[i].xp;
         size_t block = scratch + captive_combat_scratch_offset((uint8_t)d->name[2],
                                                                (uint8_t)d->name[3]);
         if (block > hit->module_size || hit->module_size - block < 16u ||
             !combat_captive_apply_component_hit_pending(d, strength,
                 &hit->runtime->combat_random, hit->module + block,
                 &hit->runtime->forced_component_disable)) return false;
-        hit->rewards->party[i].xp = d->xp;
+        rewards->party[i].xp = d->xp;
         if (d->captive_disabled) {
             hit->party->inactive_mask |= (uint8_t)(1u << i);
-            hit->rewards->party[i].inactive = 2u;
+            rewards->party[i].inactive = 2u;
         }
     }
     return true;
@@ -489,7 +490,7 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
     CaptiveDeathRewards rewards = {.kills = gs->captive_runtime.schedule.death_count,
                                    .return_result = gs->captive_runtime.return_result};
     PlacementPartyHit party_hit = {.module = module, .module_size = module_size,
-                                    .runtime = &gs->captive_runtime, .rewards = &rewards};
+                                    .runtime = &gs->captive_runtime};
     memcpy(party_hit.droids, gs->droids, sizeof(party_hit.droids));
     bool was_disabled[4];
     for (unsigned i = 0u; i < 4u; ++i) was_disabled[i] = gs->droids[i].captive_disabled;
@@ -711,38 +712,26 @@ static bool captive_bridge_step_special(GameState *gs, CaptiveDungeonBridge *bri
     for (unsigned i = 0u; i < 4u; ++i)
         if (rewards.party[i].inactive == 2u) party.inactive_mask |= (uint8_t)(1u << i);
     p.redraw_party = &party;
+    PlacementPartyHit party_hit = {.module = module, .module_size = size, .runtime = &staged,
+                                    .party = &party};
+    memcpy(party_hit.droids, gs->droids, sizeof(party_hit.droids));
+    p.party_hit = placement_party_hit;
+    p.party_hit_context = &party_hit;
     uint8_t original_map[MAP_WIDTH * MAP_HEIGHT];
     memcpy(original_map, bridge->map, sizeof(original_map));
-    Droid staged_droids[4];
-    memcpy(staged_droids, gs->droids, sizeof(staged_droids));
     int result;
     if (position == (uint16_t)((gs->party_y << 8) | gs->party_x)) {
         uint8_t order[4], matches;
         size_t selector_at = 0x0e3fu * 16u + 0x9c5fu;
-        size_t scratch_at = 0x0e3fu * 16u + 0xa4c5u;
-        if (!module || size < scratch_at + 16u ||
+        if (!module || size <= selector_at ||
             !captive_cappo_party_selection(module, size, party.facing, party.order,
                 module[selector_at] & 15u, party.inactive_mask, order, &matches))
             return false;
-        unsigned count = 0u;
-        for (unsigned i = 0u; i < 4u; ++i) if (matches & (1u << i)) ++count;
-        if (count) {
-            uint16_t strength = (uint16_t)(captive_combat_scaled_damage(0x1019u) / count) | 1u;
-            for (unsigned i = 0u; i < 4u; ++i) {
-                if (!(matches & (1u << i))) continue;
-                const Droid *d = &staged_droids[i];
-                size_t block = scratch_at + captive_combat_scratch_offset(
-                    (uint8_t)d->name[2], (uint8_t)d->name[3]);
-                if (block > size || size - block < 16u) return false;
-                if (!combat_captive_apply_component_hit_pending(&staged_droids[i], strength,
-                        &staged.combat_random, module + block,
-                        &staged.forced_component_disable)) return false;
-                rewards.party[i].xp = staged_droids[i].xp;
-            }
-        }
+        if (matches && !placement_party_hit(&party_hit, module[selector_at] & 15u, 0x1019u, &rewards))
+            return false;
         /* 8933 returns zero after processing matches and FFFF otherwise. */
         staged.special_selector_mode = true;
-        result = count ? 1 : 0;
+        result = matches ? 1 : 0;
     } else result = captive_cappo_special_group(module, size, &p, position);
     if (result < 0 || (actors && !combat_rebind_captive_actors(
             &staged_actors, &gs->captive_runtime.schedule, &staged.schedule))) {
@@ -771,8 +760,8 @@ static bool captive_bridge_step_special(GameState *gs, CaptiveDungeonBridge *bri
     if (actors) *actors = staged_actors;
     bool newly_disabled = false;
     for (unsigned i = 0u; i < 4u; ++i) {
-        newly_disabled |= !gs->droids[i].captive_disabled && staged_droids[i].captive_disabled;
-        gs->droids[i] = staged_droids[i];
+        newly_disabled |= !gs->droids[i].captive_disabled && party_hit.droids[i].captive_disabled;
+        gs->droids[i] = party_hit.droids[i];
         gs->droids[i].xp = rewards.party[i].xp;
     }
     if (newly_disabled) combat_captive_resolve_disabled(gs);

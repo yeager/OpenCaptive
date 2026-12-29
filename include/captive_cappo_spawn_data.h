@@ -282,7 +282,8 @@ typedef struct {
     bool *special_selector_mode; /* Live 9306 word, staged with the pass. */
     /* Optional live 8933 party-hit handler. The caller stages its state
      * until the complete placement pass succeeds. */
-    bool (*party_hit)(void *context, uint8_t selector, uint16_t damage_word);
+    bool (*party_hit)(void *context, uint8_t selector, uint16_t damage_word,
+                      CaptiveDeathRewards *rewards);
     void *party_hit_context;
 } CaptivePlacementPassages;
 /* Execute the 98E8/985C passage redraw at an existing map position.
@@ -297,6 +298,8 @@ int captive_cappo_special_group(const uint8_t *module, size_t size,
 /* True when 8933's party-position branch has no active matching droid. */
 bool captive_cappo_special_party_unmatched(const uint8_t *module, size_t size,
     const CaptivePlacementParty *party, uint16_t position);
+/* 9887 prepares the damage word used by passage 8933 calls. */
+uint16_t captive_cappo_passage_damage_word(uint16_t depth, uint8_t random_high);
 /* As above, with the live passage table and 9887 inputs. Passage changes
  * commit with the rest of the pass, or all changes are discarded. */
 bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlots *slots,

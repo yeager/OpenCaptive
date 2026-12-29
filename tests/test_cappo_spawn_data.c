@@ -8,7 +8,9 @@
 #include <string.h>
 
 typedef struct { unsigned calls; uint8_t selector; uint16_t damage; bool accept; } HitCheck;
-static bool check_party_hit(void *context, uint8_t selector, uint16_t damage) {
+static bool check_party_hit(void *context, uint8_t selector, uint16_t damage,
+    CaptiveDeathRewards *rewards) {
+    if (rewards) ++rewards->party[0].xp;
     HitCheck *check = context;
     ++check->calls;
     check->selector = selector;
@@ -17,6 +19,50 @@ static bool check_party_hit(void *context, uint8_t selector, uint16_t damage) {
 }
 
 int main(void) {
+    /* A passage can hit the party at its source or its selected neighbour. */
+    {
+        const size_t data = 0x0e3fu * 16u, size = data + 0xa162u;
+        uint8_t *module = calloc(size, 1u);
+        assert(module);
+        const uint8_t order[4] = {0, 1, 2, 3};
+        memcpy(module + data + 0x5e28u, order, 4);
+        module[data + 0x5e28u] = 2u;
+        module[data + 1u] = 2u;
+        module[data + 0x9c92u] = 0u;
+        module[data + 0x9c93u] = 0x10u;
+        module[data + 0x1001u] = 2u;
+        module[data + 0x9c7eu] = 1u;
+        module[data + 0x9c86u] = 1u;
+        uint8_t groups[] = {0x82u, 0x88u, 0x81u, 0x88u};
+        CaptivePassageRecord bank[4] = {{0xffffu}, {0xffffu}, {0xffffu}, {0xffffu}};
+        CaptiveDeathRewards rewards = {0};
+        CaptivePlacementPassages effects = {.records = bank, .depth = 3u, .random_high = 45u,
+            .groups = groups, .groups_size = sizeof(groups), .party_hit = check_party_hit,
+            .death_rewards = &rewards};
+        for (unsigned neighbour = 0u; neighbour < 2u; ++neighbour) {
+            uint8_t map[2048] = {0};
+            map[12 * 64 + 20] = 0x22u;
+            CaptiveCappoPlacementSlots slots;
+            assert(captive_cappo_placement_reset(&slots, 0u));
+            const uint8_t record[8] = {20, 12, 0x30, 0, 0, 0, 1, 0};
+            memcpy(slots.slots + 248u, record, sizeof(record));
+            CaptivePlacementParty party = {(uint16_t)(0x0c14u + neighbour), 0u, {0, 1, 2, 3}, 0u};
+            HitCheck hit = {.accept = false};
+            effects.party_hit_context = &hit;
+            size_t offset;
+            assert(!captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
+                module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &effects));
+            assert(hit.calls == 1u && hit.selector == neighbour && hit.damage == 0xad3eu);
+            assert(rewards.party[0].xp == neighbour);
+            assert(map[12 * 64 + 20] == 0x22u && !memcmp(slots.slots + 248u, record, 8u));
+            hit.accept = true;
+            assert(captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
+                module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &effects));
+            assert(hit.calls == 2u && map[12 * 64 + 20] == 0x20u);
+            assert(rewards.party[0].xp == neighbour + 1u);
+        }
+        free(module);
+    }
     uint8_t chain[] = {1,2,24,0,0,0,0,0, 6,1,2,3,4,5,0,0,
         7,1,2,3,4,5,0,0, 3,4,16,0,0,0,0,0, 8,1,2,3,4,5,0,0, 0x82,0x88,0x81,0x88};
     size_t chain_size = sizeof(chain);

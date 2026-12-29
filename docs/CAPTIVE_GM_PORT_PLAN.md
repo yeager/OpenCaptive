@@ -4446,3 +4446,11 @@ timer for the 93FC damage input and stages droids and the combat random stream
 with the scan. A failed scan leaves the droids unchanged. The slot test covers
 the callback arguments and rejection. Full matched-party damage and nested
 passage effects still need comparison against CAPPO in a live dungeon.
+
+Passage opening now also applies matching-party hits at the source and the
+selected neighbour. The same staged handler is used for step-special
+continuations. The slot tests cover accepted and rejected hits at both
+positions. Run `tools/verify_captive_passage_party_damage.py LOCAL_CAPPO`
+with Unicorn to compare the 9887 damage inputs against both original
+passage paths. This comparison checks the input word, not the complete
+component mutation or nested death effects.
