@@ -1049,6 +1049,16 @@ static void test_wheel_zoom_steps(void) {
 }
 
 static void test_flight_tick_scheduling(void) {
+    /* A saved phase resumes after the remaining time on a new host clock. */
+    for (unsigned fraction = 0u; fraction < 74u; ++fraction) {
+        uint8_t saved = captive_navigation_tick_fraction(1000u, 1000u + fraction);
+        assert(saved == fraction);
+        uint64_t resumed = captive_navigation_reanchor_ticks(9000u, saved);
+        assert(captive_navigation_flight_ticks_due(&resumed, 9073u - fraction) == 0u);
+        assert(captive_navigation_flight_ticks_due(&resumed, 9074u - fraction) == 1u);
+    }
+    assert(captive_navigation_tick_fraction(100u, 90u) == 0u);
+    assert(captive_navigation_reanchor_ticks(9000u, 74u) == 9000u);
     uint64_t last = 1000u;
     assert(captive_navigation_flight_ticks_due(&last, 1073u) == 0u);
     assert(last == 1000u);

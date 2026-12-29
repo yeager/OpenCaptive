@@ -268,6 +268,8 @@ typedef struct {
     uint8_t     captive_saved_probe_view;
     /* Optional native orbit checkpoint, restored after rebuilding the holomap. */
     uint8_t     captive_saved_orbit_valid;
+    /* Elapsed milliseconds within a saved flight or reveal update. */
+    uint8_t     captive_navigation_fraction_ms;
     /* A navigation save can retain the dungeon while viewing its orbit. */
     uint8_t     captive_saved_retained_orbit;
     CaptiveNavigationFlight captive_saved_orbit;

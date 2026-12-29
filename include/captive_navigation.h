@@ -335,6 +335,9 @@ bool captive_navigation_flight_update(
 /* Schedule flight updates at CAPPO's measured cadence. Long host stalls
  * discard excess ticks so the interface remains responsive. */
 unsigned captive_navigation_flight_ticks_due(uint64_t *last_ms, uint64_t now_ms);
+/* Persist the sub-update phase without persisting a host clock timestamp. */
+uint8_t captive_navigation_tick_fraction(uint64_t last_ms, uint64_t now_ms);
+uint64_t captive_navigation_reanchor_ticks(uint64_t now_ms, uint8_t fraction);
 /* Accumulate high-resolution wheel motion into at most eight zoom steps. */
 int captive_navigation_wheel_steps(float *remainder, float delta);
 

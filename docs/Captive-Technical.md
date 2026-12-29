@@ -4124,6 +4124,9 @@ New v18 saves include a CRC-32 of the serialized game payload. Loading rejects
 payloads with an invalid checksum before replacing the active state. The
 optional thumbnail follows the checksum and can be replaced independently.
 Older save versions remain readable without a checksum.
+Native save version 26 also records the sub-update phase of flight, orbit
+and probe reveal. Loading reanchors it to the current host clock. Version 25
+and earlier start the next navigation update with a fresh interval.
 
 ### Landing return audit
 

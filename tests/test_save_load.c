@@ -32,6 +32,16 @@ static char save_path[80];
 
 /* Convert a new save with no selected bank probe to the v24 layout. */
 static void strip_bank_probe_view(unsigned char *bytes, size_t *length) {
+    for (size_t i = 0; i + 476u <= *length; ++i) {
+        if (!memcmp(bytes + i, "OST1", 4) && bytes[i + 4] == 26u &&
+            bytes[i + 5] == 0u && bytes[i + 6] == 0xdcu && bytes[i + 7] == 1u) {
+            bytes[i + 4] = 25u;
+            bytes[i + 6] = 0xdbu;
+            memmove(bytes + i + 475u, bytes + i + 476u, *length - i - 476u);
+            --*length;
+            break;
+        }
+    }
     for (size_t i = 0; i + 475u <= *length; ++i) {
         if (!memcmp(bytes + i, "OST1", 4) && bytes[i + 4] == 25u &&
             bytes[i + 5] == 0u && bytes[i + 6] == 0xdb && bytes[i + 7] == 1u) {
@@ -1057,8 +1067,13 @@ static void test_captive_reveal_checkpoint(void) {
     CaptiveNavigationReveal *reveal = &saved.captive_saved_reveal;
     captive_navigation_reveal_start(reveal, 65530u, 50u, 100u, 140u);
     assert(!captive_navigation_reveal_tick(reveal));
+    saved.captive_navigation_fraction_ms = 73u;
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.captive_navigation_fraction_ms == 73u);
+    saved.captive_navigation_fraction_ms = 74u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    saved.captive_navigation_fraction_ms = 73u;
     /* A structurally plausible vector with a corrupted fractional position
      * must not replace the previous checkpoint. */
     uint32_t valid_x = reveal->x;

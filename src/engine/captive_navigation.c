@@ -770,6 +770,14 @@ unsigned captive_navigation_flight_ticks_due(uint64_t *last_ms, uint64_t now_ms)
     return (unsigned)ticks;
 }
 
+uint8_t captive_navigation_tick_fraction(uint64_t last_ms, uint64_t now_ms) {
+    return now_ms >= last_ms ? (uint8_t)((now_ms - last_ms) % 74u) : 0u;
+}
+
+uint64_t captive_navigation_reanchor_ticks(uint64_t now_ms, uint8_t fraction) {
+    return fraction < 74u && now_ms >= fraction ? now_ms - fraction : now_ms;
+}
+
 int captive_navigation_wheel_steps(float *remainder, float delta) {
     if (!remainder) return 0;
     if (!isfinite(*remainder) || !isfinite(delta)) {

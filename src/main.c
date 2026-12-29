@@ -603,6 +603,7 @@ static bool captive_native_cancel_flight(GameState *gs) {
 static GameMoveCooldownClock captive_native_move_clock;
 static GameMoveCooldownClock captive_placement_move_clock;
 static GameNativeTickClock captive_native_tick_clock;
+static int captive_disk_navigation_fraction = -1;
 /* A modal may open and close between simulation frames, including after a
  * host suspension. Discard its elapsed wall time at the close boundary. */
 static void captive_reanchor_modal_clocks(uint64_t now) {
@@ -614,6 +615,14 @@ static void captive_reanchor_modal_clocks(uint64_t now) {
     captive_placement_move_clock = (GameMoveCooldownClock){0};
     captive_native_flight_update_ms = now;
     captive_reveal_update_ms = now;
+    if (captive_disk_navigation_fraction >= 0) {
+        uint8_t fraction = (uint8_t)captive_disk_navigation_fraction;
+        if (captive_native_reveal.active)
+            captive_reveal_update_ms = captive_navigation_reanchor_ticks(now, fraction);
+        else if (captive_native_flight_active || captive_orbit_arrived)
+            captive_native_flight_update_ms = captive_navigation_reanchor_ticks(now, fraction);
+        captive_disk_navigation_fraction = -1;
+    }
 }
 static GameStateMode help_return_mode = STATE_GAME;
 /* Help consumes its closing input. A held key must not also move the
@@ -1437,6 +1446,16 @@ static void captive_holamap_reset(GameState *gs) {
             captive_probe_slot = (int)slot;
         }
     }
+    if (gs->captive_navigation_fraction_ms) {
+        uint64_t now = SDL_GetTicks();
+        if (captive_native_reveal.active)
+            captive_reveal_update_ms = captive_navigation_reanchor_ticks(
+                now, gs->captive_navigation_fraction_ms);
+        else if (captive_native_flight_active || captive_orbit_arrived)
+            captive_native_flight_update_ms = captive_navigation_reanchor_ticks(
+                now, gs->captive_navigation_fraction_ms);
+    }
+    gs->captive_navigation_fraction_ms = 0u;
     gs->captive_saved_probe_view = 0u;
 }
 
@@ -5555,6 +5574,13 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
     GameState *snapshot = malloc(sizeof(*snapshot));
     if (!snapshot) return false;
     *snapshot = *gs;
+    snapshot->captive_navigation_fraction_ms = 0u;
+    if (captive_native_reveal.active)
+        snapshot->captive_navigation_fraction_ms = captive_navigation_tick_fraction(
+            captive_reveal_update_ms, SDL_GetTicks());
+    else if (captive_native_flight_active || captive_orbit_arrived)
+        snapshot->captive_navigation_fraction_ms = captive_navigation_tick_fraction(
+            captive_native_flight_update_ms, SDL_GetTicks());
     /* Preserve live route flags, including changes made since map creation. */
     if (!captive_capture_navigation_map(gs, &captive_holamap,
                                         &snapshot->captive_navigation_snapshot)) {
@@ -5640,6 +5666,8 @@ static bool captive_save_navigation(const GameState *gs, const CreatureList *act
     GameState *snapshot = malloc(sizeof(*snapshot));
     if (!snapshot) return false;
     *snapshot = *gs;
+    snapshot->captive_navigation_fraction_ms = captive_navigation_tick_fraction(
+        captive_native_flight_update_ms, SDL_GetTicks());
     /* A waypoint belongs to the retained dungeon even while orbit is open. */
     snapshot->captive_waypoint_valid = 0u;
     if (captive_waypoint_session == captive_input_reset_generation &&
@@ -5682,6 +5710,7 @@ static void captive_capture_waypoint(GameState *snapshot);
 static bool captive_prepare_dungeon_save(const GameState *gs, GameState *snapshot) {
     if (!gs || !snapshot) return false;
     *snapshot = *gs;
+    snapshot->captive_navigation_fraction_ms = 0u;
     snapshot->captive_waypoint_valid = 0u;
     if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
         (gs->mode == STATE_GAME || gs->mode == STATE_PAUSE))
@@ -5735,6 +5764,8 @@ static bool captive_save_dungeon_reveal(const GameState *gs, const CreatureList 
     GameState *snapshot = malloc(sizeof(*snapshot));
     if (!snapshot) return false;
     *snapshot = *gs;
+    snapshot->captive_navigation_fraction_ms = captive_navigation_tick_fraction(
+        captive_reveal_update_ms, SDL_GetTicks());
     snapshot->mode = STATE_GAME;
     captive_capture_waypoint(snapshot);
     snapshot->captive_saved_probe_view = 1u;
@@ -7255,6 +7286,7 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
 /* Host input and timing belong to the previous session when starting or
  * loading a game. The map and any saved flight are restored separately. */
 static void captive_reset_session_presentation(void) {
+    captive_disk_navigation_fraction = -1;
     captive_disk_retry_pending = false;
     captive_abandon_confirmation = false;
     /* Guide modes belong to the previous session. A loaded waypoint is
@@ -18274,6 +18306,11 @@ static void captive_disk_open(bool saving) {
     /* Leaving the pause menu for disk I/O cancels a pending discard.
      * Returning from the dialog must require a fresh confirmation. */
     captive_abandon_confirmation = false;
+    uint64_t now = SDL_GetTicks();
+    captive_disk_navigation_fraction = captive_native_reveal.active
+        ? captive_navigation_tick_fraction(captive_reveal_update_ms, now)
+        : (captive_native_flight_active || captive_orbit_arrived)
+            ? captive_navigation_tick_fraction(captive_native_flight_update_ms, now) : -1;
     captive_disk_dialog.open = true;
     captive_disk_dialog.saving = saving;
     for (int slot = -1; slot < 10; ++slot)
@@ -22409,7 +22446,7 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 172u && !captive_disk_dialog.open &&
                        gs.mode == STATE_SPACE_FLIGHT) {
-                if (captive_native_flight_update_ms < captive_flow_disk_resume_floor) {
+                if (captive_native_flight_update_ms + 73u < captive_flow_disk_resume_floor) {
                     fprintf(stderr, "Native flight clock retained dialog time\n");
                     running = false; exit_status = 1; break;
                 }
