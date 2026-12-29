@@ -7873,9 +7873,17 @@ static bool captive_sync_probe_map_seed(const GameState *gs) {
 
 static void captive_native_publish_reveal(GameState *gs) {
     if (!gs) return;
-    (void)captive_sync_probe_map_seed(gs);
+    bool synchronized = captive_sync_probe_map_seed(gs) &&
+        captive_reveal_destination.navigation_points_valid &&
+        captive_navigation_points_same_layout(&captive_holamap.navigation_points,
+            &captive_reveal_destination.navigation_points);
+    if (!synchronized) {
+        /* The consumed probe still owes a discovery. Rebuild the map for
+         * the current world if its old layout cannot be synchronized. */
+        captive_holamap_prepare(gs);
+    }
     /* Publish only the view and discovery, preserving live navigation state. */
-    if (captive_holamap.seed == captive_reveal_destination.seed) {
+    if (synchronized && captive_holamap.seed == captive_reveal_destination.seed) {
         captive_holamap.navigation = captive_reveal_destination.navigation;
         captive_holamap.cursor_x = captive_reveal_destination.cursor_x;
         captive_holamap.cursor_y = captive_reveal_destination.cursor_y;
@@ -8027,6 +8035,20 @@ static bool captive_check_probe_overlay_world_close(const GameState *source) {
             !captive_probe_dungeon_overlay && !captive_native_reveal.active &&
             probe->captive_discovery_mask == discovery && captive_pause_background_pending;
         captive_pause_background_pending = pending;
+    }
+    /* A stale destination layout must not overwrite the current world's
+     * view when the already-consumed probe completes. */
+    if (ok) {
+        captive_holamap = saved_map;
+        captive_reveal_destination = saved_destination;
+        captive_native_reveal = saved_reveal;
+        captive_reveal_destination.navigation_points_valid = false;
+        *probe = *source;
+        probe->mission_seed = (uint16_t)(source->mission_seed + 1u);
+        captive_native_publish_reveal(probe);
+        ok = captive_holamap.seed == probe->mission_seed &&
+            probe->captive_discovery_mask == discovery &&
+            captive_holamap.discovery_mask == discovery;
     }
     captive_holamap = saved_map;
     captive_reveal_destination = saved_destination;

@@ -3919,6 +3919,10 @@ loss remains dependent on the filesystem.
 
 ### Probe reveal projection
 
+If the pending probe destination no longer matches the current navigation
+layout, completion rebuilds the current map and retains the discovery without
+applying the stale view. The native flow check exercises this recovery.
+
 The native reveal clock now has a projection helper for CAPPO DCF7. It
 uses the signed high words of the 16.16 coordinates, arithmetic shifts,
 and wrapping map and style offsets. The local instruction comparison covers
