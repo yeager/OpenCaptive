@@ -298,7 +298,7 @@ bool droid_ui_drop_chip_on_head(DroidUIState *ui, const GameState *gs,
         source_slot < 0 || source_slot >= 10 || !droid_ui_head_socket_at(x, y))
         return false;
     const Droid *d = &gs->droids[source_droid];
-    if (d->chip_installed || d->items[source_slot] != ITEM_ID_DROID_CHIP) return false;
+    if (!captive_droid_chip_available(d, (unsigned)source_slot)) return false;
     ui->chip_slot = source_slot;
     ui->ui_mode = DROID_UI_EQUIP;
     ui->cursor = 0;
@@ -458,7 +458,11 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
                      sel ? 0xFFFFFF00 : 0xFFAAAAAA);
             continue;
         }
-        const Item *item = d->items[i] ? item_db_get(db, d->items[i]) : NULL;
+        uint8_t display_id = d->items[i];
+        if (!display_id && gs->game_type == GAME_CAPTIVE && d->captive_components_valid &&
+            captive_carried_record_item(d->captive_components[i]) == ITEM_ID_DROID_CHIP)
+            display_id = ITEM_ID_DROID_CHIP;
+        const Item *item = display_id ? item_db_get(db, display_id) : NULL;
         if (!item && gs->game_type == GAME_CAPTIVE && d->captive_components_valid &&
             d->captive_components[i][1]) {
             const uint8_t *raw = d->captive_components[i];
@@ -531,7 +535,7 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
                ui->droid_idx < 4 && !gs->droids[ui->droid_idx].chip_installed &&
                ui->ui_mode == DROID_UI_INVENTORY && ui->cursor >= 0 &&
                ui->cursor < 10 &&
-               gs->droids[ui->droid_idx].items[ui->cursor] == ITEM_ID_DROID_CHIP) {
+               captive_droid_chip_available(&gs->droids[ui->droid_idx], (unsigned)ui->cursor)) {
         draw_txt(pixels, width, height, px + 8, py + ph - 12,
                  _("ENTER:SELECT DROID CHIP  ESC:CLOSE"), 0xFFFFFF00);
     } else {
@@ -769,7 +773,7 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
                 return true;
             }
             if (gs->game_type == GAME_CAPTIVE && ui->ui_mode == DROID_UI_INVENTORY &&
-                d->items[ui->cursor] == ITEM_ID_DROID_CHIP && !d->chip_installed) {
+                captive_droid_chip_available(d, (unsigned)ui->cursor)) {
                 ui->chip_slot = ui->cursor;
                 ui->ui_mode = DROID_UI_EQUIP;
                 ui->cursor = 0;

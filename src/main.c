@@ -17499,7 +17499,7 @@ static int captive_native_unconnected_chip(const GameState *state, int *slot) {
         int record = droid_ui_party_record(state, i);
         if (record < 0 || state->droids[record].chip_installed) continue;
         for (int j = 0; j < 10; ++j) {
-            if (state->droids[record].items[j] == ITEM_ID_DROID_CHIP) {
+            if (captive_droid_chip_available(&state->droids[record], (unsigned)j)) {
                 if (slot) *slot = j;
                 return record;
             }

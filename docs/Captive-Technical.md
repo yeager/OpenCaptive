@@ -2203,6 +2203,10 @@ their saved state after a process restart.
 While a chip is selected, the native panel accepts only the head socket as
 the next action. It checks that the selected inventory entry still contains
 the chip before opening the name editor. Cancelling leaves the chip intact.
+The primary inventory also accepts a canonical packed chip record. Keyboard
+selection, head drops and the recovery shortcut use the same availability
+check. Confirmation clears the record, while cancellation preserves it.
+Records with additional bytes remain untouched until their semantics are known.
 Unit tests that exercise droid combat or saves install an explicit test-only
 party fixture; Liberation's existing compatibility initialization is
 unchanged.

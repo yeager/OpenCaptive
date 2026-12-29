@@ -49,7 +49,9 @@ bool captive_droid_initialize_character(Droid *droid, const char *name) {
 bool captive_droid_chip_available(const Droid *droid, unsigned slot) {
     if (!droid || droid->chip_installed) return false;
     if (slot < sizeof(droid->items))
-        return droid->items[slot] == ITEM_ID_DROID_CHIP;
+        return droid->items[slot] == ITEM_ID_DROID_CHIP ||
+            (!droid->items[slot] && droid->captive_components_valid &&
+             captive_carried_record_item(droid->captive_components[slot]) == ITEM_ID_DROID_CHIP);
     slot -= (unsigned)sizeof(droid->items);
     return droid->captive_components_valid && slot < CAPTIVE_CARRIED_SLOT_COUNT &&
            captive_carried_record_item(droid->captive_carried_extra[slot]) == ITEM_ID_DROID_CHIP;
@@ -59,9 +61,11 @@ bool captive_droid_connect_chip(Droid *droid, unsigned inventory_slot,
                                 const char *name) {
     if (!captive_droid_chip_available(droid, inventory_slot)) return false;
     if (!captive_droid_initialize_character(droid, name)) return false;
-    if (inventory_slot < sizeof(droid->items))
+    if (inventory_slot < sizeof(droid->items)) {
         droid->items[inventory_slot] = 0;
-    else
+        if (droid->captive_components_valid)
+            memset(droid->captive_components[inventory_slot], 0, 4u);
+    } else
         memset(droid->captive_carried_extra[inventory_slot - sizeof(droid->items)], 0, 4u);
     droid->chip_installed = true;
     return true;
