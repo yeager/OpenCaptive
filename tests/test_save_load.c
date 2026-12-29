@@ -24,8 +24,24 @@
 
 static const char save_path[] = "opencaptive-test-save.bin";
 
+/* Convert a new save with no selected bank probe to the v24 layout. */
+static void strip_bank_probe_view(unsigned char *bytes, size_t *length) {
+    for (size_t i = 0; i + 475u <= *length; ++i) {
+        if (!memcmp(bytes + i, "OST1", 4) && bytes[i + 4] == 25u &&
+            bytes[i + 5] == 0u && bytes[i + 6] == 0xdb && bytes[i + 7] == 1u) {
+            assert(bytes[i + 474u] == 0u);
+            bytes[i + 4] = 24u;
+            bytes[i + 6] = 0xdau;
+            memmove(bytes + i + 474u, bytes + i + 475u, *length - i - 475u);
+            --*length;
+            return;
+        }
+    }
+}
+
 /* Historical fixtures retain the v16 state extension without record flags. */
 static void strip_step_flags(unsigned char *bytes, size_t *length) {
+    strip_bank_probe_view(bytes, length);
     for (size_t i = 0; i + 474u <= *length; ++i) {
         if (memcmp(bytes + i, "OST1", 4) == 0 && bytes[i + 4] == 24u &&
             bytes[i + 5] == 0u && bytes[i + 6] == 0xDAu && bytes[i + 7] == 1u) {
@@ -1510,6 +1526,9 @@ static void test_partial_cooldown_round_trip(void) {
     assert(length > 467 && fseek(f, 0, SEEK_SET) == 0);
     unsigned char *bytes = malloc((size_t)length);
     assert(bytes && fread(bytes, 1, (size_t)length, f) == (size_t)length && fclose(f) == 0);
+    size_t fixture_length = (size_t)length;
+    strip_bank_probe_view(bytes, &fixture_length);
+    length = (long)fixture_length;
     size_t extension = (size_t)length;
     for (size_t i = 0u; i + 467u <= (size_t)length; ++i)
         if (!memcmp(bytes + i, "OST1", 4) && bytes[i + 4u] == 24u) { extension = i; break; }
@@ -3285,6 +3304,20 @@ static void test_dungeon_runtime_round_trip(void) {
            loaded.droids[3].items[9] == ITEM_ID_PLANET_PROBE);
     saved.droids[3].items[9] = previous_item;
     assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    bool old_components_valid = saved.droids[3].captive_components_valid;
+    saved.droids[3].captive_components_valid = true;
+    uint8_t old_bank[4];
+    memcpy(old_bank, saved.droids[3].captive_carried_extra[22], 4u);
+    memcpy(saved.droids[3].captive_carried_extra[22], (uint8_t[]){0u, 91u, 0u, 0u}, 4u);
+    saved.captive_saved_probe_view = 133u;
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.captive_saved_probe_view == 133u &&
+           loaded.droids[3].captive_carried_extra[22][1] == 91u);
+    saved.droids[3].captive_carried_extra[22][2] = 1u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    memcpy(saved.droids[3].captive_carried_extra[22], old_bank, 4u);
+    saved.droids[3].captive_components_valid = old_components_valid;
     saved.captive_saved_probe_view = 0u;
     saved.captive_waypoint_valid = 1u;
     /* A v22 waypoint used to reopen the map on load. The same byte was
@@ -3298,6 +3331,9 @@ static void test_dungeon_runtime_round_trip(void) {
         unsigned char *bytes = malloc((size_t)length);
         assert(bytes && fread(bytes, 1, (size_t)length, file) == (size_t)length);
         assert(fclose(file) == 0);
+        size_t fixture_length = (size_t)length;
+        strip_bank_probe_view(bytes, &fixture_length);
+        length = (long)fixture_length;
         size_t at = 0;
         while (at + 474u <= (size_t)length &&
                (memcmp(bytes + at, "OST1", 4) || bytes[at + 4] != 24u)) ++at;

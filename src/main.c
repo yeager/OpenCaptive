@@ -1,3 +1,4 @@
+#include "captive_probe_slots.h"
 #include "opencaptive.h"
 #include "captive_navigation_grid.h"
 #ifdef __APPLE__
@@ -1382,12 +1383,11 @@ static void captive_holamap_reset(GameState *gs) {
     if (dungeon_probe && captive_holamap.navigation_points_valid) {
         captive_probe_dungeon_overlay = true;
         gs->mode = STATE_HOLAMAP;
-        if (probe_view >= 2u && probe_view <= 41u) {
-            unsigned record = (probe_view - 2u) / 10u, slot = (probe_view - 2u) % 10u;
-            if (gs->droids[record].items[slot] == ITEM_ID_PLANET_PROBE) {
-                captive_probe_droid = (int)record;
-                captive_probe_slot = (int)slot;
-            }
+        unsigned record, slot;
+        if (captive_probe_view_decode(probe_view, &record, &slot) &&
+            captive_probe_at(&gs->droids[record], slot)) {
+            captive_probe_droid = (int)record;
+            captive_probe_slot = (int)slot;
         }
     }
     gs->captive_saved_probe_view = 0u;
@@ -5470,11 +5470,10 @@ static bool captive_prepare_dungeon_save(const GameState *gs, GameState *snapsho
         !captive_holamap.navigation_points_valid) return true;
     if (captive_probe_dungeon_overlay) {
         snapshot->captive_saved_probe_view = 1u;
-        if (captive_probe_droid >= 0 && captive_probe_droid < 4 &&
-            captive_probe_slot >= 0 && captive_probe_slot < 10 &&
-            gs->droids[captive_probe_droid].items[captive_probe_slot] == ITEM_ID_PLANET_PROBE)
-            snapshot->captive_saved_probe_view =
-                (uint8_t)(2 + captive_probe_droid * 10 + captive_probe_slot);
+        if (captive_probe_droid >= 0 && captive_probe_droid < 4 && captive_probe_slot >= 0 &&
+            captive_probe_at(&gs->droids[captive_probe_droid], (unsigned)captive_probe_slot))
+            snapshot->captive_saved_probe_view = captive_probe_view_encode(
+                (unsigned)captive_probe_droid, (unsigned)captive_probe_slot);
         snapshot->captive_view_valid = snapshot->captive_view_symbols_valid = 1u;
         snapshot->captive_view_scale = captive_holamap.navigation.scale;
         snapshot->captive_view_x = captive_holamap.navigation.x;
@@ -27312,7 +27311,8 @@ int main(int argc, char *argv[]) {
                                 (void)captive_open_probe_holomap(&gs, &droid_ui);
                             } else {
                                 int slot = droid_ui_inventory_slot_at((int)cx, (int)cy);
-                                (void)droid_ui_drop_probe(&droid_ui, &gs, slot);
+                                if (!droid_ui.inventory_page)
+                                    (void)droid_ui_drop_probe(&droid_ui, &gs, slot);
                             }
                         }
                         break;
@@ -27340,7 +27340,8 @@ int main(int argc, char *argv[]) {
                             int probe_slot = droid_ui_probe_slot_at(&droid_ui, &gs, (int)cx, (int)cy);
                             if (probe_slot >= 0) {
                                 droid_ui.ui_mode = DROID_UI_INVENTORY;
-                                droid_ui.cursor = probe_slot;
+                                droid_ui.inventory_page = probe_slot < 10 ? 0 : 1 + (probe_slot - 10) / 10;
+                                droid_ui.cursor = probe_slot < 10 ? probe_slot : (probe_slot - 10) % 10;
                                 droid_ui.probe_droid = droid_ui.droid_idx;
                                 droid_ui.probe_slot = probe_slot;
                                 native_probe_dragging = true;

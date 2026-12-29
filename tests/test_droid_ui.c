@@ -106,6 +106,35 @@ static void test_captive_chip_name_commit_and_cancel(void) {
     assert(gs.droids[0].skill_levels[0] == 1 && gs.droids[0].skill_levels[1] == 1);
 }
 
+static void test_captive_carried_probe_selection(void) {
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    gs.mode = STATE_HOLAMAP;
+    Droid *d = &gs.droids[0];
+    d->captive_components_valid = true;
+    d->captive_carried_extra[22][1] = 91u;
+    ItemDatabase db;
+    item_db_init(&db);
+    DroidUIState ui;
+    droid_ui_init(&ui, 0);
+    ui.return_to_holomap = true;
+    ui.ui_mode = DROID_UI_INVENTORY;
+    ui.inventory_page = 3;
+    ui.cursor = 2;
+    assert(droid_ui_probe_slot_at(&ui, &gs, 170, 68) == 32);
+    assert(droid_ui_handle_key(&ui, &gs, &db, 'p'));
+    assert(ui.probe_droid == 0 && ui.probe_slot == 32);
+    int droid, slot;
+    assert(droid_ui_take_probe_for_holomap(&ui, &gs, &droid, &slot));
+    assert(droid == 0 && slot == 32 && d->captive_carried_extra[22][1] == 91u);
+    assert(droid_ui_handle_key(&ui, &gs, &db, 'p'));
+    ui.inventory_page = 0;
+    ui.cursor = 2;
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(d->items[2] == ITEM_ID_PLANET_PROBE && !d->captive_carried_extra[22][1]);
+}
+
 static void test_captive_carried_chip_transaction(void) {
     static GameState gs;
     memset(&gs, 0, sizeof(gs));
@@ -828,6 +857,7 @@ int main(void) {
     test_captive_probe_holomap_handoff();
     test_droid_selector_clicks();
     test_captive_chip_name_commit_and_cancel();
+    test_captive_carried_probe_selection();
     test_captive_carried_chip_transaction();
     test_captive_chip_drop_on_head();
     test_captive_name_dialog_buttons();

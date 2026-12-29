@@ -5815,3 +5815,10 @@ full original-game parity or campaign completion.
 
 Run `python3 tools/verify_captive_route_sweep.py <executable> <local-data-dir>`
 with locally installed data. The tool does not copy or upload game files.
+
+Planet probes can be selected from the carried bank with P or dragged from
+its rows to the holomap command. The holomap probe cycle includes both
+inventory areas. Version 25 of the state extension preserves a selected bank
+probe across dungeon saves while retaining version-24 primary-slot decoding.
+Tests cover selection, transfer, consumption, invalid packed records and
+save/load of the last bank slot.

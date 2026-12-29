@@ -1,3 +1,4 @@
+#include "captive_probe_slots.h"
 #include "droid_ui.h"
 #include "captive_components.h"
 #include "captive_carried_items.h"
@@ -111,8 +112,7 @@ bool droid_ui_take_probe_for_holomap(DroidUIState *ui, const GameState *gs,
         (!ui->return_to_holomap && !(gs->mode == STATE_INVENTORY &&
           gs->num_levels == 1 && gs->captive_runtime_active)) ||
         gs->game_type != GAME_CAPTIVE || ui->probe_droid < 0 || ui->probe_droid >= 4 ||
-        ui->probe_slot < 0 || ui->probe_slot >= (int)sizeof(gs->droids[0].items) ||
-        gs->droids[ui->probe_droid].items[ui->probe_slot] != ITEM_ID_PLANET_PROBE)
+        ui->probe_slot < 0 || !captive_probe_at(&gs->droids[ui->probe_droid], (unsigned)ui->probe_slot))
         return false;
     *droid = ui->probe_droid;
     *slot = ui->probe_slot;
@@ -195,22 +195,33 @@ bool droid_ui_transfer_inventory_slot(GameState *gs, int source_droid, int sourc
 }
 
 int droid_ui_probe_slot_at(const DroidUIState *ui, const GameState *gs, int x, int y) {
-    if (!ui || !gs || !ui->active || ui->entering_name || ui->inventory_page ||
+    if (!ui || !gs || !ui->active || ui->entering_name ||
         gs->game_type != GAME_CAPTIVE || ui->droid_idx < 0 || ui->droid_idx >= 4) return -1;
     int slot = droid_ui_inventory_slot_at(x, y);
-    if (slot < 0 || gs->droids[ui->droid_idx].items[slot] != ITEM_ID_PLANET_PROBE)
-        return -1;
-    return slot;
+    if (slot < 0) return -1;
+    unsigned encoded = ui->inventory_page > 0
+        ? 10u + (unsigned)(ui->inventory_page - 1) * 10u + (unsigned)slot : (unsigned)slot;
+    return captive_probe_at(&gs->droids[ui->droid_idx], encoded) ? (int)encoded : -1;
 }
 
 bool droid_ui_drop_probe(DroidUIState *ui, GameState *gs, int slot) {
     if (!ui || !gs || !ui->active || ui->entering_name || gs->game_type != GAME_CAPTIVE ||
         ui->ui_mode != DROID_UI_INVENTORY || ui->droid_idx < 0 || ui->droid_idx >= 4 ||
         ui->probe_droid < 0 || ui->probe_droid >= 4 || ui->probe_slot < 0 ||
-        ui->probe_slot >= 10 || slot < 0 || slot >= 10) return false;
+        slot < 0 || slot >= 10) return false;
     const Droid *source = &gs->droids[ui->probe_droid];
-    if (source->items[ui->probe_slot] != ITEM_ID_PLANET_PROBE ||
+    if (!captive_probe_at(source, (unsigned)ui->probe_slot) ||
         droid_inventory_slot_occupied(&gs->droids[ui->droid_idx], (unsigned)slot)) return false;
+    if (ui->probe_slot >= 10) {
+        Droid *from = &gs->droids[ui->probe_droid];
+        if (ui->probe_droid != ui->droid_idx &&
+            droid_captive_carried_count(&gs->droids[ui->droid_idx]) >= CAPTIVE_CARRIED_SLOT_COUNT)
+            return false;
+        gs->droids[ui->droid_idx].items[slot] = ITEM_ID_PLANET_PROBE;
+        memset(from->captive_carried_extra[ui->probe_slot - 10], 0, 4u);
+        droid_ui_cancel_probe(ui);
+        return true;
+    }
     /* Probe dragging uses the same capacity and packed-record checks as
      * ordinary inventory transfers. Keep the pending drag on failure. */
     if (!droid_ui_transfer_inventory_slot(gs, ui->probe_droid, ui->probe_slot,
@@ -452,7 +463,7 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
                  _("SELECT HEAD SOCKET  ESC:CANCEL"), 0xFFFFFF00);
     } else if (gs->game_type == GAME_CAPTIVE && ui->inventory_page > 0) {
         draw_txt(pixels, width, height, px + 8, py + ph - 12,
-                 _("U:BATTERY D:DROP ENTER:SWAP"), 0xFFFFFF00);
+                 _("P:PROBE U:USE D:DROP ENTER:SWAP"), 0xFFFFFF00);
     } else if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
                !ui->return_to_holomap && combat_captive_components_ready() &&
                ui->ui_mode == DROID_UI_INVENTORY && ui->cursor >= 0 && ui->cursor < 10 &&
@@ -568,7 +579,7 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
     if (ui->entering_name) return false;
 
     if (gs->game_type == GAME_CAPTIVE && ui->ui_mode == DROID_UI_INVENTORY &&
-        ui->probe_droid < 0 && ui->chip_slot < 0 && (key == '[' || key == ']')) {
+        ui->chip_slot < 0 && (key == '[' || key == ']')) {
         if (!ui->inventory_page) ui->inventory_anchor = ui->cursor;
         ui->inventory_page = (ui->inventory_page + (key == ']' ? 1 : 3)) % 4;
         ui->cursor = ui->inventory_page ? 0 : ui->inventory_anchor;
@@ -597,8 +608,19 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
         if (key == 0x51) { if (slot + 1u < CAPTIVE_CARRIED_SLOT_COUNT && ui->cursor < 9) ++ui->cursor; return true; }
         if (key == 'd') return !ui->return_to_holomap &&
             combat_captive_drop_carried_extra(gs, (unsigned)ui->droid_idx, slot);
+        if (key == 'p' && ui->probe_droid < 0 && slot < CAPTIVE_CARRIED_SLOT_COUNT &&
+            captive_probe_at(&gs->droids[ui->droid_idx], 10u + slot)) {
+            ui->probe_droid = ui->droid_idx;
+            ui->probe_slot = (int)(10u + slot);
+            return true;
+        }
         if (key == 0x0D && slot < CAPTIVE_CARRIED_SLOT_COUNT) {
             Droid *d = &gs->droids[ui->droid_idx];
+            if (ui->probe_droid >= 0) {
+                if (ui->probe_droid == ui->droid_idx && ui->probe_slot == (int)(10u + slot))
+                    return droid_ui_cancel_probe(ui);
+                return false;
+            }
             if (captive_droid_chip_available(d, 10u + slot)) {
                 ui->chip_slot = (int)(10u + slot);
                 ui->ui_mode = DROID_UI_EQUIP;
@@ -662,12 +684,11 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
             Droid *d = &gs->droids[ui->droid_idx];
             if (gs->game_type == GAME_CAPTIVE && ui->probe_droid >= 0) {
                 if (ui->probe_droid >= 4 || ui->probe_slot < 0 ||
-                    ui->probe_slot >= (int)sizeof(d->items) ||
-                    gs->droids[ui->probe_droid].items[ui->probe_slot] != ITEM_ID_PLANET_PROBE) {
+                    !captive_probe_at(&gs->droids[ui->probe_droid], (unsigned)ui->probe_slot)) {
                     droid_ui_cancel_probe(ui);
                     return false;
                 }
-                if (ui->ui_mode != DROID_UI_INVENTORY) return false;
+                if (ui->ui_mode != DROID_UI_INVENTORY || ui->inventory_page) return false;
                 if (ui->probe_droid == ui->droid_idx && ui->probe_slot == ui->cursor)
                     return droid_ui_cancel_probe(ui);
                 return droid_ui_drop_probe(ui, gs, ui->cursor);

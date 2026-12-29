@@ -1,3 +1,4 @@
+#include "captive_probe_slots.h"
 #include "captive_direction.h"
 #include "captive_landing_event.h"
 #include "game_state.h"
@@ -321,7 +322,7 @@ bool game_state_cycle_planet_probe(const GameState *gs, int *droid, int *slot,
                                    int direction) {
     if (!gs || !droid || !slot || gs->game_type != GAME_CAPTIVE ||
         gs->mode != STATE_HOLAMAP || (direction != 1 && direction != -1)) return false;
-    const int slots = (int)sizeof(gs->droids[0].items);
+    const int slots = (int)CAPTIVE_PROBE_TOTAL_SLOTS;
     int start = -1;
     unsigned seen = 0u;
     int start_display_slot = -1;
@@ -342,7 +343,7 @@ bool game_state_cycle_planet_probe(const GameState *gs, int *droid, int *slot,
         /* Cycle in the same order as the displayed droid tabs. The public
          * selection still identifies the underlying record across swaps. */
         int d = gs->captive_party_order[index / slots], s = index % slots;
-        if (gs->droids[d].items[s] == ITEM_ID_PLANET_PROBE) {
+        if (captive_probe_at(&gs->droids[d], (unsigned)s)) {
             *droid = d;
             *slot = s;
             return true;
@@ -356,11 +357,11 @@ bool game_state_begin_planet_probe(GameState *gs, unsigned droid, unsigned slot,
     uint8_t type;
     if (!gs || !marker_type || gs->game_type != GAME_CAPTIVE ||
         gs->mode != STATE_HOLAMAP || droid >= 4u ||
-        slot >= sizeof(gs->droids[0].items) ||
-        gs->droids[droid].items[slot] != ITEM_ID_PLANET_PROBE ||
+        !captive_probe_at(&gs->droids[droid], slot) ||
         !captive_navigation_next_discovery(gs->captive_discovery_mask, &type))
         return false;
-    gs->droids[droid].items[slot] = 0u;
+    if (slot < CAPTIVE_PROBE_PRIMARY_SLOTS) gs->droids[droid].items[slot] = 0u;
+    else memset(gs->droids[droid].captive_carried_extra[slot - CAPTIVE_PROBE_PRIMARY_SLOTS], 0, 4u);
     *marker_type = type;
     return true;
 }
