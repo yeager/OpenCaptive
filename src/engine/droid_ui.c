@@ -660,6 +660,11 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
             }
             if (ui->ui_mode == DROID_UI_INVENTORY) {
                 uint8_t item_id = d->items[ui->cursor];
+                /* A native battery keeps its condition bytes until consumed.
+                 * Other packed records must not be reduced to a UI item ID. */
+                bool native_battery = !item_id && gs->game_type == GAME_CAPTIVE &&
+                    d->captive_components_valid && d->captive_components[ui->cursor][1] == 26u;
+                if (native_battery) item_id = 8u;
                 if (item_id == 0) return true;
                 const Item *use_item = item_db_get(db, item_id);
                 if (!use_item) return false;
@@ -674,7 +679,8 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
                     if (charged == d->energy_max) d->captive_energy_fraction = 0u;
                     combat_captive_sync_energy(d);
                     combat_captive_resolve_disabled(gs);
-                    d->items[ui->cursor] = 0;
+                    if (native_battery) memset(d->captive_components[ui->cursor], 0, 4u);
+                    else d->items[ui->cursor] = 0;
                     return true;
                 }
                 if (use_item && use_item->category >= ITEM_ARMOR_HEAD &&

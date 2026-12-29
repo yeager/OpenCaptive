@@ -585,6 +585,14 @@ energy byte. The encoding is checked with
 `python3 tools/verify_captive_energy_encoding.py /path/to/Captive_DOS_EN.zip`.
 Weapon energy cost and recharge amounts still use compatibility rules.
 
+Weapons held as packed catalogue records can now be fired directly from the
+droid's inventory. The original record stays intact, including its condition
+and variant bytes. Combat currently uses the base catalogue weapon's stats;
+grade-specific damage and ammunition handling remain unverified. A packed
+battery can be consumed from the inventory when the droid needs energy.
+The existing 50-unit compatibility recharge is used and the battery is
+retained if charging is rejected.
+
 At first-base entry, each droid carries its DROID CHIP. Open a droid panel with F1–F4 or inventory with I,
 select the chip and then the head socket, and enter a name to commit it.
 You can also drag the chip directly from its inventory row onto HEAD to

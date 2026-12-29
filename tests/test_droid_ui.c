@@ -307,6 +307,16 @@ static void test_native_battery_updates_component(void) {
     d->items[0] = 8u;
     assert(!droid_ui_handle_key(&ui, &gs, &db, 0x0D));
     assert(d->energy == 1 && d->items[0] == 8u);
+    d->captive_disabled = false;
+    d->items[0] = 0u;
+    const uint8_t battery[4] = {0u, 26u, 0x20u, 0xffu};
+    memcpy(d->captive_components[0], battery, 4u);
+    d->energy = 100;
+    assert(!droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(!memcmp(d->captive_components[0], battery, 4u));
+    d->energy = 30;
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(d->energy == 80 && !d->captive_components[0][1]);
     assert(!combat_captive_configure_components(NULL, 0u));
 }
 

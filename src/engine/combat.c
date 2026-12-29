@@ -1333,32 +1333,31 @@ bool combat_droid_attack_with_items(GameState *gs, CreatureList *cl,
     if (!combat_droid_can_act(gs, d)) return false;
     if (d->stun_timer > 0) return false;
 
-    bool has_weapon = false;
-    for (int w = 0; w < 2; w++) {
-        if (combat_is_weapon_id(d->weapons[w])) {
-            has_weapon = true;
-            break;
+    /* Native catalogue weapons stay packed in the ten-slot bank. Resolve
+     * their base weapon for the action without discarding the record. */
+    uint8_t weapon_ids[12];
+    unsigned weapon_count = 0u;
+    for (unsigned w = 0u; w < 2u; ++w)
+        if (combat_is_weapon_id(d->weapons[w])) weapon_ids[weapon_count++] = d->weapons[w];
+    if (db && gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+        d->captive_components_valid) {
+        for (unsigned slot = 0u; slot < CAPTIVE_COMBAT_SLOT_COUNT; ++slot) {
+            uint8_t id = captive_carried_weapon_id(d->captive_components[slot]);
+            if (id && !d->items[slot]) weapon_ids[weapon_count++] = id;
         }
     }
-    if (!has_weapon) return false;
+    if (!weapon_count) return false;
 
     int fwd_x = (int[]){0,1,0,-1}[gs->party_dir];
     int fwd_y = (int[]){-1,0,1,0}[gs->party_dir];
-
-    /* A droid may carry one weapon in each hand.  Use the longest actual
-     * equipped range, while still allowing a melee weapon in hand 0 to
-     * coexist with a ranged weapon in hand 1. */
     int attack_range = 0;
-    for (int w = 0; w < 2; w++) {
-        uint8_t wid = d->weapons[w];
+    for (unsigned w = 0u; w < weapon_count; ++w) {
         int weapon_range = 0;
         if (db) {
             CombatWeaponChoice choice;
-            if (combat_item_weapon_choice(db, wid, &choice))
+            if (combat_item_weapon_choice(db, weapon_ids[w], &choice))
                 weapon_range = choice.range;
-        } else {
-            weapon_range = combat_weapon_range(wid);
-        }
+        } else weapon_range = combat_weapon_range(weapon_ids[w]);
         if (weapon_range > attack_range) attack_range = weapon_range;
     }
     if (attack_range == 0) return false;
@@ -1393,9 +1392,9 @@ bool combat_droid_attack_with_items(GameState *gs, CreatureList *cl,
     CombatWeaponChoice selected_weapon = {0};
     if (db) {
         bool found_weapon = false;
-        for (int w = 0; w < 2; w++) {
+        for (unsigned w = 0u; w < weapon_count; ++w) {
             CombatWeaponChoice choice;
-            if (!combat_item_weapon_choice(db, d->weapons[w], &choice) ||
+            if (!combat_item_weapon_choice(db, weapon_ids[w], &choice) ||
                 best_dist > choice.range)
                 continue;
             if (!found_weapon || choice.damage > selected_weapon.damage ||

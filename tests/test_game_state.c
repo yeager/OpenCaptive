@@ -3250,6 +3250,44 @@ static void test_combat_uses_damage_of_weapon_that_reaches_target(void) {
     assert(creatures.creatures[0].hp == 32760 - expected);
 }
 
+static void test_combat_uses_packed_catalogue_weapon(void) {
+    GameState gs;
+    CreatureList creatures = {0};
+    ItemDatabase db;
+    item_db_init(&db);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_mission(&gs, 1));
+    gs.captive_runtime_active = true;
+    gs.current_level = 0;
+    gs.party_x = gs.party_y = 1;
+    gs.party_dir = DIR_EAST;
+    Droid *d = &gs.droids[0];
+    memset(d->weapons, 0, sizeof(d->weapons));
+    memset(d->items, 0, sizeof(d->items));
+    memset(d->captive_components, 0, sizeof(d->captive_components));
+    d->captive_components_valid = true;
+    d->captive_disabled = false;
+    d->chip_installed = true;
+    d->hp = d->hp_max = 100;
+    d->energy = 100;
+    const uint8_t pistol[4] = {0u, 36u, 0x20u, 0xffu};
+    memcpy(d->captive_components[4], pistol, 4u);
+    for (int y = 0; y < MAP_HEIGHT; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x)
+            gs.levels[0].cells[y][x].type = CELL_FLOOR;
+    creatures.num_creatures = 1;
+    creatures.creatures[0] = (Creature){.type = CREATURE_ALIEN1,
+        .hp = 32760, .hp_max = 32760, .x = 7, .y = 1, .level = 0, .active = true};
+    const Item *item = item_db_get(&db, 18u);
+    assert(item);
+    assert(combat_droid_attack_with_items(&gs, &creatures, 0, &db));
+    assert(creatures.creatures[0].hp == 32760 - item->damage_min * item->damage_max * 8);
+    assert(d->energy == 97 && !memcmp(d->captive_components[4], pistol, 4u));
+    d->captive_components[4][1] = 30u;
+    assert(!combat_droid_attack_with_items(&gs, &creatures, 0, &db));
+    assert(d->energy == 97);
+}
+
 static void test_combat_does_not_spend_energy_for_invalid_item_database(void) {
     GameState gs;
     CreatureList creatures = {0};
@@ -5117,6 +5155,7 @@ int main(void) {
     test_captive_combat_redirect_redraw();
     test_captive_combat_passage_redraw();
     test_native_weapon_group_hit();
+    test_combat_uses_packed_catalogue_weapon();
     test_captive_combat_surviving_group_flag();
     test_captive_probe_guard_clipboard();
     test_captive_computer_panel_selection();

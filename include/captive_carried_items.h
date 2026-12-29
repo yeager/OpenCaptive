@@ -31,6 +31,13 @@ static inline uint8_t captive_carried_record_item(const uint8_t raw[4]) {
     }
 }
 
+/* Catalogue weapon indices 12..34 correspond to the existing weapon IDs
+ * 13..35. Keep the packed record intact when using its base weapon. */
+static inline uint8_t captive_carried_weapon_id(const uint8_t raw[4]) {
+    if (!raw || raw[1] < 31u || raw[1] > 53u) return 0u;
+    return (uint8_t)(raw[1] - 18u);
+}
+
 static inline bool captive_floor_record_supported(const uint8_t raw[4]) {
     return raw && raw[1] && raw[1] <= 113u;
 }
