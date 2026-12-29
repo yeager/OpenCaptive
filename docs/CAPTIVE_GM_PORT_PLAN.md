@@ -4371,3 +4371,9 @@ local state descriptor and depth to mark eligible 20h floors. Combat and
 placement share this calculation. The preceding 8F03 redraw dispatch,
 including passage effects and random placement, remains incomplete in
 the native combat path.
+
+Native combat now applies the 8F7F surviving-group flag threshold and the
+map-byte clear operation for the 7237/74A5 redraw families when 8E9E requests
+a redraw. Passage opening, redirected cells and the 7489 drawing context
+still need the complete combat continuation. Tests cover the selector
+boundary and all 256 input bytes for the clear operation.

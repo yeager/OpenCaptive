@@ -35,6 +35,16 @@ int main(void) {
     assert(rewards.party[0].xp == 2591u && rewards.party[1].xp == 123u);
     assert(rewards.party[2].xp == 0u && rewards.party[3].xp == 1297u);
     assert(!captive_cappo_death_placement(NULL, 0u, 0u, 0u, 0u, NULL, NULL));
+    for (unsigned raw = 0u; raw < 256u; ++raw) {
+        uint8_t cell = (uint8_t)raw;
+        unsigned family = raw & 0x7eu;
+        bool clears = family == 0x1eu || family == 0x20u || family == 0x24u ||
+            family == 0x26u || family == 0x28u || family == 0x34u ||
+            family == 0x36u || family == 0x60u;
+        assert(captive_cappo_redraw_clear_cell(&cell) == clears);
+        assert(cell == (clears ? (raw & 0xfeu) : raw));
+    }
+    assert(!captive_cappo_redraw_clear_cell(NULL));
     {
         const size_t descriptor = 0x0e3fu * 16u + 0xa227u + 2u * 63u;
         uint8_t *module = calloc(descriptor + 2u, 1u);

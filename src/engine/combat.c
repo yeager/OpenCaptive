@@ -566,28 +566,57 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
         uint8_t species;
         CaptiveGmSpawnGroup group;
         CaptiveDungeonSchedule *schedule = &gs->captive_runtime.schedule;
+        uint16_t live_offset = target->captive_group_offset;
         bool have_reward = captive_dungeon_schedule_group_at(schedule,
             target->captive_group_offset, &group, &species) &&
             target->captive_group_instance < group.instance_count;
-        uint8_t original_state = 0u;
+        uint8_t original_state = 0u, redraw_flags = 0u;
         if (have_reward) {
             size_t header = target->captive_group_offset - CAPTIVE_DUNGEON_RECORD_START;
             size_t instance = header + 8u + 8u * target->captive_group_instance;
             original_state = schedule->records[instance];
+            redraw_flags = schedule->records[header + 4u];
             death_state = schedule->records[instance];
             if (death_state == 6u || death_state == 8u) ++death_state;
             death_flags = schedule->records[instance - 3u];
             death_value = schedule->records[instance + 5u];
             death_selector = schedule->records[instance + 1u];
         }
-        if (captive_dungeon_schedule_instance_species(&gs->captive_runtime.schedule,
-                target->captive_group_offset, target->captive_group_instance, &species) &&
-            species == (unsigned)target->type &&
-            (combat_remove_captive_instance(cl, &gs->captive_runtime.schedule,
-                target->captive_group_offset, target->captive_group_instance, position) ||
-             captive_dungeon_schedule_retire_instance(&gs->captive_runtime.schedule,
-                target->captive_group_offset, target->captive_group_instance, position))) {
+        bool removed = false, retired = false;
+        if (captive_dungeon_schedule_instance_species(schedule, target->captive_group_offset,
+                target->captive_group_instance, &species) && species == (unsigned)target->type) {
+            removed = combat_remove_captive_instance(cl, schedule, target->captive_group_offset,
+                                                     target->captive_group_instance, position);
+            if (!removed)
+                retired = captive_dungeon_schedule_retire_instance(schedule,
+                    target->captive_group_offset, target->captive_group_instance, position);
+        }
+        if (removed || retired) {
             native_reward = have_reward;
+            /* 8F7F clears bit 3 on the surviving header when 8D8B is
+             * at or below 10B8h. Physical compaction leaves that header
+             * at its original offset. A retired instance retains it too. */
+            if (have_reward && group.instance_count > 1u &&
+                gs->captive_runtime.selector_random <= 0x10b8u) {
+                size_t header = live_offset - CAPTIVE_DUNGEON_RECORD_START;
+                if (header + 5u < schedule->size) schedule->records[header + 5u] &= 0xf7u;
+            }
+            /* 8E9E can dispatch 8F03 before the final occupancy update.
+             * Its position is the group position even when DX/AL describe
+             * another drawing effect. Apply the clear-bit map families here. */
+            if (have_reward && removed) {
+                static const uint8_t redraw_table[64] = {0};
+                CaptiveDeathContinuation continuation;
+                if (captive_cappo_death_continuation(redraw_table, group.encoded_size,
+                        redraw_flags, death_value, gs->captive_gm_ax,
+                        gs->captive_runtime.effect_random, gs->captive_runtime.selector_random,
+                        &continuation) && continuation.redraw_count) {
+                    MapCell *cell = &gs->levels[0].cells[target->y][target->x];
+                    uint8_t before = cell->captive_code;
+                    if (captive_cappo_redraw_clear_cell(&cell->captive_code) &&
+                        cell->captive_code != before) gs->captive_runtime.map_carved = true;
+                }
+            }
             /* 8F9B writes the placement ring before 8F03 redraws the cell.
              * The normal placement pass consumes the record on a later tick. */
             size_t data = 0x0e3fu * 16u;

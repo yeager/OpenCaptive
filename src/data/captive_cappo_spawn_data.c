@@ -246,6 +246,12 @@ static bool placement_expiry_clear_cell_bit(uint8_t cell) {
         family == 0x36u || family == 0x60u;
 }
 
+bool captive_cappo_redraw_clear_cell(uint8_t *cell) {
+    if (!cell || !placement_expiry_clear_cell_bit(*cell)) return false;
+    *cell &= 0xfeu;
+    return true;
+}
+
 static bool placement_cell_no_redraw(uint8_t cell, uint16_t dungeon_mode,
     uint16_t position, const CaptiveStepRecords *records) {
     cell &= 0x7fu;
@@ -296,7 +302,8 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
             ((cell & 0x7fu) == 0x1bu && records && records->valid);
         bool clear_bit = placement_expiry_clear_cell_bit(cell);
         if (placement_cell_no_redraw(cell, dungeon_mode, position, records) || draw_only || clear_bit) {
-            if (clear_bit) map[(size_t)record[1] * 64u + record[0]] &= 0xfeu;
+            if (clear_bit)
+                (void)captive_cappo_redraw_clear_cell(&map[(size_t)record[1] * 64u + record[0]]);
             record[6] = 0u;
             record[0] = record[1] = 0xc0u;
             return CAPTIVE_PLACEMENT_EXPIRED;

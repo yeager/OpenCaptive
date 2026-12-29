@@ -121,6 +121,10 @@ bool captive_cappo_death_placement(const uint8_t *module, size_t size,
 bool captive_cappo_death_removed_cell(const uint8_t *module, size_t size,
     uint8_t state, uint16_t depth, uint8_t *cell);
 
+/* Apply the map-byte part of 71A6 for the 7237/74A5 clear-bit families.
+ * Returns false for other families, which require their own dispatch. */
+bool captive_cappo_redraw_clear_cell(uint8_t *cell);
+
 /* Resolve the placement-writer calls made by CS:9A26..9ACD for one GM
  * instance. The caller supplies the live CAPPO random word and direction.
  * This does not execute the separate object-event or special-path handlers.
