@@ -34,8 +34,8 @@ full-height at y=0 h=112). Floor/ceiling strips use source bank 4 (roof
 sheet); wall panels use source bank 0.
 
 The `descriptor_blit()` function maps packed PL5 source coordinates to decoded
-pixel coordinates, handling mirror (CAPTIVE_DESC_FLAG_MIRROR_H) and mask-zero
-(CAPTIVE_DESC_FLAG_MASK_ZERO) flags. The original-mode live viewport uses this
+pixel coordinates, handling horizontal and vertical mirroring and index-zero
+transparency. The original-mode live viewport uses this
 path for the recovered bands. Enhanced mode additionally draws the modern HUD
 and effects. Neither mode is presented as pixel-identical original Captive
 output.
@@ -43,8 +43,8 @@ output.
 PL5 panel and sprite transparency is likewise index-based: palette index 0
 is transparent, while black indices 16 and 18 remain visible. The renderer
 uses the retained PL5 index plane instead of inferring transparency from RGB.
-The descriptor helper applies the recovered DOS flags for horizontal mirroring
-and index-zero masking in the 160-byte work buffer. The live renderer does not
+The descriptor helper applies horizontal (0x80) and vertical (0x40) mirroring
+with index-zero masking in the 160-byte work buffer. The live renderer does not
 yet route every frame through this helper.
 
 The original-mode band selection now follows forward distance from the party.

@@ -51,7 +51,7 @@ int main(void) {
     assert(captive_compositor_blit_indices(view, CAPTIVE_DOS_VIEW_STRIDE,
                                            indices, 4, 1, palette,
                                            2 * CAPTIVE_DOS_VIEW_STRIDE,
-                                           0x05));
+                                           CAPTIVE_DESC_FLAG_MIRROR_H));
     assert(view[2 * CAPTIVE_DOS_VIEW_STRIDE + 0] == palette[3]);
     assert(view[2 * CAPTIVE_DOS_VIEW_STRIDE + 1] == palette[18]);
     assert(view[2 * CAPTIVE_DOS_VIEW_STRIDE + 2] == palette[16]);
@@ -60,7 +60,7 @@ int main(void) {
                                             indices, 4, 1, palette, 0, 0));
     memset(view, 0, sizeof(view));
     assert(captive_compositor_blit_indices(view, CAPTIVE_DOS_VIEW_STRIDE,
-        indices, 4, 1, palette, CAPTIVE_VIEWPORT_WIDTH - 2, 1));
+        indices, 4, 1, palette, CAPTIVE_VIEWPORT_WIDTH - 2, CAPTIVE_DESC_FLAG_MIRROR_H));
     assert(view[CAPTIVE_VIEWPORT_WIDTH - 2] == palette[3] &&
            view[CAPTIVE_VIEWPORT_WIDTH - 1] == palette[18]);
     return 0;

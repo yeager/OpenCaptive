@@ -40,8 +40,8 @@ bool captive_compositor_blit_all(uint32_t *view, int stride,
                                  int panel_count);
 
 /* Execute a decoded DOS descriptor panel. Flags are the original CAPPO
- * flags: 0x01 mirrors source pixels horizontally and 0x04 treats palette
- * index zero as transparent. destination_offset uses the 160-byte DOS view
+ * flags: 0x80 mirrors horizontally and 0x40 mirrors vertically. Palette
+ * index zero is always transparent. destination_offset uses the 160-byte DOS view
  * work-buffer layout. */
 bool captive_compositor_blit_indices(
     uint32_t *view, int stride, const uint8_t *indices,

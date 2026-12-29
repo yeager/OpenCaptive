@@ -91,10 +91,11 @@ bool captive_compositor_blit_indices(
     for (int y = 0; y < rows; ++y) {
         size_t dy = (size_t)(destination_y + y);
         for (int x = 0; x < columns; ++x) {
-            int source_x = (flags & 0x01U) ? source_width - 1 - x : x;
-            size_t source = (size_t)y * (size_t)source_width + (size_t)source_x;
+            int source_x = (flags & CAPTIVE_DESC_FLAG_MIRROR_H) ? source_width - 1 - x : x;
+            int source_y = (flags & CAPTIVE_DESC_FLAG_MIRROR_V) ? source_height - 1 - y : y;
+            size_t source = (size_t)source_y * (size_t)source_width + (size_t)source_x;
             uint8_t index = indices[source];
-            if ((flags & 0x04U) && index == 0) continue;
+            if (index == 0) continue;
             size_t dx = (size_t)(destination_x + x);
             view[dy * (size_t)stride + dx] = palette[index &
                                               (CAPTIVE_COMPOSITOR_PALETTE_SIZE - 1)];

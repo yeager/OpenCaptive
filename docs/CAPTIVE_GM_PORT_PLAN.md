@@ -4558,3 +4558,16 @@ byte alignment. The atlas retains the locally loaded packed bytes for these
 copies. A synthetic viewport test covers unaligned sources, row stride,
 horizontal mirroring and zero transparency. Full live-frame parity remains
 a separate verification requirement.
+
+
+### Original panel-copy comparison
+
+Isolated CAPPO copy execution confirms that horizontal mirroring uses flag
+80h, vertical mirroring uses 40h, and palette index zero leaves the destination
+unchanged. The native viewport and foreground occlusion now use the same
+rules. The lower flag bits do not select transparency or horizontal mirroring.
+
+Run `python3 tools/verify_captive_panel_copy.py LOCAL_CAPPO BUILD_DIR`
+with Unicorn to compare synthetic packed panels against the original copy
+routines. The current matrix covers 120 combinations of flags and dimensions.
+Full frame composition and scene selection remain separate checks.

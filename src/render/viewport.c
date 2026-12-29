@@ -547,7 +547,7 @@ static void descriptor_blit_sheet(const CaptiveDosDescriptor *desc,
 
     int pixel_w = (int)desc->width_bytes * 8;
     bool mirror = (desc->flags & CAPTIVE_DESC_FLAG_MIRROR_H) != 0;
-    bool mask_zero = (desc->flags & CAPTIVE_DESC_FLAG_MASK_ZERO) != 0;
+    bool reverse_rows = (desc->flags & CAPTIVE_DESC_FLAG_MIRROR_V) != 0;
     int dst_x, dst_y;
     if (!captive_dos_descriptor_destination_xy(desc->destination_offset, &dst_x, &dst_y))
         return;
@@ -559,14 +559,15 @@ static void descriptor_blit_sheet(const CaptiveDosDescriptor *desc,
         for (int y = 0; y < (int)desc->height && dst_y + y < (int)CAPTIVE_DOS_VIEW_HEIGHT; ++y) {
             for (int group = 0; group < desc->width_bytes; ++group) {
                 size_t at = (size_t)desc->source_offset +
-                    (size_t)y * CAPTIVE_DOS_PACKED_SOURCE_STRIDE + (size_t)group * 5u;
+                    (size_t)(reverse_rows ? desc->height - 1 - y : y) *
+                    CAPTIVE_DOS_PACKED_SOURCE_STRIDE + (size_t)group * 5u;
                 if (at > PL5_FILE_SIZE - 5u) continue;
                 uint8_t indices[8];
                 pl5_decode_group(tex->packed + at, indices);
                 for (int pixel = 0; pixel < 8; ++pixel) {
                     int x = group * 8 + pixel;
                     int dx = dst_x + (mirror ? pixel_w - 1 - x : x);
-                    if (dx >= CAPTIVE_VIEWPORT_WIDTH || (mask_zero && indices[pixel] == 0))
+                    if (dx >= CAPTIVE_VIEWPORT_WIDTH || indices[pixel] == 0)
                         continue;
                     vp_buf[(dst_y + y) * vp_stride + dx] = pl5_default_palette[indices[pixel]];
                 }
@@ -580,7 +581,7 @@ static void descriptor_blit_sheet(const CaptiveDosDescriptor *desc,
     int src_col = (int)((desc->source_offset % CAPTIVE_DOS_PACKED_SOURCE_STRIDE) * 8U / 5U);
 
     for (int y = 0; y < (int)desc->height; y++) {
-        int sy = src_row + y;
+        int sy = src_row + (reverse_rows ? desc->height - 1 - y : y);
         int dy = dst_y + y;
         if (sy < 0 || sy >= tex->height || dy < 0 || dy >= (int)CAPTIVE_DOS_VIEW_HEIGHT)
             continue;
@@ -590,7 +591,7 @@ static void descriptor_blit_sheet(const CaptiveDosDescriptor *desc,
             int dx = dst_x + x;
             if (dx < 0 || dx >= CAPTIVE_VIEWPORT_WIDTH) continue;
             uint8_t idx = tex->indices[sy * tex->width + sx];
-            if (mask_zero && idx == 0) continue;
+            if (idx == 0) continue;
             vp_buf[dy * vp_stride + dx] = tex->pixels[sy * tex->width + sx];
         }
     }
@@ -1182,12 +1183,24 @@ static bool foreground_panel_covers(const ForegroundPanel *panels, int count,
         int dy = y - d->destination_offset / CAPTIVE_DOS_VIEW_STRIDE;
         int width = d->width_bytes * 8;
         if (dx < 0 || dx >= width || dy < 0 || dy >= d->height) continue;
-        int sx = (d->source_offset % 200u) * 8 / 5 +
-                 ((d->flags & CAPTIVE_DESC_FLAG_MIRROR_H) ? width - 1 - dx : dx);
-        int sy = d->source_offset / 200u + dy;
-        if (sx < 0 || sx >= tex->width || sy < 0 || sy >= tex->height) continue;
-        if ((d->flags & CAPTIVE_DESC_FLAG_MASK_ZERO) &&
-            tex->indices[sy * tex->width + sx] == 0) continue;
+        int source_x = (d->flags & CAPTIVE_DESC_FLAG_MIRROR_H) ? width - 1 - dx : dx;
+        int source_y = (d->flags & CAPTIVE_DESC_FLAG_MIRROR_V) ? d->height - 1 - dy : dy;
+        uint8_t index;
+        if (tex->packed && tex->width == PL5_WIDTH && tex->height == PL5_HEIGHT) {
+            size_t at = (size_t)d->source_offset + (size_t)source_y *
+                CAPTIVE_DOS_PACKED_SOURCE_STRIDE + (size_t)(source_x / 8) * 5u;
+            if (at > PL5_FILE_SIZE - 5u) continue;
+            uint8_t group[8];
+            pl5_decode_group(tex->packed + at, group);
+            index = group[source_x % 8];
+        } else {
+            if (d->source_offset % 5u) continue;
+            int sx = (d->source_offset % 200u) * 8 / 5 + source_x;
+            int sy = d->source_offset / 200u + source_y;
+            if (sx < 0 || sx >= tex->width || sy < 0 || sy >= tex->height) continue;
+            index = tex->indices[sy * tex->width + sx];
+        }
+        if (!index) continue;
         return true;
     }
     return false;

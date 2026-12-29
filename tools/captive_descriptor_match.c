@@ -89,7 +89,7 @@ static bool panel_decode(const uint8_t *memory, size_t memory_size,
         for (int group = 0; group < descriptor->width_bytes; ++group) {
             for (int x = 0; x < 8; ++x) {
                 uint8_t pixel = pixels[y * width + group * 8 + x];
-                if (!(descriptor->flags & 0x04) || pixel != 0) ++opaque;
+                if (pixel != 0) ++opaque;
             }
         }
     }
@@ -105,9 +105,10 @@ static int panel_agreement(const DescriptorPanel *panel,
                            const uint32_t *frame, int target_x, int target_y) {
     int matched = 0;
     for (int y = 0; y < panel->height; ++y) for (int x = 0; x < panel->width; ++x) {
-        int source_x = (descriptor->flags & 0x01) ? panel->width - 1 - x : x;
-        uint8_t index = panel->pixels[y * panel->width + source_x];
-        if ((descriptor->flags & 0x04) && index == 0) continue;
+        int source_x = (descriptor->flags & CAPTIVE_DESC_FLAG_MIRROR_H) ? panel->width - 1 - x : x;
+        int source_y = (descriptor->flags & CAPTIVE_DESC_FLAG_MIRROR_V) ? panel->height - 1 - y : y;
+        uint8_t index = panel->pixels[source_y * panel->width + source_x];
+        if (index == 0) continue;
         if (frame[(target_y + y) * SCREEN_WIDTH + target_x + x] ==
             pl5_default_palette[index]) ++matched;
     }

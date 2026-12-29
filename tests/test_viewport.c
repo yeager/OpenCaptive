@@ -174,7 +174,7 @@ static void test_unaligned_descriptor_source(const TextureAtlas *atlas, uint32_t
     CaptiveDosDescriptor saved = captive_cappo_descriptors[0];
     captive_cappo_descriptors[0] = (CaptiveDosDescriptor){
         .source_offset = 1, .width_bytes = 1, .height = 2,
-        .flags = CAPTIVE_DESC_FLAG_MIRROR_H | CAPTIVE_DESC_FLAG_MASK_ZERO,
+        .flags = CAPTIVE_DESC_FLAG_MIRROR_H,
         .source_bank = 0
     };
     CaptiveViewWindow window = {0};
@@ -186,6 +186,13 @@ static void test_unaligned_descriptor_source(const TextureAtlas *atlas, uint32_t
         assert(framebuffer[base + x] == pl5_default_palette[expected[7 - x]]);
     assert(framebuffer[base + CAPTIVE_ORIGINAL_WIDTH + 7] == pl5_default_palette[3]);
     assert(framebuffer[base + CAPTIVE_ORIGINAL_WIDTH] == 0u);
+    captive_cappo_descriptors[0].flags |= CAPTIVE_DESC_FLAG_MIRROR_V;
+    viewport_render_original_descriptors(&window, &test_atlas, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(framebuffer[base + 7] == pl5_default_palette[3]);
+    for (int x = 0; x < 8; ++x)
+        assert(framebuffer[base + CAPTIVE_ORIGINAL_WIDTH + x] ==
+               pl5_default_palette[expected[7 - x]]);
     captive_cappo_descriptors[0] = saved;
 }
 
