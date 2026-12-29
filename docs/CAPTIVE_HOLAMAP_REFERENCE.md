@@ -418,6 +418,11 @@ This makes the recovered pixel operations inspectable through the normal
 reconstructed background, or a full player-facing map renderer; the native
 navigation view remains incomplete.
 
+The optional local `tools/verify_captive_navigation_labels.py CAPPO.EXE`
+compares the native name generator with D681 in Unicorn. The check covers
+fixed labels, word boundaries and 2,000 deterministic random seed/code pairs.
+It reads the executable locally and keeps generated tables in memory.
+
 ## Seeded point-set generation
 
 The original `0xDC24` initialization calls `0xDD8D` and `0xDD47` to create the
