@@ -350,9 +350,18 @@ static void test_materialize_missing_group(void) {
             hp < 2u || hp > INT16_MAX || species < 1u || species >= CREATURE_COUNT) continue;
         CreatureList actors = {0};
         actors.num_creatures = MAX_CREATURES;
+        for (int i = 0; i < MAX_CREATURES; ++i) actors.creatures[i].active = true;
         assert(!combat_materialize_captive_group(&actors, &schedule, offset));
         assert(actors.num_creatures == MAX_CREATURES);
-        actors.num_creatures = 0;
+        /* A retired native entry can be reused without disturbing a live
+         * actor or an inactive actor waiting for a legacy respawn. */
+        actors.creatures[5] = (Creature){0};
+        actors.creatures[6] = (Creature){.respawn_timer = 12};
+        assert(combat_materialize_captive_group(&actors, &schedule, offset));
+        assert(actors.num_creatures == MAX_CREATURES);
+        assert(actors.creatures[5].active && actors.creatures[5].captive_group_offset == offset);
+        assert(!actors.creatures[6].active && actors.creatures[6].respawn_timer == 12);
+        actors = (CreatureList){0};
         actors.num_creatures = 1;
         actors.creatures[0] = (Creature){ .active = true,
             .x = groups[g].packed_position & 255u, .y = groups[g].packed_position >> 8u };

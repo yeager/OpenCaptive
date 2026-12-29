@@ -54,7 +54,9 @@ compatibility rules. Unbound actors retain the legacy damage path.
 
 When the native schedule moves a group or accepts a placement-ring write,
 the actor list reconciles missing instances from the group's recorded species
-and HP. Existing actors retain their damage and retired instances are not
+and HP. Retired, unbound actor entries without a respawn timer
+are reused for later materializations. Live actors and actors waiting for a
+legacy respawn retain their entries. Existing actors retain their damage and retired instances are not
 recreated. Groups without a move or accepted write can still be absent from
 the initial bounded import. Ring acceptance precedes the deferred drawing
 effect, so actor visibility at that boundary remains approximate.

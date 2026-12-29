@@ -141,7 +141,16 @@ bool combat_materialize_captive_group(CreatureList *cl,
         if (!present[i] && species >= 1u && species <= CREATURE_TYPE_COUNT &&
             !retired[i] && (hp > 0u || initial_hp > 0u)) ++needed;
     }
-    if (needed > (size_t)(MAX_CREATURES - cl->num_creatures)) return false;
+    /* Native deaths retire their binding without a respawn timer. Reuse
+     * those entries so a long dungeon session cannot exhaust the actor list
+     * merely by killing and materializing groups repeatedly. */
+    size_t reusable = 0u;
+    for (int i = 0; i < cl->num_creatures; ++i) {
+        const Creature *actor = &cl->creatures[i];
+        if (!actor->active && !actor->hp && !actor->respawn_timer &&
+            !actor->captive_group_offset) ++reusable;
+    }
+    if (needed > reusable + (size_t)(MAX_CREATURES - cl->num_creatures)) return false;
     if (needed) {
         for (int i = 0; i < cl->num_creatures; ++i) {
             const Creature *actor = &cl->creatures[i];
@@ -157,6 +166,7 @@ bool combat_materialize_captive_group(CreatureList *cl,
                 return false;
         }
     }
+    int reuse_index = 0;
     for (uint16_t i = 0u; i < group.instance_count; ++i) {
         uint8_t species;
         uint16_t hp, initial_hp;
@@ -165,7 +175,14 @@ bool combat_materialize_captive_group(CreatureList *cl,
             return false;
         if (present[i] || species < 1u || species > CREATURE_TYPE_COUNT ||
             retired[i] || (!hp && !initial_hp)) continue;
-        Creature *actor = &cl->creatures[cl->num_creatures++];
+        while (reuse_index < cl->num_creatures) {
+            const Creature *old = &cl->creatures[reuse_index];
+            if (!old->active && !old->hp && !old->respawn_timer &&
+                !old->captive_group_offset) break;
+            ++reuse_index;
+        }
+        Creature *actor = reuse_index < cl->num_creatures
+            ? &cl->creatures[reuse_index++] : &cl->creatures[cl->num_creatures++];
         init_captive_actor(actor, species, hp, x, y, 0, offset, i);
         if (initial_hp >= hp) actor->hp_max = initial_hp;
     }
