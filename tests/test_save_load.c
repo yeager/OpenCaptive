@@ -153,6 +153,28 @@ static void test_current_save_integrity(void) {
     assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
 }
 
+static void test_carried_floor_round_trip(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    saved.mode = STATE_HOLAMAP;
+    saved.droids[0].captive_components_valid = true;
+    saved.captive_floor_component_count = 2u;
+    saved.captive_floor_components[0] = (CaptiveFloorComponent){10u, 11u, {0u, 91u, 0u, 0u}, true};
+    saved.captive_floor_components[1] = (CaptiveFloorComponent){10u, 11u, {0u, 93u, 0u, 0u}, false};
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    FILE *f = fopen(save_path, "rb");
+    assert(f && fseek(f, 4, SEEK_SET) == 0 &&
+           fgetc(f) == SAVE_VERSION_CARRIED_FLOOR && fclose(f) == 0);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.captive_floor_component_count == 2u);
+    assert(loaded.captive_floor_components[0].raw[1] == 91u);
+    assert(loaded.captive_floor_components[1].raw[1] == 93u);
+    saved.captive_floor_components[1].raw[2] = 1u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+}
+
 static void test_native_components_round_trip(void) {
     static GameState saved, loaded;
     CreatureList creatures = {0}, loaded_creatures = {0};
@@ -4244,6 +4266,7 @@ static void test_native_single_actor_kill(void) {
 }
 
 int main(void) {
+    test_carried_floor_round_trip();
     test_native_single_actor_kill();
 #ifndef _WIN32
     test_failed_write_preserves_checkpoint();

@@ -2232,6 +2232,58 @@ static bool test_drop_tables(const GameState *gs, uint8_t quadrant[16], uint16_t
     return true;
 }
 
+static void test_native_carried_disable_drop(void) {
+    size_t size = 0xe3f0u + 0x9c73u;
+    uint8_t *module = calloc(size, 1u);
+    assert(module && combat_captive_configure_components(module, size));
+    free(module);
+    static GameState gs;
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission(&gs, 1));
+    gs.captive_runtime_active = true;
+    gs.party_x = gs.party_y = 10;
+    gs.selected_droid = 1;
+    MapCell *cell = &gs.levels[0].cells[10][10];
+    cell->type = CELL_FLOOR;
+    cell->captive_code = 0x20u;
+    cell->item_id = 0u;
+    Droid *disabled = &gs.droids[0], *receiver = &gs.droids[1];
+    memset(disabled->items, 0, sizeof(disabled->items));
+    disabled->captive_components_valid = true;
+    disabled->captive_disabled = true;
+    disabled->captive_drop_resolved = false;
+    memset(disabled->items, 0, sizeof(disabled->items));
+    memset(receiver->items, 0, sizeof(receiver->items));
+    disabled->items[1] = ITEM_ID_PLANET_PROBE;
+    disabled->items[3] = ITEM_ID_PROBE_CLIPBOARD_1;
+    disabled->captive_components[9][1] = 1u;
+    receiver->captive_components_valid = true;
+    receiver->captive_disabled = false;
+    receiver->chip_installed = true;
+    combat_captive_resolve_disabled(&gs);
+    assert(!disabled->items[1] && !disabled->items[3] && !disabled->captive_components[9][1]);
+    assert(gs.captive_floor_component_count == 3u);
+    assert(gs.captive_floor_components[0].raw[1] == 93u);
+    assert(gs.captive_floor_components[1].raw[1] == 91u);
+    assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
+    assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
+    assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
+    assert(receiver->items[0] == ITEM_ID_PLANET_PROBE || receiver->items[1] == ITEM_ID_PLANET_PROBE);
+    bool clipboard = false;
+    for (unsigned i = 0; i < 10u; ++i) clipboard |= receiver->items[i] == ITEM_ID_PROBE_CLIPBOARD_1;
+    assert(clipboard && !gs.captive_floor_component_count && cell->captive_code == 0x20u);
+    /* A blocked placement retains both the carried and installed records. */
+    disabled->captive_drop_resolved = false;
+    disabled->items[2] = ITEM_ID_DROID_CHIP;
+    disabled->captive_components[9][1] = 1u;
+    gs.captive_gm_cx = 0u;
+    cell->captive_code = 0x2cu;
+    combat_captive_resolve_disabled(&gs);
+    assert(disabled->items[2] == ITEM_ID_DROID_CHIP && disabled->captive_components[9][1]);
+    assert(!gs.captive_floor_component_count);
+    assert(!combat_captive_configure_components(NULL, 0u));
+}
+
 static void test_native_component_floor_transfer(void) {
     size_t module_size = 0xe3f0u + 0x9c73u;
     uint8_t *module = calloc(module_size, 1u);
@@ -2254,6 +2306,7 @@ static void test_native_component_floor_transfer(void) {
     cell->captive_code = 0x20u;
     cell->item_id = 0u;
     Droid *disabled = &gs.droids[0], *receiver = &gs.droids[1];
+    memset(disabled->items, 0, sizeof(disabled->items));
     disabled->captive_components_valid = true;
     disabled->captive_disabled = true;
     disabled->captive_drop_resolved = false;
@@ -2330,6 +2383,7 @@ static void test_native_component_floor_transfer(void) {
     cell->captive_code = 0x34u;
     combat_captive_resolve_disabled(&gs);
     Droid *second = &gs.droids[2];
+    memset(second->items, 0, sizeof(second->items));
     second->captive_components_valid = second->captive_disabled = true;
     second->captive_drop_resolved = false;
     memset(second->captive_components, 0, sizeof(second->captive_components));
@@ -2420,6 +2474,7 @@ static void test_native_component_damage(void) {
     gs.difficulty = 1;
     gs.droids[0].hp = gs.droids[0].hp_max = 0;
     gs.droids[0].chip_installed = true;
+    gs.droids[0].items[0] = 0u; /* The connected chip has left the carried slots. */
     gs.droids[0].captive_components_valid = true;
     {
         Droid moving = gs.droids[0];
@@ -4597,6 +4652,7 @@ int main(void) {
     test_captive_combat_scaled_damage();
     test_native_combat_runs_on_committed_ticks();
     test_native_component_damage();
+    test_native_carried_disable_drop();
     test_native_component_floor_transfer();
     test_captive_combat_random_is_dungeon_owned();
     test_captive_map_route();

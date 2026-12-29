@@ -4253,3 +4253,10 @@ The local flow check additionally requires live setup, interior and return
 walks with per-step saves for routes 140 and 88 at seed zero. A static terrain
 result alone does not establish their reachability. Sealed interior recovery
 checks now fail the route check if the pause exit fails.
+
+When a droid is disabled, represented carried chips, probes and probe
+clipboards now enter the floor placement sequence before installed components.
+A rejected placement retains the remaining inventory. The same records can
+be collected and survive save/load in versions 30/31. Unknown compatibility
+IDs remain in the droid inventory. The full 835A placement sequence,
+including all 23 carried slots and nested passage effects, remains unverified.

@@ -1,6 +1,6 @@
 #include "captive_components.h"
 #include "captive_combat_math.h"
-#include "inventory.h"
+#include "captive_carried_items.h"
 #include <string.h>
 
 static uint8_t captive_component_scales[64], captive_component_steps[10];
@@ -178,17 +178,11 @@ bool combat_captive_movement_delay(const GameState *gs, unsigned *delay) {
         for (unsigned i = 0u; i < sizeof(droid->items); ++i) {
             uint8_t id = droid->items[i];
             if (!id) continue;
-            /* Probe-computer clipboards retain their record index in the
-             * UI ID. CAPPO catalogue types 92/93 carry the same distinction.
-             * Other compatibility IDs lack a verified packed representation. */
-            uint8_t kind = id == ITEM_ID_DROID_CHIP ? 99u :
-                           id == ITEM_ID_PLANET_PROBE ? 91u :
-                           id == ITEM_ID_PROBE_CLIPBOARD_0 ? 92u :
-                           id == ITEM_ID_PROBE_CLIPBOARD_1 ? 93u : 0u;
-            uint8_t raw[4] = {0u, kind, 0u, 0u};
+            uint8_t raw[4];
             uint16_t item_weight;
-            if (!kind || !captive_combat_catalogue_weight(raw, captive_catalogue_weights,
-                                                          95u, &item_weight)) return false;
+            if (!captive_carried_item_record(id, raw) ||
+                !captive_combat_catalogue_weight(raw, captive_catalogue_weights,
+                                                  95u, &item_weight)) return false;
             weight = (uint16_t)(weight + item_weight);
         }
         for (unsigned i = 0u; i < sizeof(droid->weapons); ++i)
@@ -381,7 +375,21 @@ void combat_captive_resolve_disabled(GameState *gs) {
         if (!droid->captive_components_valid || !droid->captive_disabled ||
             droid->captive_drop_resolved) continue;
         droid->captive_drop_resolved = true;
-        for (unsigned n = CAPTIVE_COMBAT_SLOT_COUNT; n > 0u; --n) {
+        /* 835A places carried records before installed components. Stop the
+         * entire sequence on a rejected placement, retaining unplaced items. */
+        bool placed = true;
+        for (unsigned n = sizeof(droid->items); n > 0u; --n) {
+            uint8_t *id = &droid->items[n - 1u];
+            if (!*id) continue;
+            uint8_t raw[4];
+            if (!captive_carried_item_record(*id, raw) || !captive_place_component(gs, raw)) {
+                placed = false;
+                break;
+            }
+            *id = 0u;
+        }
+        if (!placed) continue;
+        for (unsigned n = CAPTIVE_COMBAT_SLOT_COUNT; n > 0; --n) {
             uint8_t *raw = droid->captive_components[n - 1u];
             if (!raw[1]) continue;
             /* 83EE advances SI by four before the outer loop subtracts

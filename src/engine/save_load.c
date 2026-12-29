@@ -4,6 +4,7 @@
 #include "save_checksum.h"
 #include "save_format.h"
 #include "inventory.h"
+#include "captive_carried_items.h"
 #include "captive_gm_translate.h"
 #include "captive_iris.h"
 #include "captive_landing_event.h"
@@ -30,7 +31,9 @@ static bool current_save_layout(uint32_t version) {
            version == SAVE_VERSION_FLOOR_COMPONENTS ||
            version == SAVE_VERSION_FLOOR_COMPONENTS_EXTENDED ||
            version == SAVE_VERSION_DROP_MARKS ||
-           version == SAVE_VERSION_DROP_MARKS_EXTENDED;
+           version == SAVE_VERSION_DROP_MARKS_EXTENDED ||
+           version == SAVE_VERSION_CARRIED_FLOOR ||
+           version == SAVE_VERSION_CARRIED_FLOOR_EXTENDED;
 }
 
 static bool extended_save_layout(uint32_t version) {
@@ -39,7 +42,8 @@ static bool extended_save_layout(uint32_t version) {
            version == SAVE_VERSION_ENERGY_FRACTION_EXTENDED ||
            version == SAVE_VERSION_DISABLED_DROIDS_EXTENDED ||
            version == SAVE_VERSION_FLOOR_COMPONENTS_EXTENDED ||
-           version == SAVE_VERSION_DROP_MARKS_EXTENDED;
+           version == SAVE_VERSION_DROP_MARKS_EXTENDED ||
+           version == SAVE_VERSION_CARRIED_FLOOR_EXTENDED;
 }
 
 #define SAVE_VERSION_IRIS_INDEX 17
@@ -1330,15 +1334,15 @@ static bool write_floor_components(FILE *f, const GameState *gs) {
     for (unsigned i = 0; i < count; ++i) {
         const CaptiveFloorComponent *p = &gs->captive_floor_components[i];
         uint8_t mark = p->restore_mark ? 1u : 0u;
-        if (p->x >= MAP_WIDTH || p->y >= MAP_HEIGHT || !p->raw[1] ||
-            p->raw[1] > 24u || fwrite(&p->x, 1, 1, f) != 1 ||
+        if (p->x >= MAP_WIDTH || p->y >= MAP_HEIGHT ||
+            !captive_floor_record_supported(p->raw) || fwrite(&p->x, 1, 1, f) != 1 ||
             fwrite(&p->y, 1, 1, f) != 1 || fwrite(p->raw, 1, 4, f) != 4 ||
             fwrite(&mark, 1, 1, f) != 1) return false;
     }
     return true;
 }
 
-static bool read_floor_components(FILE *f, GameState *gs, bool with_marks) {
+static bool read_floor_components(FILE *f, GameState *gs, bool with_marks, bool carried) {
     uint8_t count;
     if (fread(&count, 1, 1, f) != 1 || count > CAPTIVE_FLOOR_COMPONENT_CAPACITY)
         return false;
@@ -1347,7 +1351,8 @@ static bool read_floor_components(FILE *f, GameState *gs, bool with_marks) {
         uint8_t mark = 1u; /* Version 26/27 only placed on initially unmarked floor. */
         if (fread(&p->x, 1, 1, f) != 1 || fread(&p->y, 1, 1, f) != 1 ||
             fread(p->raw, 1, 4, f) != 4 || p->x >= MAP_WIDTH ||
-            p->y >= MAP_HEIGHT || !p->raw[1] || p->raw[1] > 24u ||
+            p->y >= MAP_HEIGHT || !captive_floor_record_supported(p->raw) ||
+            (!carried && p->raw[1] > 24u) ||
             (with_marks && (fread(&mark, 1, 1, f) != 1 || mark > 1u))) return false;
         p->restore_mark = mark != 0u;
     }
@@ -1917,6 +1922,15 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
         }
     }
 
+    for (unsigned i = 0; i < gs->captive_floor_component_count &&
+                         i < CAPTIVE_FLOOR_COMPONENT_CAPACITY; ++i) {
+        if (gs->captive_floor_components[i].raw[1] > 24u) {
+            hdr.version = extended_save_layout(hdr.version)
+                ? SAVE_VERSION_CARRIED_FLOOR_EXTENDED : SAVE_VERSION_CARRIED_FLOOR;
+            break;
+        }
+    }
+
     bool ok = write_header_current(f, &hdr);
     for (size_t i = 0; ok && i < sizeof(gs->droids) / sizeof(gs->droids[0]); ++i)
         ok = hdr.version >= SAVE_VERSION_DROP_MARKS
@@ -2122,7 +2136,8 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
             if (!read_ok) LOAD_FAIL();
         }
         if (hdr.version >= SAVE_VERSION_FLOOR_COMPONENTS &&
-            !read_floor_components(f, restored, hdr.version >= SAVE_VERSION_DROP_MARKS)) LOAD_FAIL();
+            !read_floor_components(f, restored, hdr.version >= SAVE_VERSION_DROP_MARKS,
+                                   hdr.version >= SAVE_VERSION_CARRIED_FLOOR)) LOAD_FAIL();
     } else {
         LegacyDroidV4 legacy_droids[4];
         if (fread(legacy_droids, sizeof(legacy_droids), 1, f) != 1)
