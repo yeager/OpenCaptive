@@ -317,6 +317,17 @@ static void test_native_battery_updates_component(void) {
     d->energy = 30;
     assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
     assert(d->energy == 80 && !d->captive_components[0][1]);
+    memcpy(d->captive_carried_extra[22], battery, 4u);
+    ui.inventory_page = 3;
+    ui.cursor = 2;
+    assert(droid_ui_handle_click(&ui, &gs, &db, 32, 182, 320, 200));
+    assert(d->energy == 100 && !d->captive_carried_extra[22][1]);
+    memcpy(d->captive_components[0], battery, 4u);
+    ui.inventory_page = 0;
+    ui.cursor = 0;
+    d->energy = 20;
+    assert(droid_ui_handle_key(&ui, &gs, &db, 'u'));
+    assert(d->energy == 70 && !d->captive_components[0][1]);
     assert(!combat_captive_configure_components(NULL, 0u));
 }
 

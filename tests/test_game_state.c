@@ -3286,6 +3286,12 @@ static void test_combat_uses_packed_catalogue_weapon(void) {
     d->captive_components[4][1] = 30u;
     assert(!combat_droid_attack_with_items(&gs, &creatures, 0, &db));
     assert(d->energy == 97);
+    memset(d->captive_components[4], 0, 4u);
+    memcpy(d->captive_carried_extra[22], pistol, 4u);
+    creatures.creatures[0].hp = 32760;
+    assert(combat_droid_attack_with_items(&gs, &creatures, 0, &db));
+    assert(creatures.creatures[0].hp == 32760 - item->damage_min * item->damage_max * 8);
+    assert(d->energy == 94 && !memcmp(d->captive_carried_extra[22], pistol, 4u));
 }
 
 static void test_combat_does_not_spend_energy_for_invalid_item_database(void) {

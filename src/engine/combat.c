@@ -1333,9 +1333,9 @@ bool combat_droid_attack_with_items(GameState *gs, CreatureList *cl,
     if (!combat_droid_can_act(gs, d)) return false;
     if (d->stun_timer > 0) return false;
 
-    /* Native catalogue weapons stay packed in the ten-slot bank. Resolve
-     * their base weapon for the action without discarding the record. */
-    uint8_t weapon_ids[12];
+    /* Resolve carried catalogue weapons without discarding their records.
+     * The additional carried bank must be usable without a manual swap. */
+    uint8_t weapon_ids[2u + CAPTIVE_COMBAT_SLOT_COUNT + CAPTIVE_CARRIED_SLOT_COUNT];
     unsigned weapon_count = 0u;
     for (unsigned w = 0u; w < 2u; ++w)
         if (combat_is_weapon_id(d->weapons[w])) weapon_ids[weapon_count++] = d->weapons[w];
@@ -1344,6 +1344,10 @@ bool combat_droid_attack_with_items(GameState *gs, CreatureList *cl,
         for (unsigned slot = 0u; slot < CAPTIVE_COMBAT_SLOT_COUNT; ++slot) {
             uint8_t id = captive_carried_weapon_id(d->captive_components[slot]);
             if (id && !d->items[slot]) weapon_ids[weapon_count++] = id;
+        }
+        for (unsigned slot = 0u; slot < CAPTIVE_CARRIED_SLOT_COUNT; ++slot) {
+            uint8_t id = captive_carried_weapon_id(d->captive_carried_extra[slot]);
+            if (id) weapon_ids[weapon_count++] = id;
         }
     }
     if (!weapon_count) return false;

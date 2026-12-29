@@ -27386,6 +27386,10 @@ int main(int argc, char *argv[]) {
                                     if (!event.key.repeat)
                                         (void)droid_ui_handle_key(&droid_ui, &gs, &item_db, 'd');
                                     break;
+                                case SDLK_U:
+                                    if (!event.key.repeat)
+                                        (void)droid_ui_handle_key(&droid_ui, &gs, &item_db, 'u');
+                                    break;
                                 case SDLK_1: case SDLK_2:
                                 case SDLK_3: case SDLK_4:
                                 case SDLK_F1: case SDLK_F2:

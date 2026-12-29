@@ -450,14 +450,14 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
                  _("SELECT HEAD SOCKET  ESC:CANCEL"), 0xFFFFFF00);
     } else if (gs->game_type == GAME_CAPTIVE && ui->inventory_page > 0) {
         draw_txt(pixels, width, height, px + 8, py + ph - 12,
-                 _("ENTER:SWAP WITH SELECTED ROW D:DROP"), 0xFFFFFF00);
+                 _("U:BATTERY D:DROP ENTER:SWAP"), 0xFFFFFF00);
     } else if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
                !ui->return_to_holomap && combat_captive_components_ready() &&
                ui->ui_mode == DROID_UI_INVENTORY && ui->cursor >= 0 && ui->cursor < 10 &&
                d->captive_components_valid && d->captive_components[ui->cursor][1] &&
                !d->items[ui->cursor]) {
         draw_txt(pixels, width, height, px + 8, py + ph - 12,
-                 _("D:PLACE AT FEET  ESC:CLOSE"), 0xFFFFFF00);
+                 _("U:BATTERY D:DROP ESC:CLOSE"), 0xFFFFFF00);
     } else if (gs->game_type == GAME_CAPTIVE && ui->droid_idx >= 0 &&
                ui->droid_idx < 4 && !gs->droids[ui->droid_idx].chip_installed &&
                ui->ui_mode == DROID_UI_INVENTORY && ui->cursor >= 0 &&
@@ -542,6 +542,21 @@ void droid_recalc_weapon_damage(Droid *d, const ItemDatabase *db) {
     d->weapon_damage = best;
 }
 
+/* Keep the live energy and its native component record in sync. */
+static bool droid_ui_charge_battery(GameState *gs, Droid *d) {
+    if (d->captive_components_valid && d->captive_disabled) return false;
+    if (d->energy < 0 || d->energy_max < 0 || d->energy >= d->energy_max)
+        return false;
+    int charged = (int)d->energy + 50;
+    if (charged > d->energy_max) charged = d->energy_max;
+    if (charged > INT16_MAX) charged = INT16_MAX;
+    d->energy = charged;
+    if (charged == d->energy_max) d->captive_energy_fraction = 0u;
+    combat_captive_sync_energy(d);
+    combat_captive_resolve_disabled(gs);
+    return true;
+}
+
 bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db, int key) {
     if (!ui || !gs || !db || !ui->active || ui->droid_idx < 0 || ui->droid_idx >= 4 ||
         ui->cursor < 0 ||
@@ -555,6 +570,23 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
         if (!ui->inventory_page) ui->inventory_anchor = ui->cursor;
         ui->inventory_page = (ui->inventory_page + (key == ']' ? 1 : 3)) % 4;
         ui->cursor = ui->inventory_page ? 0 : ui->inventory_anchor;
+        return true;
+    }
+    if (gs->game_type == GAME_CAPTIVE && ui->ui_mode == DROID_UI_INVENTORY &&
+        key == 'u' && ui->probe_droid < 0 && ui->chip_slot < 0) {
+        Droid *d = &gs->droids[ui->droid_idx];
+        if (!d->captive_components_valid) return false;
+        uint8_t *raw;
+        if (ui->inventory_page > 0) {
+            unsigned slot = (unsigned)(ui->inventory_page - 1) * 10u + (unsigned)ui->cursor;
+            if (slot >= CAPTIVE_CARRIED_SLOT_COUNT) return false;
+            raw = d->captive_carried_extra[slot];
+        } else {
+            if (d->items[ui->cursor]) return false;
+            raw = d->captive_components[ui->cursor];
+        }
+        if (raw[1] != 26u || !droid_ui_charge_battery(gs, d)) return false;
+        memset(raw, 0, 4u);
         return true;
     }
     if (gs->game_type == GAME_CAPTIVE && ui->ui_mode == DROID_UI_INVENTORY && ui->inventory_page > 0) {
@@ -669,16 +701,7 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
                 const Item *use_item = item_db_get(db, item_id);
                 if (!use_item) return false;
                 if (use_item && use_item->category == ITEM_BATTERY) {
-                    if (d->captive_components_valid && d->captive_disabled) return false;
-                    if (d->energy < 0 || d->energy_max < 0 ||
-                        d->energy >= d->energy_max) return false;
-                    int charged = (int)d->energy + 50;
-                    if (charged > d->energy_max) charged = d->energy_max;
-                    if (charged > INT16_MAX) charged = INT16_MAX;
-                    d->energy = charged;
-                    if (charged == d->energy_max) d->captive_energy_fraction = 0u;
-                    combat_captive_sync_energy(d);
-                    combat_captive_resolve_disabled(gs);
+                    if (!droid_ui_charge_battery(gs, d)) return false;
                     if (native_battery) memset(d->captive_components[ui->cursor], 0, 4u);
                     else d->items[ui->cursor] = 0;
                     return true;
@@ -776,6 +799,18 @@ bool droid_ui_handle_click(DroidUIState *ui, GameState *gs, const ItemDatabase *
     if (gs->game_type == GAME_CAPTIVE && ui->ui_mode == DROID_UI_INVENTORY &&
         mx >= 270 && mx < 296 && my >= 178 && my < 190)
         return droid_ui_handle_key(ui, gs, db, ']');
+    if (gs->game_type == GAME_CAPTIVE && ui->ui_mode == DROID_UI_INVENTORY &&
+        ui->probe_droid < 0 && ui->chip_slot < 0 && mx >= px + 4 && mx < px + 70 &&
+        my >= 178 && my < 190 && ui->droid_idx >= 0 && ui->droid_idx < 4 &&
+        ui->cursor >= 0 && ui->cursor < 10) {
+        const Droid *d = &gs->droids[ui->droid_idx];
+        unsigned slot = ui->inventory_page > 0
+            ? (unsigned)(ui->inventory_page - 1) * 10u + (unsigned)ui->cursor : 0u;
+        bool battery = d->captive_components_valid && (ui->inventory_page > 0
+            ? slot < CAPTIVE_CARRIED_SLOT_COUNT && d->captive_carried_extra[slot][1] == 26u
+            : !d->items[ui->cursor] && d->captive_components[ui->cursor][1] == 26u);
+        if (battery) return droid_ui_handle_key(ui, gs, db, 'u');
+    }
     if (ui->droid_idx >= 0 && ui->droid_idx < 4 &&
         mx >= px + 4 && mx < px + pw - 4 && my >= 178 && my < 190 &&
         gs->game_type == GAME_CAPTIVE && ui->ui_mode == DROID_UI_INVENTORY &&
