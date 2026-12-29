@@ -458,10 +458,8 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
                      sel ? 0xFFFFFF00 : 0xFFAAAAAA);
             continue;
         }
-        uint8_t display_id = d->items[i];
-        if (!display_id && gs->game_type == GAME_CAPTIVE && d->captive_components_valid &&
-            captive_carried_record_item(d->captive_components[i]) == ITEM_ID_DROID_CHIP)
-            display_id = ITEM_ID_DROID_CHIP;
+        uint8_t display_id = gs->game_type == GAME_CAPTIVE
+            ? captive_primary_carried_item(d, (unsigned)i) : d->items[i];
         const Item *item = display_id ? item_db_get(db, display_id) : NULL;
         if (!item && gs->game_type == GAME_CAPTIVE && d->captive_components_valid &&
             d->captive_components[i][1]) {
@@ -754,7 +752,7 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
                 return droid_ui_drop_probe(ui, gs, ui->cursor);
             }
             if (gs->game_type == GAME_CAPTIVE && ui->ui_mode == DROID_UI_INVENTORY &&
-                d->items[ui->cursor] == ITEM_ID_PLANET_PROBE) {
+                captive_probe_at(d, (unsigned)ui->cursor)) {
                 ui->probe_droid = ui->droid_idx;
                 ui->probe_slot = ui->cursor;
                 return true;

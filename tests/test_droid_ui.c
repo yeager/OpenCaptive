@@ -1,5 +1,6 @@
 #include "droid_ui.h"
 #include "captive_data.h"
+#include "captive_probe_slots.h"
 #include "captive_components.h"
 #include "captive_probe_slots.h"
 #include <assert.h>
@@ -135,6 +136,17 @@ static void test_captive_carried_probe_selection(void) {
     ui.cursor = 2;
     assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
     assert(d->items[2] == ITEM_ID_PLANET_PROBE && !d->captive_carried_extra[22][1]);
+    d->items[2] = 0u;
+    d->captive_components[2][1] = 91u;
+    ui.inventory_page = 0;
+    ui.cursor = 2;
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(ui.probe_droid == 0 && ui.probe_slot == 2);
+    assert(droid_ui_take_probe_for_holomap(&ui, &gs, &droid, &slot));
+    assert(droid == 0 && slot == 2 && d->captive_components[2][1] == 91u);
+    d->captive_components[3][1] = 93u;
+    unsigned clipboard;
+    assert(captive_clipboard_at(d, 3u, &clipboard) && clipboard == 1u);
 }
 
 static void test_captive_carried_chip_transaction(void) {
@@ -201,6 +213,12 @@ static void test_captive_primary_packed_chip(void) {
     d->captive_components[3][3] = 1u;
     assert(!captive_droid_chip_available(d, 3u));
     assert(!droid_ui_drop_chip_on_head(&ui, &gs, 0, 3, 30, 48));
+    d->chip_installed = false;
+    d->items[3] = ITEM_ID_DROID_CHIP;
+    d->captive_components[3][1] = 3u;
+    assert(captive_droid_connect_chip(d, 3u, "B"));
+    assert(!d->items[3] && d->captive_components[3][1] == 3u &&
+           d->captive_components[3][3] == 1u);
 }
 
 static void test_captive_chip_drop_on_head(void) {

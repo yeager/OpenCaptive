@@ -177,8 +177,11 @@ static void test_captive_probe_discovery(void) {
     assert(!game_state_drop_planet_probe(gs, 2, 10, &type));
     assert(gs->droids[2].items[4] == ITEM_ID_PLANET_PROBE);
     assert(!game_state_begin_planet_probe(gs, 2, 4, NULL));
+    gs->droids[2].captive_components_valid = true;
+    gs->droids[2].captive_components[4][1] = 3u;
     assert(game_state_begin_planet_probe(gs, 2, 4, &type) && type == 2u);
     assert(gs->captive_discovery_mask == 1u && gs->droids[2].items[4] == 0u);
+    assert(gs->droids[2].captive_components[4][1] == 3u);
     assert(!game_state_begin_planet_probe(gs, 2, 4, &type));
     assert(gs->captive_discovery_mask == 1u);
     gs->droids[2].items[4] = ITEM_ID_PLANET_PROBE;
@@ -196,6 +199,14 @@ static void test_captive_probe_discovery(void) {
     gs->droids[2].captive_carried_extra[22][2] = 0u;
     assert(game_state_begin_planet_probe(gs, 2, 32, &type) && type == 3u);
     assert(gs->droids[2].captive_carried_extra[22][1] == 0u);
+    /* A packed primary slot must be selectable and consumed without
+     * leaving a second representation behind. */
+    gs->droids[2].captive_components[5][1] = 91u;
+    gs->droids[2].captive_components[5][2] = 1u;
+    assert(!game_state_begin_planet_probe(gs, 2, 5, &type));
+    gs->droids[2].captive_components[5][2] = 0u;
+    assert(game_state_begin_planet_probe(gs, 2, 5, &type) && type == 3u);
+    assert(!gs->droids[2].captive_components[5][1]);
     gs->droids[2].items[4] = 0u;
     gs->captive_discovery_mask = 0x03FFu;
     gs->droids[2].items[4] = ITEM_ID_PLANET_PROBE;

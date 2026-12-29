@@ -360,8 +360,12 @@ bool game_state_begin_planet_probe(GameState *gs, unsigned droid, unsigned slot,
         !captive_probe_at(&gs->droids[droid], slot) ||
         !captive_navigation_next_discovery(gs->captive_discovery_mask, &type))
         return false;
-    if (slot < CAPTIVE_PROBE_PRIMARY_SLOTS) gs->droids[droid].items[slot] = 0u;
-    else memset(gs->droids[droid].captive_carried_extra[slot - CAPTIVE_PROBE_PRIMARY_SLOTS], 0, 4u);
+    if (slot < CAPTIVE_PROBE_PRIMARY_SLOTS) {
+        bool packed = !gs->droids[droid].items[slot];
+        gs->droids[droid].items[slot] = 0u;
+        if (packed && gs->droids[droid].captive_components_valid)
+            memset(gs->droids[droid].captive_components[slot], 0, 4u);
+    } else memset(gs->droids[droid].captive_carried_extra[slot - CAPTIVE_PROBE_PRIMARY_SLOTS], 0, 4u);
     *marker_type = type;
     return true;
 }

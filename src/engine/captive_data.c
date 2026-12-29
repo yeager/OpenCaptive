@@ -62,8 +62,9 @@ bool captive_droid_connect_chip(Droid *droid, unsigned inventory_slot,
     if (!captive_droid_chip_available(droid, inventory_slot)) return false;
     if (!captive_droid_initialize_character(droid, name)) return false;
     if (inventory_slot < sizeof(droid->items)) {
+        bool packed = !droid->items[inventory_slot];
         droid->items[inventory_slot] = 0;
-        if (droid->captive_components_valid)
+        if (packed && droid->captive_components_valid)
             memset(droid->captive_components[inventory_slot], 0, 4u);
     } else
         memset(droid->captive_carried_extra[inventory_slot - sizeof(droid->items)], 0, 4u);

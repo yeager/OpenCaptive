@@ -3315,6 +3315,16 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(!save_game(&saved, &creatures, &puzzles, save_path));
     bool old_components_valid = saved.droids[3].captive_components_valid;
     saved.droids[3].captive_components_valid = true;
+    saved.droids[3].items[9] = 0u;
+    uint8_t old_primary[4];
+    memcpy(old_primary, saved.droids[3].captive_components[9], 4u);
+    memcpy(saved.droids[3].captive_components[9], (uint8_t[]){0u, 91u, 0u, 0u}, 4u);
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.captive_saved_probe_view == 41u &&
+           loaded.droids[3].captive_components[9][1] == 91u);
+    memcpy(saved.droids[3].captive_components[9], old_primary, 4u);
+    saved.droids[3].items[9] = previous_item;
     uint8_t old_bank[4];
     memcpy(old_bank, saved.droids[3].captive_carried_extra[22], 4u);
     memcpy(saved.droids[3].captive_carried_extra[22], (uint8_t[]){0u, 91u, 0u, 0u}, 4u);

@@ -7,11 +7,18 @@
 #define CAPTIVE_PROBE_PRIMARY_SLOTS 10u
 #define CAPTIVE_PROBE_TOTAL_SLOTS (CAPTIVE_PROBE_PRIMARY_SLOTS + CAPTIVE_CARRIED_SLOT_COUNT)
 
+static inline uint8_t captive_primary_carried_item(const Droid *droid, unsigned slot) {
+    if (!droid || slot >= CAPTIVE_PROBE_PRIMARY_SLOTS) return 0u;
+    if (droid->items[slot]) return droid->items[slot];
+    return droid->captive_components_valid
+        ? captive_carried_record_item(droid->captive_components[slot]) : 0u;
+}
+
 /* Slot numbers address the primary inventory followed by the packed bank. */
 static inline bool captive_probe_at(const Droid *droid, unsigned slot) {
     if (!droid) return false;
     if (slot < CAPTIVE_PROBE_PRIMARY_SLOTS)
-        return droid->items[slot] == ITEM_ID_PLANET_PROBE;
+        return captive_primary_carried_item(droid, slot) == ITEM_ID_PLANET_PROBE;
     slot -= CAPTIVE_PROBE_PRIMARY_SLOTS;
     return droid->captive_components_valid && slot < CAPTIVE_CARRIED_SLOT_COUNT &&
            captive_carried_record_item(droid->captive_carried_extra[slot]) == ITEM_ID_PLANET_PROBE;
@@ -20,7 +27,7 @@ static inline bool captive_probe_at(const Droid *droid, unsigned slot) {
 /* Clipboard indices select the corresponding password table entry. */
 static inline bool captive_clipboard_at(const Droid *droid, unsigned slot, unsigned *index) {
     if (!droid || !index || slot >= CAPTIVE_PROBE_TOTAL_SLOTS) return false;
-    uint8_t item = slot < CAPTIVE_PROBE_PRIMARY_SLOTS ? droid->items[slot] :
+    uint8_t item = slot < CAPTIVE_PROBE_PRIMARY_SLOTS ? captive_primary_carried_item(droid, slot) :
         droid->captive_components_valid ?
         captive_carried_record_item(droid->captive_carried_extra[slot - CAPTIVE_PROBE_PRIMARY_SLOTS]) : 0u;
     if (item != ITEM_ID_PROBE_CLIPBOARD_0 && item != ITEM_ID_PROBE_CLIPBOARD_1) return false;

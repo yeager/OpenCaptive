@@ -2207,6 +2207,9 @@ The primary inventory also accepts a canonical packed chip record. Keyboard
 selection, head drops and the recovery shortcut use the same availability
 check. Confirmation clears the record, while cancellation preserves it.
 Records with additional bytes remain untouched until their semantics are known.
+Primary inventory probes and clipboards also accept canonical packed records.
+Probe consumption preserves any underlying component when a UI item ID is
+present. Save/load validation uses the same probe lookup as selection.
 The waypoint hint replans immediately when its cached next step becomes
 blocked. Retries are limited to once per simulation tick for a blocked step.
 The native flow check exercises a newly occupied corridor and an alternate

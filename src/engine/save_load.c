@@ -785,8 +785,7 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
         if (gs->captive_saved_probe_view &&
             (gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 || gs->current_level != 0 ||
              (gs->captive_saved_probe_view > 1u &&
-              gs->droids[(gs->captive_saved_probe_view - 2u) / 10u]
-                  .items[(gs->captive_saved_probe_view - 2u) % 10u] != ITEM_ID_PLANET_PROBE)))
+              !captive_probe_view_valid(gs, gs->captive_saved_probe_view))))
             return false;
         /* Older saves opened the map whenever a waypoint was restored. */
         gs->map_overlay = version >= SAVE_STATE_MAP_VIEW_VERSION ? (view_flags & 2u) != 0u
