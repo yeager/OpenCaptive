@@ -547,6 +547,8 @@ whose position and map contents pass its structural checks, then stops DOSBox-X
 and enables native movement and saving. The exact GM parameter record and
 entity roster are not yet decoded, so they are not imported as if verified.
 
+If a selected save changes while the disk dialog is open, review the refreshed slot before confirming a load or overwrite.
+
 Captive Continue selects the newest valid save. If that file disappears while the launcher is open, it checks the remaining slots again. A fallback notice identifies the loaded slot, which becomes the quick-save destination. If no save can be loaded, the launcher stays open and reports the error.
 
 In a new Captive game, the first quick save asks for confirmation if its

@@ -74,6 +74,16 @@ bool captive_navigation_points_same_layout(const CaptiveNavigationPointSets *a,
     return true;
 }
 
+bool captive_navigation_points_same_state(const CaptiveNavigationPointSets *a,
+    const CaptiveNavigationPointSets *b) {
+    if (!captive_navigation_points_same_layout(a, b)) return false;
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
+        if (a->metadata_a[i].flags != b->metadata_a[i].flags) return false;
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i)
+        if (a->metadata_b[i].flags != b->metadata_b[i].flags) return false;
+    return true;
+}
+
 bool captive_navigation_points_capture(CaptiveNavigationPointSnapshot *snapshot,
     uint16_t map_seed, const CaptiveNavigationPointSets *points) {
     if (!snapshot || !points) return false;

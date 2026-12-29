@@ -815,6 +815,12 @@ static void test_generated_point_sets(void) {
     repeated.metadata_a[0].type ^= 1u;
     assert(!captive_navigation_points_same_layout(&first, &repeated));
     assert(!captive_navigation_points_same_layout(NULL, &first));
+    repeated = first;
+    assert(captive_navigation_points_same_state(&first, &repeated));
+    repeated.metadata_a[0].flags ^= 1u;
+    assert(captive_navigation_points_same_layout(&first, &repeated));
+    assert(!captive_navigation_points_same_state(&first, &repeated));
+    assert(!captive_navigation_points_same_state(NULL, &first));
     assert(first.set_a[0].x == -512 && first.set_a[0].y == -4608);
     assert(first.metadata_a[0].marker_x == 10);
     assert(first.metadata_a[0].marker_y == 4);

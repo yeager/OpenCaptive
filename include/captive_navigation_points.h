@@ -44,6 +44,9 @@ typedef struct {
 /* Compare immutable coordinates and marker identities, ignoring live flags. */
 bool captive_navigation_points_same_layout(const CaptiveNavigationPointSets *a,
     const CaptiveNavigationPointSets *b);
+/* Compare layout and live flags without comparing structure padding. */
+bool captive_navigation_points_same_state(const CaptiveNavigationPointSets *a,
+    const CaptiveNavigationPointSets *b);
 
 bool captive_navigation_points_capture(CaptiveNavigationPointSnapshot *snapshot,
     uint16_t map_seed, const CaptiveNavigationPointSets *points);

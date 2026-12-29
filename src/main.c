@@ -2678,6 +2678,10 @@ static struct {
     bool occupied[11];
     CaptiveSaveSummary summary;
     SDL_DateTime modified;
+    bool fingerprint_present;
+    Uint64 fingerprint_size;
+    SDL_Time fingerprint_modified;
+    char fingerprint_path[SAVE_DIRECTORY_MAX + 64];
     int slot;
     uint32_t thumbnail[SAVE_THUMB_PIXELS];
     uint32_t background[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
@@ -5609,7 +5613,8 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
     if (captive_native_reveal.active)
         snapshot->captive_navigation_fraction_ms = captive_navigation_tick_fraction(
             captive_reveal_update_ms, SDL_GetTicks());
-    else if (captive_native_flight_active || captive_orbit_arrived)
+    else if ((gs->mode == STATE_SPACE_FLIGHT && captive_native_flight_active) ||
+             (gs->mode == STATE_ORBIT && captive_orbit_arrived))
         snapshot->captive_navigation_fraction_ms = captive_navigation_tick_fraction(
             captive_native_flight_update_ms, SDL_GetTicks());
     /* Preserve live route flags, including changes made since map creation. */
@@ -10533,7 +10538,7 @@ static bool captive_check_navigation_save(GameState *gs) {
             captive_holamap.ship_world_x_16_16 == loaded->captive_ship_x_16_16 &&
             captive_holamap.ship_world_y_16_16 == loaded->captive_ship_y_16_16 &&
             captive_holamap.ship_heading == loaded->captive_ship_heading &&
-            memcmp(&captive_holamap.navigation_points, &expected, sizeof(expected)) == 0;
+            captive_navigation_points_same_state(&captive_holamap.navigation_points, &expected);
         if (ok) *gs = *loaded;
     }
     free(puzzles); free(actors); free(loaded);
@@ -10641,10 +10646,14 @@ static bool captive_native_route_check(GameState *gs,
             if (!game_state_drop_planet_probe(&check->game, 0, 1, &type)) break;
         }
         holamap_set_discovery_mask(&captive_holamap, check->game.captive_discovery_mask);
-        bool reserved_ok = captive_check_navigation_save(&check->game) &&
-            check->game.captive_gm_bx == selected_handoff.bx &&
-            holamap_focus_landing_route(&captive_holamap, 0u) &&
-            captive_holamap_orbit(&check->game);
+        bool saved_ok = captive_check_navigation_save(&check->game);
+        bool bx_ok = check->game.captive_gm_bx == selected_handoff.bx;
+        bool focused_ok = saved_ok && bx_ok &&
+            holamap_focus_landing_route(&captive_holamap, 0u);
+        bool reserved_ok = focused_ok && captive_holamap_orbit(&check->game);
+        if (!reserved_ok)
+            fprintf(stderr, "Reserved route setup: save=%d bx=%d focus=%d\n",
+                    saved_ok, bx_ok, focused_ok);
         for (unsigned tick = 0u; reserved_ok && captive_native_flight.phase != 6u && tick < 10000u; ++tick)
             reserved_ok = captive_navigation_flight_update(&captive_native_flight,
                 captive_transit_tables.direction_thresholds, captive_transit_tables.step_thresholds,
@@ -12816,8 +12825,8 @@ static bool captive_check_native_carving(const GameState *gs,
                                                     special->captive_runtime.special_counter == expected.special_counter &&
                                                     special->captive_runtime.navigation_dirty == expected.dirty &&
                                                     special->captive_runtime.return_result == expected.result &&
-                                                    memcmp(&captive_holamap.navigation_points, &expected_points,
-                                                        sizeof(expected_points)) == 0;
+                                                    captive_navigation_points_same_state(
+                                                        &captive_holamap.navigation_points, &expected_points);
                                                 /* The next tick must consume the dirty word even
                                                  * though the counter wrapped to zero. */
                                                 if (ok) {
@@ -12830,8 +12839,8 @@ static bool captive_check_native_carving(const GameState *gs,
                                                         special->captive_runtime.special_counter == expected.special_counter &&
                                                         special->captive_marked_count == expected.marked_count &&
                                                         special->captive_runtime.return_result == expected.result &&
-                                                        memcmp(&captive_holamap.navigation_points, &expected_points,
-                                                            sizeof(expected_points)) == 0;
+                                                        captive_navigation_points_same_state(
+                                                            &captive_holamap.navigation_points, &expected_points);
                                                 }
                                                 captive_holamap = saved_map;
                                             }
@@ -18301,6 +18310,28 @@ static bool captive_quicksave_needs_confirmation(void) {
         !(captive_session_saved_slots & bit) && captive_disk_slot_exists(quicksave_slot);
 }
 
+/* The preview and overwrite approval refer to the file selected at that
+ * moment. A replacement while the dialog is open requires a fresh decision. */
+static bool captive_disk_fingerprint(int slot, char *path, size_t capacity,
+                                     SDL_PathInfo *info) {
+    char leaf[64];
+    if (slot < -1 || slot > 9) return false;
+    if (slot >= 0) snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", slot);
+    else snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+    return save_path_for_read(app_save_directory, leaf, path, capacity) &&
+        SDL_GetPathInfo(path, info) && info->type != SDL_PATHTYPE_NONE;
+}
+
+static bool captive_disk_selection_unchanged(void) {
+    char path[SAVE_DIRECTORY_MAX + 64];
+    SDL_PathInfo info;
+    bool present = captive_disk_fingerprint(captive_disk_dialog.slot, path, sizeof(path), &info);
+    return present == captive_disk_dialog.fingerprint_present &&
+        (!present || (strcmp(path, captive_disk_dialog.fingerprint_path) == 0 &&
+         info.size == captive_disk_dialog.fingerprint_size &&
+         info.modify_time == captive_disk_dialog.fingerprint_modified));
+}
+
 static void captive_disk_select_slot(int slot) {
     if (slot < -1 || slot > 9) return;
     captive_disk_dialog.slot = slot;
@@ -18311,6 +18342,14 @@ static void captive_disk_select_slot(int slot) {
     captive_disk_dialog.occupied[slot + 1] = captive_disk_dialog.slot_exists;
     captive_disk_dialog.confirm_overwrite = false;
     captive_disk_dialog.confirm_map_recovery = false;
+    SDL_PathInfo fingerprint;
+    captive_disk_dialog.fingerprint_present = captive_disk_fingerprint(
+        slot, captive_disk_dialog.fingerprint_path,
+        sizeof(captive_disk_dialog.fingerprint_path), &fingerprint);
+    if (captive_disk_dialog.fingerprint_present) {
+        captive_disk_dialog.fingerprint_size = fingerprint.size;
+        captive_disk_dialog.fingerprint_modified = fingerprint.modify_time;
+    }
     char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
     if (slot >= 0) snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", slot);
     else snprintf(leaf, sizeof(leaf), "opencaptive.sav");
@@ -23243,6 +23282,19 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 548u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 548u && captive_disk_dialog.confirm_overwrite) {
+                /* Simulate a changed file identity after the first prompt. */
+                captive_disk_dialog.fingerprint_size ^= 1u;
+                const SDL_Keycode keys[] = {SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 549u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 549u && captive_disk_dialog.open &&
+                       !captive_disk_dialog.confirm_overwrite) {
+                const SDL_Keycode keys[] = {SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 550u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 550u && captive_disk_dialog.confirm_overwrite) {
                 const SDL_Keycode keys[] = {SDLK_RETURN};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 545u;
@@ -26580,6 +26632,14 @@ int main(int argc, char *argv[]) {
                         else if (x >= 165 && x < 268 && y >= 134 && y < 150)
                             cancel = true;
                     }
+                }
+                /* An approval or preview can become stale while another
+                 * process replaces the save. Refresh and require a new action. */
+                if (confirm && (overwrite_approved || recovery_approved ||
+                    !captive_disk_dialog.saving) && !captive_disk_selection_unchanged()) {
+                    captive_disk_select_slot(captive_disk_dialog.slot);
+                    captive_show_notice(_("Save changed. Review the slot again."), 0xFFFFFF44);
+                    continue;
                 }
                 /* A file may have appeared since the slot was selected.
                  * Refresh before asking for overwrite approval. */
