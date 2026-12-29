@@ -51,8 +51,8 @@ static bool combat_all_droids_dead(const GameState *gs) {
 
 /* Use the same packed-component hit continuation as native passage effects.
  * Stage the droid and random state so an unsupported record cannot partially
- * consume the hit. The caller still supplies the compatibility enemy strength. */
-static bool combat_captive_enemy_component_hit(GameState *gs, CreatureList *actors,
+ * consume the hit. The caller supplies the compatibility attack or poison strength. */
+static bool combat_captive_live_component_hit(GameState *gs, CreatureList *actors,
                                                 unsigned target, uint16_t strength) {
     const size_t scratch = 0x0e3fu * 16u + 0xa4c5u;
     if (!gs || !actors || target >= 4u || !combat_captive_death_module) return false;
@@ -1025,9 +1025,8 @@ void combat_tick(CreatureList *cl, GameState *gs) {
             d->poison_timer--;
             int pdmg = 2;
             if (native_components) {
-                unsigned slot = combat_game_rand(gs) % CAPTIVE_COMBAT_SLOT_COUNT;
-                (void)combat_captive_damage_component(d, slot, (uint16_t)pdmg);
-                combat_captive_resolve_disabled(gs);
+                (void)combat_captive_live_component_hit(gs, cl, (unsigned)di,
+                                                         (uint16_t)pdmg);
             } else {
                 if (pdmg >= d->hp) d->hp = 0;
                 else d->hp -= (int16_t)pdmg;
@@ -1134,7 +1133,7 @@ void combat_tick(CreatureList *cl, GameState *gs) {
             if (damage < 1) damage = 1;
             if (native_components) {
                 uint16_t amount = damage > UINT16_MAX ? UINT16_MAX : (uint16_t)damage;
-                if (!combat_captive_enemy_component_hit(gs, cl, (unsigned)target, amount)) {
+                if (!combat_captive_live_component_hit(gs, cl, (unsigned)target, amount)) {
                     c->cooldown = c->speed;
                     continue;
                 }

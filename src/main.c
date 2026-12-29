@@ -28603,12 +28603,11 @@ int main(int argc, char *argv[]) {
                 if (combat_native_tick(&creatures, &gs) && creatures.attack_occurred) {
                     int target = creatures.last_attack_target;
                     char message[64];
-                    snprintf(message, sizeof(message), _("Droid %d hit for %d!"),
-                             target + 1, creatures.last_attack_damage);
+                    snprintf(message, sizeof(message), _("Droid %d hit!"), target + 1);
                     msg_push(message, 0xFFFF4444);
                     damage_flash_ttl = 8;
                     sfx_play(&sfx, SFX_HIT);
-                    if (target >= 0 && target < 4 && gs.droids[target].hp <= 0) {
+                    if (target >= 0 && target < 4 && gs.droids[target].captive_disabled) {
                         snprintf(message, sizeof(message), _("Droid %d destroyed!"), target + 1);
                         msg_push(message, 0xFFFF0000);
                         sfx_play(&sfx, SFX_DEATH);

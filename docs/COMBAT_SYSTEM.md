@@ -44,7 +44,8 @@ compatibility combat rolls. Older saves initialize this stream from the
 saved dungeon clock. Enemy attack selection and damage still use the
 approximation described above. Connected droids receive enemy hits through
 the same packed-component continuation as passage effects, including native
-component selection, damage rolls, XP and disable resolution. The enemy
+component selection, damage rolls, XP and disable resolution. Poison ticks
+use this continuation as well, with a compatibility strength of 2. The enemy
 strength supplied to that continuation remains approximate.
 
 When the native schedule moves a group or accepts a placement-ring write,

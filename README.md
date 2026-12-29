@@ -535,7 +535,7 @@ The local check
 `python3 tools/verify_captive_starting_components.py /path/to/Captive_DOS_EN.zip /path/to/captive_navigation_exe_check`
 compares initialization with CAPPO. Inventory transfers still need to keep
 these records synchronized.
-Native passage and enemy hits use CAPPO's component selection, damage roll,
+Native passage, enemy and poison hits use CAPPO's component selection, damage roll,
 packed condition update and disable handling. The enemy strength supplied to
 that continuation remains a compatibility value. Check the cache with
 `python3 tools/verify_captive_slot_cache.py /path/to/Captive_DOS_EN.zip`.
