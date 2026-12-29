@@ -4865,6 +4865,16 @@ static void test_power_recovery_target(void) {
     gs.droids[2].hp = 0;
     assert(game_state_captive_power_recovery_target(&gs, &db, &record, &slot));
     assert(record == 0 && slot == 1);
+    gs.droids[0].items[1] = 0u;
+    gs.droids[0].captive_components[5][1] = 26u;
+    assert(!game_state_captive_power_recovery_target(&gs, &db, &record, &slot));
+    gs.droids[0].captive_components_valid = true;
+    assert(game_state_captive_power_recovery_target(&gs, &db, &record, &slot));
+    assert(record == 0 && slot == 5);
+    gs.droids[0].captive_components[5][1] = 0u;
+    gs.droids[0].captive_carried_extra[22][1] = 26u;
+    assert(game_state_captive_power_recovery_target(&gs, &db, &record, &slot));
+    assert(record == 0 && slot == 32);
     gs.droids[0].energy = 1;
     assert(!game_state_captive_power_recovery_target(&gs, &db, &record, &slot));
     gs.droids[0].energy = 0;

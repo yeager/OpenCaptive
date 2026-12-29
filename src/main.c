@@ -2980,7 +2980,13 @@ static bool captive_open_power_panel(GameState *gs) {
     gs->selected_droid = record;
     droid_ui_init(&droid_ui, record);
     droid_ui.ui_mode = DROID_UI_INVENTORY;
-    droid_ui.cursor = slot;
+    if (slot >= (int)sizeof(gs->droids[record].items)) {
+        int extra = slot - (int)sizeof(gs->droids[record].items);
+        droid_ui.inventory_page = 1 + extra / 10;
+        droid_ui.cursor = extra % 10;
+    } else {
+        droid_ui.cursor = slot;
+    }
     gs->mode = STATE_INVENTORY;
     ++captive_input_reset_generation;
     if (keep_waypoint) captive_waypoint_session = captive_input_reset_generation;
@@ -6640,6 +6646,17 @@ static bool captive_check_return_component(const GameState *source) {
         droid_ui.ui_mode == DROID_UI_INVENTORY && droid_ui.cursor == 0 &&
         captive_waypoint_x == 11 && captive_waypoint_y == 0 &&
         captive_waypoint_session == captive_input_reset_generation;
+    /* A battery in the carried bank must open its actual page and be usable. */
+    probe->mode = STATE_GAME;
+    probe->droids[0].items[0] = 0u;
+    probe->droids[0].captive_components_valid = true;
+    probe->droids[0].captive_carried_extra[22][1] = 26u;
+    footer_ok = footer_ok && captive_open_power_panel(probe) &&
+        droid_ui.inventory_page == 3 && droid_ui.cursor == 2 &&
+        droid_ui_handle_key(&droid_ui, probe, &item_db, 'u') &&
+        probe->droids[0].energy == 1 && !probe->droids[0].captive_carried_extra[22][1];
+    probe->droids[0].energy = 0;
+    probe->droids[0].captive_components_valid = false;
     /* A new party can connect its first chip from the same footer. */
     probe->mode = STATE_GAME;
     probe->map_overlay = false;

@@ -890,9 +890,19 @@ bool game_state_captive_power_recovery_target(const GameState *gs, const ItemDat
             candidate->energy < 0 || candidate->energy >= candidate->energy_max) continue;
         for (int i = 0; i < (int)sizeof(candidate->items); ++i) {
             const Item *item = item_db_get(db, candidate->items[i]);
-            if (item && item->category == ITEM_BATTERY) {
+            bool native_battery = !candidate->items[i] && candidate->captive_components_valid &&
+                candidate->captive_components[i][1] == 26u;
+            if ((item && item->category == ITEM_BATTERY) || native_battery) {
                 *droid = record;
                 *slot = i;
+                return true;
+            }
+        }
+        if (candidate->captive_components_valid) {
+            for (unsigned i = 0u; i < CAPTIVE_CARRIED_SLOT_COUNT; ++i) {
+                if (candidate->captive_carried_extra[i][1] != 26u) continue;
+                *droid = record;
+                *slot = (int)sizeof(candidate->items) + (int)i;
                 return true;
             }
         }
