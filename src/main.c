@@ -2701,6 +2701,7 @@ static const char *captive_save_error_notice(int error) {
     ) return _("No space for save. Free disk space and retry.");
     if (error == EACCES || error == EROFS)
         return _("Save folder is not writable.");
+    if (error == EINVAL) return _("Save state could not be verified.");
     return _("Could not save game");
 }
 
@@ -5903,8 +5904,17 @@ static bool captive_prepare_dungeon_save(const GameState *gs, GameState *snapsho
         (gs->mode == STATE_GAME || gs->mode == STATE_PAUSE))
         captive_capture_waypoint(snapshot);
     snapshot->captive_saved_probe_view = 0u;
-    if (gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
-        !captive_holamap.navigation_points_valid) return true;
+    if (gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active) return true;
+    if (!captive_holamap.navigation_points_valid) {
+        /* A retained dungeon may still carry an authenticated navigation
+         * snapshot. Keep it when the live map is unavailable. Without one,
+         * a save would lose the route needed to resume the dungeon. */
+        if (captive_probe_dungeon_overlay || !captive_saved_map_snapshot_valid(gs)) {
+            errno = EINVAL;
+            return false;
+        }
+        return true;
+    }
     if (captive_probe_dungeon_overlay) {
         snapshot->captive_saved_probe_view = 1u;
         if (captive_probe_droid >= 0 && captive_probe_droid < 4 && captive_probe_slot >= 0 &&
@@ -11830,6 +11840,23 @@ static bool captive_route_check_save_roundtrip(
                 !prepared->captive_waypoint_valid;
             captive_waypoint_x = old_x; captive_waypoint_y = old_y;
             captive_waypoint_session = old_session;
+        }
+        if (ok) {
+            GameState *retained = malloc(sizeof(*retained));
+            bool map_valid = captive_holamap.navigation_points_valid;
+            bool probe_overlay = captive_probe_dungeon_overlay;
+            if (retained) {
+                *retained = *prepared;
+                captive_holamap.navigation_points_valid = false;
+                captive_probe_dungeon_overlay = false;
+                ok = captive_prepare_dungeon_save(retained, prepared) &&
+                    prepared->captive_navigation_snapshot.valid;
+                retained->captive_navigation_snapshot.valid = 0u;
+                ok = ok && !captive_prepare_dungeon_save(retained, prepared);
+                captive_holamap.navigation_points_valid = map_valid;
+                captive_probe_dungeon_overlay = probe_overlay;
+            } else ok = false;
+            free(retained);
         }
         captive_holamap.navigation_points.metadata_a[0].flags = original;
         free(prepared);
