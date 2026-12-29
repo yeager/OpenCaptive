@@ -11,6 +11,7 @@
 typedef struct {
     int position, parent, entry;
     uint16_t consumed;
+    uint32_t opened_doors;
 } MapRouteNode;
 
 typedef struct {
@@ -20,8 +21,9 @@ typedef struct {
     size_t slot_count;
 } MapRouteSearch;
 
-static size_t map_route_hash(int position, uint16_t consumed, size_t mask) {
+static size_t map_route_hash(int position, uint16_t consumed, uint32_t doors, size_t mask) {
     uint32_t key = (uint32_t)consumed * (MAP_WIDTH * MAP_HEIGHT) + (uint32_t)position;
+    key ^= doors * UINT32_C(0x9e3779b9);
     key ^= key >> 16u;
     key *= UINT32_C(0x7feb352d);
     key ^= key >> 15u;
@@ -37,7 +39,7 @@ static bool map_route_add(MapRouteSearch *search, MapRouteNode node) {
         if (!slots) return false;
         for (size_t i = 0u; i < search->count; ++i) {
             size_t at = map_route_hash(search->nodes[i].position,
-                search->nodes[i].consumed, count - 1u);
+                search->nodes[i].consumed, search->nodes[i].opened_doors, count - 1u);
             while (slots[at]) at = (at + 1u) & (count - 1u);
             slots[at] = (int)i + 1;
         }
@@ -45,10 +47,12 @@ static bool map_route_add(MapRouteSearch *search, MapRouteNode node) {
         search->slots = slots;
         search->slot_count = count;
     }
-    size_t at = map_route_hash(node.position, node.consumed, search->slot_count - 1u);
+    size_t at = map_route_hash(node.position, node.consumed, node.opened_doors,
+                               search->slot_count - 1u);
     while (search->slots[at]) {
         const MapRouteNode *old = &search->nodes[search->slots[at] - 1];
-        if (old->position == node.position && old->consumed == node.consumed)
+        if (old->position == node.position && old->consumed == node.consumed &&
+            old->opened_doors == node.opened_doors)
             return true;
         at = (at + 1u) & (search->slot_count - 1u);
     }
@@ -63,6 +67,44 @@ static bool map_route_add(MapRouteSearch *search, MapRouteNode node) {
     search->nodes[search->count] = node;
     search->slots[at] = (int)++search->count;
     return true;
+}
+
+static void map_route_apply_link(GameState *probe, unsigned i) {
+    uint8_t *link = probe->captive_runtime.links + i * 6u;
+    unsigned x = link[2], y = link[3];
+    link[0] = 0xffu;
+    if (x >= MAP_WIDTH || y >= MAP_HEIGHT) return;
+    MapCell *cell = &probe->levels[0].cells[y][x];
+    link[1] = cell->captive_code & 0x7fu;
+    cell->type = CELL_FLOOR;
+    cell->captive_code = 0u;
+    cell->captive_iris_index = 0u;
+    cell->flags &= 0x7fu;
+}
+
+/* Opening a door can also clear a different cell. Match the live door
+ * handler's map changes while keeping the real runtime untouched. */
+static void map_route_apply_door(GameState *probe, unsigned i) {
+    uint8_t *link = probe->captive_runtime.door_links + i * 4u;
+    unsigned x = link[0], y = link[1], tx = link[2], ty = link[3];
+    if (x >= MAP_WIDTH || y >= MAP_HEIGHT) return;
+    MapCell *door = &probe->levels[0].cells[y][x];
+    door->type = CELL_FLOOR;
+    door->captive_code |= 4u;
+    link[0] = link[1] = 0xffu;
+    if (tx < MAP_WIDTH && ty < MAP_HEIGHT) {
+        MapCell *target = &probe->levels[0].cells[ty][tx];
+        target->captive_code = 0x20u;
+        target->flags &= 0x7fu;
+        target->type = CELL_FLOOR;
+        target->captive_iris_index = 0u;
+    }
+}
+
+static void map_route_restore_cell(GameState *probe, const GameState *gs,
+                                   unsigned x, unsigned y) {
+    if (x < MAP_WIDTH && y < MAP_HEIGHT)
+        probe->levels[0].cells[y][x] = gs->levels[0].cells[y][x];
 }
 
 CaptiveMapStep captive_map_step(const GameState *gs, int direction) {
@@ -149,6 +191,8 @@ static bool map_route(const GameState *gs, const bool *visible,
     }
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     uint16_t applied = 0u;
+    uint32_t opened = 0u;
+    int *history = NULL;
     for (size_t head = 0u; head < search.count && (frontier == 1u || goal < 0) &&
          terminal_entry_from < 0; ++head) {
         /* Each branch sees the link changes made along its own path.
@@ -157,9 +201,13 @@ static bool map_route(const GameState *gs, const bool *visible,
         for (unsigned i = 0u; i < 16u; ++i) {
             if (!(applied & (1u << i))) continue;
             const uint8_t *link = gs->captive_runtime.links + i * 6u;
-            unsigned x = link[2], y = link[3];
-            if (x < MAP_WIDTH && y < MAP_HEIGHT)
-                probe->levels[0].cells[y][x] = gs->levels[0].cells[y][x];
+            map_route_restore_cell(probe, gs, link[2], link[3]);
+        }
+        for (unsigned i = 0u; i < 32u; ++i) {
+            if (!(opened & (UINT32_C(1) << i))) continue;
+            const uint8_t *link = gs->captive_runtime.door_links + i * 4u;
+            map_route_restore_cell(probe, gs, link[0], link[1]);
+            map_route_restore_cell(probe, gs, link[2], link[3]);
         }
         MapCell *origin = &probe->levels[0].cells[gs->party_y][gs->party_x];
         *origin = gs->levels[0].cells[gs->party_y][gs->party_x];
@@ -168,21 +216,36 @@ static bool map_route(const GameState *gs, const bool *visible,
                 (gs->captive_runtime.party_marker_underlay ? 0x80u : 0u));
         memcpy(probe->captive_runtime.links, gs->captive_runtime.links,
                sizeof(probe->captive_runtime.links));
+        memcpy(probe->captive_runtime.door_links, gs->captive_runtime.door_links,
+               sizeof(probe->captive_runtime.door_links));
         MapRouteNode node = search.nodes[head];
         int pos = node.position;
         applied = node.consumed;
-        for (unsigned i = 0u; i < 16u; ++i) {
-            if (!(applied & (1u << i))) continue;
-            uint8_t *link = probe->captive_runtime.links + i * 6u;
-            unsigned x = link[2], y = link[3];
-            link[0] = 0xffu;
-            if (x >= MAP_WIDTH || y >= MAP_HEIGHT) continue;
-            MapCell *cell = &probe->levels[0].cells[y][x];
-            link[1] = cell->captive_code & 0x7fu;
-            cell->type = CELL_FLOOR;
-            cell->captive_code = 0u;
-            cell->captive_iris_index = 0u;
-            cell->flags &= 0x7fu;
+        opened = node.opened_doors;
+        if (opened) {
+            /* Door and passage targets may overlap. Replay changes in walk
+             * order so the last transition wins, as in the live map. */
+            if (!history) history = malloc(65536u * sizeof(*history));
+            if (!history) {
+                free(search.nodes); free(search.slots); free(probe);
+                return false;
+            }
+            size_t count = 0u;
+            for (int at = (int)head; at > 0; at = search.nodes[at].parent)
+                history[count++] = at;
+            while (count) {
+                MapRouteNode current = search.nodes[history[--count]];
+                MapRouteNode parent = search.nodes[current.parent];
+                uint32_t doors = current.opened_doors & ~parent.opened_doors;
+                uint16_t links = (uint16_t)(current.consumed & ~parent.consumed);
+                for (unsigned i = 0u; i < 32u; ++i)
+                    if (doors & (UINT32_C(1) << i)) map_route_apply_door(probe, i);
+                for (unsigned i = 0u; i < 16u; ++i)
+                    if (links & (1u << i)) map_route_apply_link(probe, i);
+            }
+        } else {
+            for (unsigned i = 0u; i < 16u; ++i)
+                if (applied & (1u << i)) map_route_apply_link(probe, i);
         }
         probe->party_x = pos % MAP_WIDTH;
         probe->party_y = pos / MAP_WIDTH;
@@ -267,6 +330,17 @@ static bool map_route(const GameState *gs, const bool *visible,
             }
             if (visible && !visible[next]) continue;
             uint16_t consumed = node.consumed;
+            uint32_t doors = node.opened_doors;
+            if (game_state_can_enter_after_opening_door(probe, dx[d], dy[d])) {
+                uint16_t source = (uint16_t)((y << 8) | x);
+                for (unsigned i = 0u; i < 32u; ++i) {
+                    const uint8_t *link = probe->captive_runtime.door_links + i * 4u;
+                    if (((unsigned)link[1] << 8u | link[0]) == source) {
+                        doors |= UINT32_C(1) << i;
+                        break;
+                    }
+                }
+            }
             if ((probe->levels[0].cells[y][x].captive_code & 0x7fu) == 0x36u) {
                 uint16_t source = (uint16_t)((y << 8) | x);
                 for (unsigned i = 0u; i < 16u; ++i) {
@@ -278,7 +352,8 @@ static bool map_route(const GameState *gs, const bool *visible,
                 }
             }
             if (!map_route_add(&search, (MapRouteNode){
-                    next, (int)head, y * MAP_WIDTH + x, consumed})) {
+                    next, (int)head, y * MAP_WIDTH + x, consumed, doors})) {
+                free(history);
                 free(search.nodes);
                 free(search.slots);
                 free(probe);
@@ -316,6 +391,7 @@ static bool map_route(const GameState *gs, const bool *visible,
             *target_y = search.nodes[goal].position / MAP_WIDTH;
         } else if (!passage) route[gy][gx] = true;
     }
+    free(history);
     free(search.nodes);
     free(search.slots);
     free(probe);

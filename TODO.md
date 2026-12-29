@@ -1,5 +1,12 @@
 # OpenCaptive — TODO
 
+## Native linked doors
+
+- [x] Include the remote cell cleared by a linked door in route planning.
+      The planner replays door and passage changes in walk order on a
+      temporary state. A regression test compares the planned route with
+      the live door operation and checks that planning leaves the map intact.
+
 ## Native linked-cell saves
 
 - [x] Preserve a party position on a destination cleared by a consumed link.

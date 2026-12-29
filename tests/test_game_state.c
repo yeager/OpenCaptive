@@ -5239,6 +5239,28 @@ static void test_captive_map_route(void) {
     iris->type = CELL_FLOOR;
     iris->captive_code = 0x20u;
     iris->captive_iris_index = 0u;
+    /* A door may clear a separate blocked cell. The guide must see that
+       change on this branch without opening the real door. */
+    iris->type = CELL_DOOR;
+    iris->gm_source_type = 0x22u;
+    iris->captive_code = 0x13u;
+    MapCell *remote = &gs->levels[0].cells[2][4];
+    remote->type = CELL_WALL;
+    remote->captive_code = 0u;
+    uint8_t saved_door_links[sizeof(gs->captive_runtime.door_links)];
+    memcpy(saved_door_links, gs->captive_runtime.door_links, sizeof(saved_door_links));
+    memset(gs->captive_runtime.door_links, 0xff, sizeof(saved_door_links));
+    uint8_t *door_link = gs->captive_runtime.door_links;
+    door_link[0] = 3u; door_link[1] = 2u; door_link[2] = 4u; door_link[3] = 2u;
+    assert(captive_map_waypoint_route(gs, visible, 4, 2, route, &first_direction));
+    assert(first_direction == DIR_EAST && route[2][3] && route[2][4]);
+    assert(iris->type == CELL_DOOR && remote->type == CELL_WALL && door_link[0] == 3u);
+    gs->party_dir = DIR_EAST;
+    assert(game_state_captive_open_door(gs));
+    assert(remote->type == CELL_FLOOR && door_link[0] == 0xffu);
+    *iris = (MapCell){.type = CELL_FLOOR, .captive_code = 0x20u, .gm_source_type = UINT16_MAX};
+    *remote = (MapCell){.type = CELL_FLOOR, .captive_code = 0x20u, .gm_source_type = UINT16_MAX};
+    memcpy(gs->captive_runtime.door_links, saved_door_links, sizeof(saved_door_links));
     visible[2 * MAP_WIDTH + 3] = false;
     assert(!captive_map_route(gs, visible, route));
     assert(!route[2][3] && !route[2][4]);
