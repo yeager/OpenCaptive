@@ -4479,3 +4479,14 @@ shows a notice. The discovery and accepted password remain recorded.
 Level-up notifications from placement and nested redraws are now presented
 during live simulation ticks. Weapon and grenade input also consumes pending
 notifications before starting another attack.
+
+### Idle return-edge orbit recovery
+
+The live return-walk audit can now verify the explicit retained-orbit recovery
+from an actually walked idle edge when `--check-orbit-recovery` is enabled and
+the session has an authenticated orbit token. It checks pause confirmation,
+retained state and save/load, and resume through the existing recovery path.
+The report lists these edges separately as `edge_orbit_recoveries`. This check
+does not advance the return clock or satisfy `--check-natural-reentry`.
+Seed 7, point 25 passed the explicit recovery check locally. Natural reentry
+on that route remains unverified.

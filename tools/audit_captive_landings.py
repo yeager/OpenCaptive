@@ -286,7 +286,7 @@ def aggregate_report(summaries):
             if reason not in ("passed", "no landing marker"):
                 failures.append(f"seed {summary.get('seed')}: {reason} "
                                 + ", ".join(map(str, routes)))
-        for key in ("save_load", "flight_checkpoints", "live_setup", "walking_checkpoints", "step_save_checks", "live_interior", "live_return", "retained_orbit_recoveries", "walked_orbit_recoveries",
+        for key in ("save_load", "flight_checkpoints", "live_setup", "walking_checkpoints", "step_save_checks", "live_interior", "live_return", "retained_orbit_recoveries", "walked_orbit_recoveries", "edge_orbit_recoveries",
                     "interior_step_save_checks", "return_step_save_checks",
                     "direct_return", "sealed_edge_recovery", "boundary_recovery", "failed_edge_roundtrips",
                     "reentry_checkpoints", "simulated_reentry_clocks", "continuous_setup_interior",
@@ -437,6 +437,7 @@ def audit_seed(args, seed):
     iris_animation_checkpoints = []
     iris_occupied_checkpoints = []
     walked_orbit_recoveries = []
+    edge_orbit_recoveries = []
     orbit_recoveries = []
     setup_walks = []
     setup_recoveries = []
@@ -529,6 +530,8 @@ def audit_seed(args, seed):
                         target[index] = int(adjustment[2])
             if args.check_orbit_recovery and f"Native point {index} walked orbit recovery verified" in lines:
                 walked_orbit_recoveries.append(index)
+            if args.check_orbit_recovery and f"Native point {index} edge orbit recovery verified" in lines:
+                edge_orbit_recoveries.append(index)
             if args.check_orbit_recovery and f"Native point {index} retained orbit recovery verified" in lines:
                 orbit_recoveries.append(index)
             if args.check_interior and any(re.fullmatch(
@@ -920,6 +923,7 @@ def audit_seed(args, seed):
         emit(f"Per-step save walks verified: {len(step_save_checks)}")
     if args.check_orbit_recovery:
         emit(f"Retained orbit recoveries verified: {len(orbit_recoveries)}")
+        emit(f"Idle edge orbit recoveries verified: {len(edge_orbit_recoveries)}")
     if args.check_interior:
         emit(f"Live interior walks verified: {len(interior_walks)}")
     if args.check_return:
@@ -956,6 +960,7 @@ def audit_seed(args, seed):
     if args.check_orbit_recovery:
         summary["retained_orbit_recoveries"] = orbit_recoveries
         summary["walked_orbit_recoveries"] = walked_orbit_recoveries
+        summary["edge_orbit_recoveries"] = edge_orbit_recoveries
     if args.check_interior:
         summary["live_interior"] = interior_walks
         continuous = set(setup_walks) & set(verified_handoffs) & set(interior_walks)

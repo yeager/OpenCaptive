@@ -14123,6 +14123,20 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     if (length || return_attempts >= MAP_WIDTH * MAP_HEIGHT) ok = false;
     if (ok && live)
         ok = captive_check_walked_auto_edge(walk, moving, puzzles, bridge, false, true);
+    /* An idle clock cannot perform native reentry. Verify the separately
+     * available, explicit orbit recovery at the actual walked edge without
+     * changing the clock or replacing the natural-reentry result. */
+    if (ok && live && getenv("OPEN_CAPTIVE_VERIFY_ORBIT_RECOVERY") &&
+        walk->captive_runtime.return_clock.phase == 0u &&
+        !walk->captive_runtime.special_counter && captive_can_abandon_dungeon(walk)) {
+        bool recovered = captive_check_retained_orbit_recovery(walk, moving, puzzles);
+        if (recovered)
+            printf("Native point %u edge orbit recovery verified\n", walk->captive_route_index);
+        else {
+            fprintf(stderr, "Native point %u edge orbit recovery failed\n", walk->captive_route_index);
+            ok = false;
+        }
+    }
     if (ok && live && getenv("OPEN_CAPTIVE_VERIFY_NATURAL_REENTRY")) {
         /* Let the actual transition advance before marking the edge.
          * Never manufacture a dispatchable clock for this audit. */
