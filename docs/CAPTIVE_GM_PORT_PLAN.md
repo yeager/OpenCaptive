@@ -4321,3 +4321,12 @@ still follow the ordinary calculation. The local group-pass verifier covers
 512 cases each for selectors 4 and 1 using `--selector 1` for the latter.
 The selector is changed only in the verifier's in-memory executable image.
 Lethal continuations retain their existing handling.
+
+### Forced damage group pass
+
+The group pass accepts a scoped forced-damage context for the 92AD branch.
+It applies the 8D92 forced amount without adding ordinary damage feedback.
+The local verifier's `--forced-damage` mode compares 512 passes, including
+surviving exact-zero health and deferred deaths. The 9B06 caller sets and
+clears 92AD around its group lookup in CAPPO. Its complete movement-side
+selection and native invocation remain to be connected.

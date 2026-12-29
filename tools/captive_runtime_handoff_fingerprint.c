@@ -154,6 +154,13 @@ int main(int argc, char **argv) {
                 groups, 12u + 8u*n, &dispatch, &selector, &effect, &feedback};
             p.redraw_tables = redraw_tables;
             p.special_5354 = special_5354;
+            bool track_zero = !death_mode && size > 0xe3fu * 16u + 0x92adu &&
+                module[0xe3fu * 16u + 0x92adu] != 0u;
+            p.forced_damage = track_zero;
+            if (track_zero) {
+                p.groups = schedule.records;
+                p.schedule = &schedule;
+            }
             if (death_mode) {
                 p.groups = schedule.records;
                 p.schedule = &schedule;
@@ -176,7 +183,7 @@ int main(int argc, char **argv) {
                 printf(" %u", (unsigned)map[12u*64u+3u]);
                 putchar(' ');
                 for (unsigned i = slot + 8u; i < slot + 32u; ++i) printf("%02x", slots.slots[i]);
-            } else for (unsigned i = 0; i < 8u + 8u*n; ++i) printf("%02x", groups[i]);
+            } else for (unsigned i = 0; i < 8u + 8u*n; ++i) printf("%02x", track_zero ? schedule.records[i] : groups[i]);
             putchar('\n');
         }
         free(module);
