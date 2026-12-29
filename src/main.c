@@ -3890,7 +3890,11 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         unsigned destination_kind;
         bool found;
     } cache;
-    if (cache.state != gs || cache.visible != visible || cache.guide != captive_map_guide ||
+    /* A live passage or occupant can invalidate the next step before the
+     * periodic refresh. Replan immediately when the cached step is blocked. */
+    bool blocked_step = cache.state == gs && cache.found && cache.direction >= 0 &&
+        captive_map_step(gs, cache.direction) == CAPTIVE_MAP_STEP_BLOCKED;
+    if (blocked_step || cache.state != gs || cache.visible != visible || cache.guide != captive_map_guide ||
         cache.generation != captive_map_guide_generation || cache.x != gs->party_x ||
         cache.y != gs->party_y || cache.phase != gs->captive_runtime.return_clock.phase ||
         cache.dirty != gs->captive_runtime.navigation_dirty ||
@@ -4100,6 +4104,12 @@ static bool captive_check_native_guide_click(const GameState *gs) {
                 probe->party_dir = (Direction)d;
                 ++captive_map_guide_generation;
                 if (captive_native_guide_click_key(probe, NULL, 100, 190) != SDLK_W) continue;
+                /* Change the corridor in the same tick without invalidating
+                 * the guide generation. The old walking action must vanish. */
+                middle->type = CELL_WALL;
+                middle->captive_code = 0u;
+                if (captive_native_guide_click_key(probe, NULL, 100, 190) != SDLK_UNKNOWN)
+                    continue;
                 middle->type = CELL_DOOR;
                 middle->gm_source_type = 0x22u;
                 middle->captive_code = (uint8_t)(0x10u | captive_raw_direction((Direction)d));

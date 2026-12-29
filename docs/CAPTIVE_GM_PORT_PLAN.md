@@ -4542,3 +4542,9 @@ walking back through a previously used entrance.
 Search states include both position and consumed links, allowing a route
 to revisit its starting cell after a self-returning link. The search stops
 without a route if its 65,536-state memory bound is reached.
+
+### Live guide obstruction refresh
+
+First-person guidance now replans immediately if its cached next step is
+blocked by a live map change. The native guide fixture changes a corridor
+within the same tick and checks that the obsolete walking action disappears.
