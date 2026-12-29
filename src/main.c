@@ -3981,19 +3981,21 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         const GameState *state;
         const bool *visible;
         uint32_t tick;
+        uint32_t blocked_retry_tick;
         unsigned generation, guide;
         unsigned phase, dirty, special, selector, route_index;
         int setup_x, setup_y, return_target;
         int x, y, direction;
         Direction facing;
         unsigned destination_kind;
-        bool found;
+        bool found, blocked_retry;
     } cache;
     /* A live passage or occupant can invalidate the next step before the
      * periodic refresh. Replan immediately when the cached step is blocked. */
     bool blocked_step = cache.state == gs && cache.found && cache.direction >= 0 &&
         (captive_map_step(gs, cache.direction) == CAPTIVE_MAP_STEP_BLOCKED ||
-         captive_waypoint_actor_blocks(gs, cache.direction));
+         captive_waypoint_actor_blocks(gs, cache.direction)) &&
+        (!cache.blocked_retry || cache.blocked_retry_tick != gs->tick);
     if (blocked_step || cache.state != gs || cache.visible != visible || cache.guide != captive_map_guide ||
         cache.generation != captive_map_guide_generation || cache.x != gs->party_x ||
         cache.y != gs->party_y || cache.phase != gs->captive_runtime.return_clock.phase ||
@@ -4061,9 +4063,15 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         cache.selector = gs->captive_gm_cx; cache.route_index = gs->captive_route_index;
         cache.setup_x = gs->captive_setup_x; cache.setup_y = gs->captive_setup_y;
         cache.return_target = gs->captive_return_target;
+        cache.blocked_retry = blocked_step;
+        cache.blocked_retry_tick = gs->tick;
     }
     if (!cache.found) return NULL;
     if (cache.direction >= 0 && cache.direction < 4) {
+        /* An occupant may move again within the same tick after a retry.
+         * Never offer a step that is currently blocked. */
+        if (captive_waypoint_actor_blocks(gs, cache.direction))
+            return _("Path blocked. Open map.");
         CaptiveMapStep step = captive_map_step(gs, cache.direction);
         if (step_direction && step == CAPTIVE_MAP_STEP_WALK) *step_direction = cache.direction;
         if (obstacle_direction && (step == CAPTIVE_MAP_STEP_DOOR || step == CAPTIVE_MAP_STEP_IRIS))
@@ -4211,6 +4219,20 @@ static bool captive_check_native_guide_click(const GameState *gs) {
                 probe->party_dir = (Direction)d;
                 ++captive_map_guide_generation;
                 if (captive_native_guide_click_key(probe, NULL, 100, 190) != SDLK_W) continue;
+                /* A moving occupant can close this corridor without a
+                 * simulation tick or a map generation change. */
+                static CreatureList saved_actors;
+                saved_actors = creatures;
+                memset(&creatures, 0, sizeof(creatures));
+                creatures.num_creatures = 1;
+                creatures.creatures[0] = (Creature){.active = true, .level = 0,
+                    .x = mx, .y = my};
+                bool blocked = captive_native_guide_click_key(probe, NULL, 100, 190) == SDLK_UNKNOWN &&
+                    captive_native_guide_click_key(probe, NULL, 100, 190) == SDLK_UNKNOWN;
+                creatures = saved_actors;
+                ++captive_map_guide_generation;
+                if (!blocked || captive_native_guide_click_key(probe, NULL, 100, 190) != SDLK_W)
+                    continue;
                 /* Change the corridor in the same tick without invalidating
                  * the guide generation. The old walking action must vanish. */
                 middle->type = CELL_WALL;
