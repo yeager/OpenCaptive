@@ -171,7 +171,10 @@ static inline bool droid_inventory_slot_occupied(const Droid *droid, unsigned sl
         (droid->captive_components_valid && droid->captive_components[slot][1]);
 }
 
-#define CAPTIVE_FLOOR_COMPONENT_CAPACITY 40u
+#define CAPTIVE_FLOOR_COMPONENT_GENERAL_CAPACITY 40u
+/* Keep room for the two mission probe clipboards when ordinary drops fill
+ * the floor bank. */
+#define CAPTIVE_FLOOR_COMPONENT_CAPACITY (CAPTIVE_FLOOR_COMPONENT_GENERAL_CAPACITY + 2u)
 typedef struct {
     uint8_t x, y;
     uint8_t raw[4];

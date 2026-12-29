@@ -158,9 +158,11 @@ static void test_carried_floor_round_trip(void) {
     CreatureList creatures = {0}, loaded_creatures = {0};
     PuzzleList puzzles = {0}, loaded_puzzles = {0};
     test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    game_state_new_mission(&saved, 1);
     saved.mode = STATE_HOLAMAP;
     saved.droids[0].captive_components_valid = true;
     saved.captive_floor_component_count = 2u;
+    saved.levels[0].cells[11][10].item_id = 13u;
     saved.captive_floor_components[0] = (CaptiveFloorComponent){10u, 11u, {0u, 91u, 0u, 0u}, true};
     saved.captive_floor_components[1] = (CaptiveFloorComponent){10u, 11u, {0u, 93u, 0u, 0u}, false};
     assert(save_game(&saved, &creatures, &puzzles, save_path));
@@ -171,6 +173,7 @@ static void test_carried_floor_round_trip(void) {
     assert(loaded.captive_floor_component_count == 2u);
     assert(loaded.captive_floor_components[0].raw[1] == 91u);
     assert(loaded.captive_floor_components[1].raw[1] == 93u);
+    assert(loaded.levels[0].cells[11][10].item_id == 13u);
     saved.captive_floor_components[1].raw[2] = 1u;
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));

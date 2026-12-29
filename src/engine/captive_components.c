@@ -342,7 +342,7 @@ static bool captive_place_component(GameState *gs, const uint8_t raw[4]) {
         return captive_passage_configured && captive_passage_redraw &&
             captive_passage_redraw(gs, captive_passage_source, captive_passage_selector);
     unsigned phase = (gs->captive_gm_cx == 0u || gs->captive_gm_cx == 1u) ? 3u : 0u;
-    if (gs->captive_floor_component_count >= CAPTIVE_FLOOR_COMPONENT_CAPACITY) return false;
+    if (gs->captive_floor_component_count >= CAPTIVE_FLOOR_COMPONENT_GENERAL_CAPACITY) return false;
     if (code >= 0x30u && code <= 0x32u) {
         uint8_t quadrant[16];
         uint16_t directions[8];

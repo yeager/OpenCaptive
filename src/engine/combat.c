@@ -2,6 +2,7 @@
 #include "combat.h"
 #include "captive_actor.h"
 #include "captive_combat_math.h"
+#include "captive_carried_items.h"
 #include "captive_components.h"
 #include "game_state.h"
 #include "captive_data.h"
@@ -603,11 +604,27 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
             }
         }
         if (guard) {
-            /* Leave the normal respawn timer in place when the floor is
-             * occupied, so the clipboard can be recovered on a later kill. */
+            uint8_t id = clipboard ? ITEM_ID_PROBE_CLIPBOARD_1 : ITEM_ID_PROBE_CLIPBOARD_0;
             if (!drop_cell->item_id) {
                 target->respawn_timer = 0;
-                drop_cell->item_id = clipboard ? ITEM_ID_PROBE_CLIPBOARD_1 : ITEM_ID_PROBE_CLIPBOARD_0;
+                drop_cell->item_id = id;
+            } else if (gs->captive_floor_component_count < CAPTIVE_FLOOR_COMPONENT_CAPACITY) {
+                uint8_t raw[4];
+                if (captive_carried_item_record(id, raw)) {
+                    bool restore_mark = false;
+                    for (unsigned i = 0u; i < gs->captive_floor_component_count; ++i) {
+                        const CaptiveFloorComponent *other = &gs->captive_floor_components[i];
+                        if (other->x == target->x && other->y == target->y)
+                            restore_mark = other->restore_mark;
+                    }
+                    CaptiveFloorComponent *drop =
+                        &gs->captive_floor_components[gs->captive_floor_component_count++];
+                    drop->x = (uint8_t)target->x;
+                    drop->y = (uint8_t)target->y;
+                    memcpy(drop->raw, raw, sizeof(raw));
+                    drop->restore_mark = restore_mark;
+                    target->respawn_timer = 0u;
+                }
             }
         }
         else if (drop_cell->item_id == 0 && (combat_game_rand(gs) % 3) == 0)

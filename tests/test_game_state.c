@@ -230,6 +230,8 @@ static void test_captive_probe_guard_clipboard(void) {
         Creature *guard = &actors->creatures[0];
         *guard = (Creature){.type = (CreatureType)species, .active = true, .level = 0, .x = x, .y = y,
                             .hp_max = 1, .captive_group_offset = live_offset};
+        Creature original = *guard;
+        CaptiveDungeonSchedule original_schedule = gs->captive_runtime.schedule;
         actors->num_creatures = 1;
         gs->levels[0].cells[y][x].item_id = 0u;
         combat_register_kill(gs, actors, guard);
@@ -241,6 +243,35 @@ static void test_captive_probe_guard_clipboard(void) {
         assert(!guard->active && guard->respawn_timer == 600);
         assert(gs->levels[0].cells[y][x].item_id ==
                (index ? ITEM_ID_PROBE_CLIPBOARD_1 : ITEM_ID_PROBE_CLIPBOARD_0));
+        /* An existing floor item must not destroy the mission clipboard. */
+        gs->captive_runtime.schedule = original_schedule;
+        *guard = original;
+        gs->levels[0].cells[y][x].item_id = 13u;
+        /* Ordinary drops may already fill their share of the floor bank. */
+        gs->captive_floor_component_count = CAPTIVE_FLOOR_COMPONENT_GENERAL_CAPACITY;
+        for (unsigned slot = 0u; slot < CAPTIVE_FLOOR_COMPONENT_GENERAL_CAPACITY; ++slot)
+            gs->captive_floor_components[slot] =
+                (CaptiveFloorComponent){(uint8_t)(x == 0 ? 1 : 0), 0u, {0u, 91u, 0u, 0u}, false};
+        unsigned floor_count = gs->captive_floor_component_count;
+        combat_register_kill(gs, actors, guard);
+        assert(!guard->active && !guard->respawn_timer);
+        assert(gs->levels[0].cells[y][x].item_id == 13u);
+        assert(gs->captive_floor_component_count == floor_count + 1u);
+        gs->party_x = x;
+        gs->party_y = y;
+        gs->selected_droid = 0;
+        gs->droids[0].chip_installed = true;
+        gs->droids[0].captive_components_valid = true;
+        assert(game_state_captive_collect_floor_item(gs) == CAPTIVE_PICKUP_COLLECTED);
+        assert(game_state_captive_collect_floor_item(gs) == CAPTIVE_PICKUP_COLLECTED);
+        assert(gs->captive_floor_component_count == floor_count);
+        bool recovered = false;
+        for (unsigned slot = 0u; slot < CAPTIVE_COMBAT_SLOT_COUNT; ++slot)
+            recovered |= gs->droids[0].items[slot] ==
+                (index ? ITEM_ID_PROBE_CLIPBOARD_1 : ITEM_ID_PROBE_CLIPBOARD_0);
+        assert(recovered);
+        gs->captive_floor_component_count = 0u;
+        memset(&gs->droids[0], 0, sizeof(gs->droids[0]));
         seen |= 1u << index;
     }
     assert((seen & 1u) && compacted_guard);

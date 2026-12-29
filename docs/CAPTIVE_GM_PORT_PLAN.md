@@ -4344,3 +4344,9 @@ A killed guard's original GM group identity is retained for the probe
 clipboard lookup. The lookup follows the schedule's original block mapping
 after earlier kills compact the record chain. A regression kills actual
 bound guards after a preceding group removal and checks the clipboard drop.
+
+When a probe guard dies on a cell already holding an item, its clipboard
+is retained as a separate floor record and can be collected after the
+existing item. The record uses the existing floor-save format. Two floor-record slots are reserved for the mission clipboards when ordinary
+drops fill their share of the bank. The original crowded-cell placement
+continuation remains to be verified.
