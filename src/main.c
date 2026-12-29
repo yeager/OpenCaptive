@@ -7894,6 +7894,14 @@ static bool captive_sync_probe_map_seed(const GameState *gs) {
 
 static void captive_native_publish_reveal(GameState *gs) {
     if (!gs) return;
+    /* A pending animation owns exactly one discovery. Do not merge an old
+     * destination mask into a newer world state after a transition. */
+    uint16_t discovery = gs->captive_discovery_mask;
+    uint8_t next_type;
+    bool commit = captive_navigation_next_discovery(discovery, &next_type) &&
+        captive_reveal_destination.discovery_mask ==
+            (uint16_t)(discovery | (1u << (next_type - 1u)));
+    if (commit) (void)captive_navigation_commit_discovery(&discovery, next_type);
     bool synchronized = captive_sync_probe_map_seed(gs) &&
         captive_reveal_destination.navigation_points_valid &&
         captive_navigation_points_same_layout(&captive_holamap.navigation_points,
@@ -7904,7 +7912,7 @@ static void captive_native_publish_reveal(GameState *gs) {
         captive_holamap_prepare(gs);
     }
     /* Publish only the view and discovery, preserving live navigation state. */
-    if (synchronized && captive_holamap.seed == captive_reveal_destination.seed) {
+    if (commit && synchronized && captive_holamap.seed == captive_reveal_destination.seed) {
         captive_holamap.navigation = captive_reveal_destination.navigation;
         captive_holamap.cursor_x = captive_reveal_destination.cursor_x;
         captive_holamap.cursor_y = captive_reveal_destination.cursor_y;
@@ -7912,11 +7920,9 @@ static void captive_native_publish_reveal(GameState *gs) {
         captive_holamap.navigation_symbol_limit = captive_reveal_destination.navigation_symbol_limit;
         captive_holamap.focused_discovery = captive_reveal_destination.focused_discovery;
     }
-    uint16_t discovery = (uint16_t)(gs->captive_discovery_mask |
-        captive_holamap.discovery_mask | captive_reveal_destination.discovery_mask);
     holamap_set_discovery_mask(&captive_holamap, discovery);
     gs->captive_discovery_mask = captive_holamap.discovery_mask;
-    captive_show_notice(_("Probe reveals a base"), 0xFFFFFF44);
+    if (commit) captive_show_notice(_("Probe reveals a base"), 0xFFFFFF44);
 }
 
 /* Finish the same interpolation when the player skips the presentation. */
@@ -8184,6 +8190,10 @@ static bool captive_check_probe_flight_save(const GameState *gs) {
         Holamap original_destination = captive_reveal_destination;
         CaptiveNavigationReveal original_reveal = captive_native_reveal;
         uint64_t original_clock = captive_reveal_update_ms;
+        char original_notice[sizeof(captive_save_notice)];
+        memcpy(original_notice, captive_save_notice, sizeof(original_notice));
+        uint64_t original_notice_until = captive_save_notice_until;
+        uint32_t original_notice_color = captive_save_notice_color;
         CaptiveNavigationReveal expected = original_reveal;
         captive_holamap_reset(restored);
         ok = captive_native_reveal.active &&
@@ -8196,15 +8206,34 @@ static bool captive_check_probe_flight_save(const GameState *gs) {
                 captive_native_reveal.remaining == expected.remaining;
         }
         while (captive_native_reveal.active)
-            if (captive_navigation_reveal_tick(&captive_native_reveal)) {
-                captive_holamap = captive_reveal_destination;
-                restored->captive_discovery_mask = captive_reveal_destination.discovery_mask;
+            if (captive_navigation_reveal_tick(&captive_native_reveal))
+                captive_native_publish_reveal(restored);
+        ok = ok && restored->captive_discovery_mask == original_destination.discovery_mask &&
+            captive_holamap.discovery_mask == original_destination.discovery_mask &&
+            captive_holamap.navigation.scale == original_destination.navigation.scale &&
+            captive_holamap.navigation.x == original_destination.navigation.x &&
+            captive_holamap.navigation.y == original_destination.navigation.y;
+        /* A stale destination must not grant unrelated discoveries. */
+        if (ok) {
+            GameState *stale = malloc(sizeof(*stale));
+            ok = stale != NULL;
+            if (stale) {
+                *stale = *restored;
+                stale->captive_discovery_mask = gs->captive_discovery_mask;
+                captive_reveal_destination.discovery_mask ^= 1u;
+                captive_native_publish_reveal(stale);
+                ok = stale->captive_discovery_mask == gs->captive_discovery_mask &&
+                    captive_holamap.discovery_mask == gs->captive_discovery_mask;
+                free(stale);
             }
-        ok = ok && restored->captive_discovery_mask == original_destination.discovery_mask;
+        }
         captive_holamap = original_map;
         captive_reveal_destination = original_destination;
         captive_native_reveal = original_reveal;
         captive_reveal_update_ms = original_clock;
+        memcpy(captive_save_notice, original_notice, sizeof(original_notice));
+        captive_save_notice_until = original_notice_until;
+        captive_save_notice_color = original_notice_color;
     }
     free(puzzles);
     free(actors);

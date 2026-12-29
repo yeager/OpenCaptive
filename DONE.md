@@ -1,5 +1,9 @@
 # OpenCaptive — Completed work
 
+Probe reveal completion now commits only the next expected discovery.
+The restart check exercises the live completion path and rejects stale
+destination masks.
+
 Dungeon saves now capture the current waypoint in the save copy for every
 caller. The route check covers both a current and an expired waypoint session.
 
