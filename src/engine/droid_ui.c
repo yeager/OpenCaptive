@@ -206,12 +206,13 @@ bool droid_ui_drop_probe(DroidUIState *ui, GameState *gs, int slot) {
         ui->ui_mode != DROID_UI_INVENTORY || ui->droid_idx < 0 || ui->droid_idx >= 4 ||
         ui->probe_droid < 0 || ui->probe_droid >= 4 || ui->probe_slot < 0 ||
         ui->probe_slot >= 10 || slot < 0 || slot >= 10) return false;
-    uint8_t *source = &gs->droids[ui->probe_droid].items[ui->probe_slot];
-    uint8_t *target = &gs->droids[ui->droid_idx].items[slot];
-    if (*source != ITEM_ID_PLANET_PROBE ||
+    const Droid *source = &gs->droids[ui->probe_droid];
+    if (source->items[ui->probe_slot] != ITEM_ID_PLANET_PROBE ||
         droid_inventory_slot_occupied(&gs->droids[ui->droid_idx], (unsigned)slot)) return false;
-    *target = *source;
-    *source = 0;
+    /* Probe dragging uses the same capacity and packed-record checks as
+     * ordinary inventory transfers. Keep the pending drag on failure. */
+    if (!droid_ui_transfer_inventory_slot(gs, ui->probe_droid, ui->probe_slot,
+                                          ui->droid_idx, slot)) return false;
     droid_ui_cancel_probe(ui);
     return true;
 }

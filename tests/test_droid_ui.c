@@ -32,6 +32,12 @@ static void test_probe_inventory_drop(void) {
     assert(!droid_ui_drop_probe(&ui, &gs, 9));
     assert(gs.droids[1].captive_components[9][1] == 3);
     gs.droids[1].captive_components[9][1] = 0;
+    for (unsigned i = 0u; i < CAPTIVE_CARRIED_SLOT_COUNT; ++i)
+        gs.droids[1].captive_carried_extra[i][1] = 91u;
+    assert(!droid_ui_drop_probe(&ui, &gs, 9));
+    assert(gs.droids[0].items[2] == ITEM_ID_PLANET_PROBE &&
+           !gs.droids[1].items[9] && ui.probe_droid == 0);
+    memset(gs.droids[1].captive_carried_extra, 0, sizeof(gs.droids[1].captive_carried_extra));
     assert(droid_ui_drop_probe(&ui, &gs, 9));
     assert(gs.droids[0].items[2] == 0 && gs.droids[1].items[9] == ITEM_ID_PLANET_PROBE);
     assert(ui.probe_droid == -1 && ui.probe_slot == -1);

@@ -194,6 +194,8 @@ While holding an item, hover over a droid tab to switch inventories, then
 release on the destination row. Probes can move to an empty row this way.
 Release on the original row to activate an item as usual. Dropping outside
 the inventory cancels the drag. Probes retain their separate holomap handoff.
+Probe transfers respect the receiving droid’s carried-item capacity. A failed
+transfer leaves the probe and pending drag in place.
 When the passage command is available, clicking its command area selects it.
 Click the lower command strip to apply the selected command. A notice confirms
 the selection, which is retained when saving and loading.
