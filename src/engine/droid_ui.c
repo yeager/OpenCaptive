@@ -194,6 +194,62 @@ bool droid_ui_transfer_inventory_slot(GameState *gs, int source_droid, int sourc
     return true;
 }
 
+/* Convert a UI slot to its complete packed representation before swapping. */
+static bool droid_ui_read_carried_slot(const Droid *d, int slot, uint8_t raw[4]) {
+    memset(raw, 0, 4u);
+    if (slot < 10) {
+        if (d->items[slot]) return captive_carried_item_record(d->items[slot], raw);
+        memcpy(raw, d->captive_components[slot], 4u);
+    } else memcpy(raw, d->captive_carried_extra[slot - 10], 4u);
+    return true;
+}
+
+static void droid_ui_write_carried_slot(Droid *d, int slot, const uint8_t raw[4]) {
+    if (slot >= 10) {
+        memcpy(d->captive_carried_extra[slot - 10], raw, 4u);
+        return;
+    }
+    d->items[slot] = captive_carried_record_item(raw);
+    if (d->items[slot]) memset(d->captive_components[slot], 0, 4u);
+    else memcpy(d->captive_components[slot], raw, 4u);
+}
+
+bool droid_ui_transfer_carried_slot(GameState *gs, int sd, int source, int dd, int dest) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || sd < 0 || sd >= 4 || dd < 0 || dd >= 4 ||
+        source < 0 || source >= 10 + (int)CAPTIVE_CARRIED_SLOT_COUNT || dest < 0 ||
+        dest >= 10 + (int)CAPTIVE_CARRIED_SLOT_COUNT || (sd == dd && source == dest))
+        return false;
+    if (source < 10 && dest < 10)
+        return droid_ui_transfer_inventory_slot(gs, sd, source, dd, dest);
+    Droid *a = &gs->droids[sd], *b = &gs->droids[dd];
+    if (!a->captive_components_valid || !b->captive_components_valid) return false;
+    uint8_t outgoing[4], incoming[4];
+    if (!droid_ui_read_carried_slot(a, source, outgoing) || !outgoing[1] ||
+        !droid_ui_read_carried_slot(b, dest, incoming)) return false;
+    bool from_installed = source < 10 && !a->items[source] && outgoing[1] <= 24u;
+    bool to_installed = dest < 10 && !b->items[dest] && incoming[1] && incoming[1] <= 24u;
+    if ((from_installed && !combat_captive_prepare_energy_transfer(a, outgoing)) ||
+        (to_installed && !combat_captive_prepare_energy_transfer(b, incoming))) return false;
+    /* Stage both owners so capacity and energy updates are atomic, including
+     * swaps within the same droid. */
+    Droid next_a = *a, next_b = *b;
+    Droid *target = sd == dd ? &next_a : &next_b;
+    droid_ui_write_carried_slot(&next_a, source, incoming);
+    droid_ui_write_carried_slot(target, dest, outgoing);
+    if (droid_captive_carried_count(&next_a) > CAPTIVE_CARRIED_SLOT_COUNT ||
+        (sd != dd && droid_captive_carried_count(&next_b) > CAPTIVE_CARRIED_SLOT_COUNT))
+        return false;
+    bool installs_component = (dest < 10 && outgoing[1] <= 24u) ||
+                              (source < 10 && incoming[1] && incoming[1] <= 24u);
+    if (from_installed || to_installed || installs_component) {
+        combat_captive_refresh_component_energy(&next_a);
+        if (sd != dd) combat_captive_refresh_component_energy(&next_b);
+    }
+    *a = next_a;
+    if (sd != dd) *b = next_b;
+    return true;
+}
+
 int droid_ui_probe_slot_at(const DroidUIState *ui, const GameState *gs, int x, int y) {
     if (!ui || !gs || !ui->active || ui->entering_name ||
         gs->game_type != GAME_CAPTIVE || ui->droid_idx < 0 || ui->droid_idx >= 4) return -1;

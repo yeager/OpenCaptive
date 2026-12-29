@@ -589,6 +589,11 @@ energy byte. The encoding is checked with
 `python3 tools/verify_captive_energy_encoding.py /path/to/Captive_DOS_EN.zip`.
 Weapon energy cost and recharge amounts still use compatibility rules.
 
+Inventory pages can be changed with [ and ]. Drag a component between
+primary slots and carried-bank slots, or between droids using their numbered
+tabs. The destination page can be selected while holding the item. Swaps
+preserve packed component records and reject transfers that exceed capacity.
+
 Weapons held as packed catalogue records can now be fired directly from either
 carried inventory bank. The original record stays intact, including its condition
 and variant bytes. Combat currently uses the base catalogue weapon's stats;

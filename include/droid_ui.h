@@ -46,6 +46,9 @@ bool droid_ui_drop_probe(DroidUIState *ui, GameState *gs, int slot);
 /* Reorder two inventory rows without activating either item. */
 bool droid_ui_move_inventory_slot(GameState *gs, int droid, int source, int destination);
 /* Move or swap inventory rows between two droid records. */
+/* Slots 0..9 are primary, 10 onward are the carried bank. */
+bool droid_ui_transfer_carried_slot(GameState *gs, int source_droid, int source,
+                                     int destination_droid, int destination);
 bool droid_ui_transfer_inventory_slot(GameState *gs, int source_droid, int source,
                                       int destination_droid, int destination);
 void droid_recalc_weapon_damage(Droid *d, const ItemDatabase *db);

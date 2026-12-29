@@ -20560,6 +20560,7 @@ int main(int argc, char *argv[]) {
     int native_droid_drag_slot = -1;
     int native_inventory_drag_slot = -1, native_inventory_drag_droid = -1;
     uint8_t native_inventory_drag_item = 0u;
+    uint8_t native_inventory_drag_raw[4] = {0};
     bool native_probe_dragging = false;
     bool native_probe_handoff_drag = false;
     bool native_navigation_minimized = false;
@@ -20656,8 +20657,10 @@ int main(int argc, char *argv[]) {
             captive_continue_check_requested) {
             uint64_t elapsed = frame_started - captive_flow_check_start_ms;
             if (elapsed > captive_flow_timeout_ms) {
-                fprintf(stderr, "Native Captive flow check timed out at stage %u\n",
-                        captive_flow_check_stage);
+                fprintf(stderr, "Native Captive flow check timed out at stage %u "
+                        "(party=%d,%d dir=%d cooldown=%u mode=%d)\n",
+                        captive_flow_check_stage, gs.party_x, gs.party_y,
+                        (int)gs.party_dir, (unsigned)gs.move_cooldown, (int)gs.mode);
                 exit_status = 1;
                 running = false;
                 break;
@@ -24256,7 +24259,7 @@ int main(int argc, char *argv[]) {
                     printf("Flow check: iris opened; attempting passage and save/load\n");
                 }
             } else if (!captive_continue_check_requested &&
-                       captive_flow_check_stage == 9u) {
+                       captive_flow_check_stage == 9u && gs.move_cooldown == 0u) {
                 const SDL_Keycode keys[] = {SDLK_KP_8};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 12u;
@@ -27454,21 +27457,25 @@ int main(int argc, char *argv[]) {
                         int source = native_inventory_drag_slot, di = native_inventory_drag_droid;
                         native_inventory_drag_slot = native_inventory_drag_droid = -1;
                         if (droid_ui.active && !droid_ui.entering_name &&
-                            di >= 0 && di < 4 && droid_ui.droid_idx >= 0 && droid_ui.droid_idx < 4 &&
-                            gs.droids[di].items[source] == native_inventory_drag_item &&
-                            (native_inventory_drag_item ||
-                             (gs.droids[di].captive_components_valid &&
-                              gs.droids[di].captive_components[source][1])) &&
+                            di >= 0 && di < 4 && source >= 0 && source < 10 + (int)CAPTIVE_CARRIED_SLOT_COUNT &&
+                            droid_ui.droid_idx >= 0 && droid_ui.droid_idx < 4 &&
                             window_to_canvas(&renderer, event.button.x, event.button.y, &cx, &cy)) {
-                            int target = droid_ui.inventory_page ? -1 :
-                                droid_ui_inventory_slot_at((int)cx, (int)cy);
-                            if (droid_ui_drop_chip_on_head(&droid_ui, &gs, di, source,
-                                                          (int)cx, (int)cy))
+                            const Droid *owner = &gs.droids[di];
+                            const uint8_t *raw = source < 10 ? owner->captive_components[source]
+                                : owner->captive_carried_extra[source - 10];
+                            bool unchanged = (source < 10 ? owner->items[source] == native_inventory_drag_item : true) &&
+                                !memcmp(raw, native_inventory_drag_raw, 4u);
+                            int target = droid_ui_inventory_slot_at((int)cx, (int)cy);
+                            if (target >= 0 && droid_ui.inventory_page)
+                                target += 10 + (droid_ui.inventory_page - 1) * 10;
+                            if (target >= 10 + (int)CAPTIVE_CARRIED_SLOT_COUNT) target = -1;
+                            if (unchanged && source < 10 &&
+                                droid_ui_drop_chip_on_head(&droid_ui, &gs, di, source, (int)cx, (int)cy))
                                 break;
-                            if (target == source && droid_ui.droid_idx == di)
+                            if (unchanged && target == source && droid_ui.droid_idx == di)
                                 (void)droid_ui_handle_click(&droid_ui, &gs, &item_db,
                                     (int)cx, (int)cy, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
-                            else if (target >= 0 && droid_ui_transfer_inventory_slot(
+                            else if (unchanged && target >= 0 && droid_ui_transfer_carried_slot(
                                          &gs, di, source, droid_ui.droid_idx, target))
                                 (void)droid_ui_cancel_probe(&droid_ui);
                         }
@@ -27569,15 +27576,25 @@ int main(int argc, char *argv[]) {
                                 break;
                             }
                             int item_slot = droid_ui_inventory_slot_at((int)cx, (int)cy);
-                            if (droid_ui.active && !droid_ui.entering_name && !droid_ui.inventory_page && droid_ui.chip_slot < 0 &&
+                            if (droid_ui.active && !droid_ui.entering_name && droid_ui.chip_slot < 0 &&
                                 droid_ui.droid_idx >= 0 && droid_ui.droid_idx < 4 && item_slot >= 0 &&
-                                (gs.droids[droid_ui.droid_idx].items[item_slot] ||
-                                 (gs.droids[droid_ui.droid_idx].captive_components_valid &&
-                                  gs.droids[droid_ui.droid_idx].captive_components[item_slot][1]))) {
+                                ((!droid_ui.inventory_page &&
+                                  (gs.droids[droid_ui.droid_idx].items[item_slot] ||
+                                   (gs.droids[droid_ui.droid_idx].captive_components_valid &&
+                                    gs.droids[droid_ui.droid_idx].captive_components[item_slot][1]))) ||
+                                 (droid_ui.inventory_page > 0 && droid_ui.inventory_page <= 3 &&
+                                  (droid_ui.inventory_page - 1) * 10 + item_slot < (int)CAPTIVE_CARRIED_SLOT_COUNT &&
+                                  gs.droids[droid_ui.droid_idx].captive_carried_extra[
+                                      (droid_ui.inventory_page - 1) * 10 + item_slot][1]))) {
                                 /* Defer activation until release so dragging cannot use the item. */
-                                native_inventory_drag_slot = item_slot;
+                                native_inventory_drag_slot = droid_ui.inventory_page
+                                    ? 10 + (droid_ui.inventory_page - 1) * 10 + item_slot : item_slot;
                                 native_inventory_drag_droid = droid_ui.droid_idx;
-                                native_inventory_drag_item = gs.droids[droid_ui.droid_idx].items[item_slot];
+                                const Droid *owner = &gs.droids[droid_ui.droid_idx];
+                                native_inventory_drag_item = droid_ui.inventory_page ? 0u : owner->items[item_slot];
+                                memcpy(native_inventory_drag_raw, droid_ui.inventory_page
+                                    ? owner->captive_carried_extra[native_inventory_drag_slot - 10]
+                                    : owner->captive_components[item_slot], 4u);
                                 break;
                             }
                             native_droid_drag_slot = droid_ui.active && !droid_ui.entering_name

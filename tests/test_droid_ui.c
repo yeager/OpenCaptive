@@ -670,6 +670,35 @@ static void test_captive_component_inventory_transfer(void) {
     assert(!memcmp(&gs, &before, sizeof(gs)));
 }
 
+static void test_captive_carried_bank_transfer(void) {
+    static GameState gs, before;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    gs.droids[0].captive_components_valid = true;
+    gs.droids[1].captive_components_valid = true;
+    const uint8_t packed[4] = {7u, 42u, 3u, 9u};
+    memcpy(gs.droids[0].captive_carried_extra[22], packed, 4u);
+    gs.droids[1].items[2] = ITEM_ID_PLANET_PROBE;
+    assert(droid_ui_transfer_carried_slot(&gs, 0, 32, 1, 2));
+    assert(!memcmp(gs.droids[1].captive_components[2], packed, 4u));
+    assert(!gs.droids[1].items[2]);
+    assert(gs.droids[0].captive_carried_extra[22][1] == 91u);
+    assert(droid_ui_transfer_carried_slot(&gs, 1, 2, 0, 32));
+    assert(!memcmp(gs.droids[0].captive_carried_extra[22], packed, 4u));
+    assert(gs.droids[1].items[2] == ITEM_ID_PLANET_PROBE);
+    assert(droid_ui_transfer_carried_slot(&gs, 0, 32, 0, 10));
+    assert(!memcmp(gs.droids[0].captive_carried_extra[0], packed, 4u));
+    before = gs;
+    assert(!droid_ui_transfer_carried_slot(&gs, 0, 32, 1, 0));
+    assert(!droid_ui_transfer_carried_slot(&gs, 0, 33, 1, 0));
+    assert(!memcmp(&gs, &before, sizeof(gs)));
+    for (unsigned i = 0u; i < CAPTIVE_CARRIED_SLOT_COUNT; ++i)
+        gs.droids[1].captive_carried_extra[i][1] = 42u;
+    before = gs;
+    assert(!droid_ui_transfer_carried_slot(&gs, 0, 10, 1, 0));
+    assert(!memcmp(&gs, &before, sizeof(gs)));
+}
+
 static void test_native_energy_transfer(void) {
     static GameState gs;
     memset(&gs, 0, sizeof(gs));
@@ -689,6 +718,13 @@ static void test_native_energy_transfer(void) {
     assert(droid_ui_transfer_inventory_slot(&gs, 0, 0, 1, 0));
     assert(gs.droids[0].energy == 1000 && gs.droids[1].energy == 3000);
     assert(gs.droids[0].energy_max == 5120 && gs.droids[1].energy_max == 5120);
+    /* Move the installed energy record through the carried bank. */
+    assert(droid_ui_transfer_carried_slot(&gs, 0, 0, 0, 10));
+    assert(!gs.droids[0].captive_components[0][1]);
+    assert(gs.droids[0].captive_carried_extra[0][1] == 11u);
+    assert(droid_ui_transfer_carried_slot(&gs, 0, 10, 1, 0));
+    assert(gs.droids[1].energy == 1000);
+    assert(gs.droids[0].captive_carried_extra[0][1] == 11u);
     assert(!combat_captive_configure_components(NULL, 0u));
     GameState before = gs;
     assert(!droid_ui_transfer_inventory_slot(&gs, 0, 0, 1, 0));
@@ -848,6 +884,7 @@ int main(void) {
     test_native_component_catalogue_render();
     test_native_component_placement();
     test_captive_component_inventory_transfer();
+    test_captive_carried_bank_transfer();
     test_native_energy_transfer();
     test_captive_inventory_reordering();
     test_probe_inventory_drop();
