@@ -661,7 +661,6 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
      * offset for the GM guard lookup later in this continuation. */
     uint16_t group_offset = target->captive_group_offset;
     bool native_reward = false, native_placement_handled = false;
-    bool passage_reward_applied = false;
     uint8_t death_state = 0u, death_flags = 0u, death_value = 0u, death_selector = 0u;
     if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active && group_offset) {
         CaptiveGmSpawnGroup group;
@@ -707,40 +706,49 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
             death_selector = schedule->records[instance + 1u];
         }
         bool removed = false, retired = false;
-        bool passage_before_removal = false;
-        /* CAPPO calls 8F9B, then 8F03, then compacts the instance at
-         * 8F96. A passage redraw may itself remove a later instance. */
-        if (have_reward && captive_dungeon_schedule_instance_species(schedule,
-                target->captive_group_offset, target->captive_group_instance, &species) &&
-            species == (unsigned)target->type && combat_captive_death_module &&
-            combat_captive_death_module_size > 0x0e3fu * 16u + 0xa163u &&
-            (gs->levels[0].cells[target->y][target->x].captive_code & 0x7eu) == 0x22u) {
-            static const uint8_t redraw_table[64] = {0};
-            CaptiveDeathContinuation continuation;
-            passage_before_removal = captive_cappo_death_continuation(redraw_table,
-                group.encoded_size, redraw_flags, death_value, gs->captive_gm_ax,
-                gs->captive_runtime.effect_random, gs->captive_runtime.selector_random,
-                &continuation) && continuation.redraw_count;
-        }
-        bool placement_written = false;
-        if (passage_before_removal) {
-            /* Nested 8E21 calls observe the outer reward and kill count. */
+        bool valid_instance = have_reward && captive_dungeon_schedule_instance_species(schedule,
+            target->captive_group_offset, target->captive_group_instance, &species) &&
+            species == (unsigned)target->type;
+        /* 8E21 awards the death, 8F9B queues placement, and each 8F03
+         * redraw runs before 8F96 compacts the enclosing instance. */
+        if (valid_instance) {
             combat_captive_apply_death_reward(gs, cl, death_state, death_flags, death_value);
             native_reward = true;
-            passage_reward_applied = true;
-            size_t data = 0x0e3fu * 16u;
+        }
+        size_t data = 0x0e3fu * 16u;
+        if (valid_instance) {
             CaptiveCappoSpawnPlacement placement;
             uint8_t high;
-            if (captive_cappo_death_placement(combat_captive_death_module,
+            if (combat_captive_death_module &&
+                combat_captive_death_module_size > data + 0xa163u &&
+                captive_cappo_death_placement(combat_captive_death_module,
                     combat_captive_death_module_size, death_state, death_selector,
                     combat_captive_death_module[data + 0xa163u], &placement, &high)) {
                 native_placement_handled = true;
                 (void)captive_cappo_placement_write(&gs->captive_runtime.slots,
                                                    position, high, &placement);
-                placement_written = true;
             }
-            (void)combat_captive_redraw_passage(gs, cl, position,
-                target->captive_group_offset, target->captive_group_instance, death_state);
+            static const uint8_t redraw_table[64] = {0};
+            CaptiveDeathContinuation continuation;
+            if (captive_cappo_death_continuation(redraw_table,
+                group.encoded_size, redraw_flags, death_value, gs->captive_gm_ax,
+                gs->captive_runtime.effect_random, gs->captive_runtime.selector_random,
+                &continuation)) {
+                for (unsigned redraw = 0u; redraw < continuation.redraw_count; ++redraw) {
+                    MapCell *cell = &gs->levels[0].cells[position >> 8u][position & 255u];
+                    uint8_t before = cell->captive_code;
+                    if ((before & 0x7eu) == 0x22u) {
+                        (void)combat_captive_redraw_passage(gs, cl, position,
+                            target->captive_group_offset, target->captive_group_instance,
+                            death_state);
+                    } else if ((before & 0x7fu) >= 0x30u && (before & 0x7fu) <= 0x32u) {
+                        combat_captive_redraw_redirect(gs, position);
+                    } else if (captive_cappo_redraw_clear_cell(&cell->captive_code) &&
+                               cell->captive_code != before) {
+                        gs->captive_runtime.map_carved = true;
+                    }
+                }
+            }
         }
         if (captive_dungeon_schedule_instance_species(schedule, target->captive_group_offset,
                 target->captive_group_instance, &species) && species == (unsigned)target->type) {
@@ -751,40 +759,6 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
                     target->captive_group_offset, target->captive_group_instance, position);
         }
         if (removed || retired) {
-            native_reward = have_reward;
-            /* 8F9B writes the placement ring before 8F03 redraws the cell.
-             * The normal placement pass consumes the record on a later tick. */
-            size_t data = 0x0e3fu * 16u;
-            if (!placement_written && have_reward && combat_captive_death_module &&
-                combat_captive_death_module_size > data + 0xa163u) {
-                CaptiveCappoSpawnPlacement placement;
-                uint8_t high;
-                if (captive_cappo_death_placement(combat_captive_death_module,
-                        combat_captive_death_module_size, death_state, death_selector,
-                        combat_captive_death_module[data + 0xa163u], &placement, &high)) {
-                    native_placement_handled = true;
-                    (void)captive_cappo_placement_write(&gs->captive_runtime.slots,
-                                                       position, high, &placement);
-                }
-            }
-            /* 8E9E can dispatch 8F03 before the final occupancy update.
-             * Its position is the group position even when DX/AL describe
-             * another drawing effect. Apply the clear-bit map families here. */
-            if (have_reward && removed && !passage_before_removal) {
-                static const uint8_t redraw_table[64] = {0};
-                CaptiveDeathContinuation continuation;
-                if (captive_cappo_death_continuation(redraw_table, group.encoded_size,
-                        redraw_flags, death_value, gs->captive_gm_ax,
-                        gs->captive_runtime.effect_random, gs->captive_runtime.selector_random,
-                        &continuation) && continuation.redraw_count) {
-                    MapCell *cell = &gs->levels[0].cells[target->y][target->x];
-                    uint8_t before = cell->captive_code;
-                    if ((before & 0x7fu) >= 0x30u && (before & 0x7fu) <= 0x32u) {
-                        combat_captive_redraw_redirect(gs, position);
-                    } else if (captive_cappo_redraw_clear_cell(&cell->captive_code) &&
-                        cell->captive_code != before) gs->captive_runtime.map_carved = true;
-                }
-            }
             /* 8F7F runs after redraw. A nested passage can compact an
              * earlier group and replace 8D8B, so resolve the surviving
              * header by its original block after that continuation. */
@@ -883,9 +857,7 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
             drop_cell->item_id = (uint8_t)(1 + combat_game_rand(gs) % 20);
     }
 
-    if (native_reward && !passage_reward_applied)
-        combat_captive_apply_death_reward(gs, cl, death_state, death_flags, death_value);
-    else if (!native_reward && !passage_reward_applied) combat_award_kill_xp(gs, cl, target);
+    if (!native_reward) combat_award_kill_xp(gs, cl, target);
 }
 
 bool combat_throw_grenade(GameState *gs, CreatureList *cl,

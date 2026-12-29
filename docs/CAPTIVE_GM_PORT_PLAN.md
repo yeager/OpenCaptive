@@ -4415,3 +4415,10 @@ removal. Actor bindings are resolved again before the outer removal.
 Nested XP changes use the same level-up handling as direct kills.
 Passages that would remove an enclosing or earlier record remain
 unsupported. Full original-execution parity for nested combat is still open.
+
+Combat now applies every requested 8F03 redraw in order before removing
+the instance. A second redraw sees the map changes made by the first,
+including an opened passage. The native passage test covers this two-pass
+case and checks that the outer reward is applied once. The local
+`verify_captive_death_continuation.py` comparison covers the redraw
+decisions and values for 768 cases.

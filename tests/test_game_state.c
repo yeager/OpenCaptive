@@ -275,7 +275,10 @@ static void test_captive_combat_passage_redraw(void) {
         gs->captive_runtime.schedule.records[header + 4u] |= 0x80u;
         gs->captive_runtime.passages[0] = (CaptivePassageRecord){pos, 2u, 3u, 1u};
         assert(captive_cappo_placement_reset(&gs->captive_runtime.slots, 0u));
-        gs->levels[0].cells[y][x].captive_code = 0x22u;
+        /* The first redraw opens 23h to 21h. The random second redraw
+         * clears bit zero before the enclosing instance is removed. */
+        gs->levels[0].cells[y][x].captive_code = 0x23u;
+        gs->captive_runtime.effect_random = UINT16_MAX;
         actors->num_creatures = 1;
         actors->creatures[0] = (Creature){.type = (CreatureType)species, .active = true,
             .level = 0, .x = (int)x, .y = (int)y, .hp_max = hp, .captive_group_offset = offset};
