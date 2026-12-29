@@ -4583,3 +4583,9 @@ free neighboring cell. Selected passage, probe and computer routes also avoid
 occupied walking cells while retaining their interaction checks and facing.
 The general passage and probe guides use the same occupancy rules and refresh
 when an actor blocks the next step.
+
+### Actor-aware exploration
+
+Setup, return and frontier guidance now avoid visible occupied cells in both
+the map overlay and first-person view. The map refreshes when an actor blocks
+the next step. Search continues to account for linked passage endpoints.

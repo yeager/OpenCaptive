@@ -322,6 +322,20 @@ static bool map_route(const GameState *gs, const bool *visible,
     return found;
 }
 
+bool captive_map_guide_route_avoiding(const GameState *gs, const bool *visible,
+    const bool *occupied, CaptiveMapGuide guide, bool route[MAP_HEIGHT][MAP_WIDTH],
+    int *target_x, int *target_y, int *first_direction) {
+    if (!first_direction || guide < CAPTIVE_GUIDE_DESTINATION ||
+        guide > CAPTIVE_GUIDE_NEAREST_FRONTIER) return false;
+    *first_direction = -1;
+    if (target_x) *target_x = -1;
+    if (target_y) *target_y = -1;
+    unsigned frontier = guide == CAPTIVE_GUIDE_EXPLORATION ? 1u :
+                        guide == CAPTIVE_GUIDE_NEAREST_FRONTIER ? 2u : 0u;
+    return map_route(gs, visible, route, 0u, frontier, guide == CAPTIVE_GUIDE_APPROACH,
+        target_x, target_y, NULL, NULL, NULL, first_direction, NULL, NULL, occupied);
+}
+
 bool captive_map_route(const GameState *gs, const bool *visible,
                        bool route[MAP_HEIGHT][MAP_WIDTH]) {
     return map_route(gs, visible, route, false, false, false, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);

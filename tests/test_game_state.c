@@ -5108,6 +5108,23 @@ static void test_interaction_route_avoids_actors(void) {
             route, &tx, &ty, &facing, test_passage_position_check, &accepted, &direction));
         accepted = 0x0104u;
     }
+    gs->captive_gm_cx = 2u;
+    gs->captive_setup_x = 3;
+    gs->captive_setup_y = 1;
+    int tx = -1, ty = -1, direction = -1;
+    assert(captive_map_guide_route_avoiding(gs, visible, occupied, CAPTIVE_GUIDE_DESTINATION,
+        route, NULL, NULL, &direction));
+    assert(direction == DIR_SOUTH && !route[1][2]);
+    for (int mode = CAPTIVE_GUIDE_EXPLORATION; mode <= CAPTIVE_GUIDE_NEAREST_FRONTIER; ++mode) {
+        assert(captive_map_guide_route_avoiding(gs, visible, occupied, (CaptiveMapGuide)mode,
+            route, &tx, &ty, &direction));
+        assert(!route[1][2] && direction >= 0);
+    }
+    gs->levels[0].cells[1][3].flags |= 0x80u;
+    occupied[MAP_WIDTH + 3] = true;
+    assert(captive_map_guide_route_avoiding(gs, visible, occupied, CAPTIVE_GUIDE_APPROACH,
+        route, &tx, &ty, &direction));
+    assert(direction == DIR_SOUTH && !route[1][2] && !route[1][3]);
     free(gs);
 }
 

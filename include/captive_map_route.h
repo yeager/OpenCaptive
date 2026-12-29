@@ -73,6 +73,16 @@ bool captive_map_exploration_route_step(const GameState *gs, const bool *visible
 bool captive_map_nearest_frontier_step(const GameState *gs, const bool *visible,
     bool route[MAP_HEIGHT][MAP_WIDTH], int *frontier_x, int *frontier_y, int *first_direction);
 
+typedef enum {
+    CAPTIVE_GUIDE_DESTINATION, CAPTIVE_GUIDE_APPROACH,
+    CAPTIVE_GUIDE_EXPLORATION, CAPTIVE_GUIDE_NEAREST_FRONTIER
+} CaptiveMapGuide;
+
+/* Plan a live guide without walking through occupied cells. */
+bool captive_map_guide_route_avoiding(const GameState *gs, const bool *visible,
+    const bool *occupied, CaptiveMapGuide guide, bool route[MAP_HEIGHT][MAP_WIDTH],
+    int *target_x, int *target_y, int *first_direction);
+
 typedef bool (*CaptiveMapPassageCheck)(const GameState *gs, uint16_t position, void *context);
 
 /* Route to a selected interaction from an unoccupied neighboring cell.

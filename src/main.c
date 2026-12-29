@@ -3961,6 +3961,13 @@ static bool captive_live_guide_interaction_route(const GameState *gs, const bool
         x, y, facing, check, &bridge, first_direction);
 }
 
+static bool captive_live_guide_walk_route(const GameState *gs, const bool *visible,
+    CaptiveMapGuide guide, bool route[MAP_HEIGHT][MAP_WIDTH], int *x, int *y, int *direction) {
+    bool occupied[MAP_WIDTH * MAP_HEIGHT];
+    captive_route_occupied(gs, visible, occupied);
+    return captive_map_guide_route_avoiding(gs, visible, occupied, guide, route, x, y, direction);
+}
+
 /* Keep a checked passage or probe guide visible after closing the map. */
 static const char *captive_native_guide_hint(const GameState *gs, const bool *visible,
     int *step_direction, int *obstacle_direction, int *interaction_direction) {
@@ -4012,24 +4019,28 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
             cache.found = captive_live_guide_interaction_route(gs, visible, 0x2eu,
                 route, &x, &y, &cache.facing, &cache.direction);
         if (!cache.found && captive_map_guide == 1u) {
-            cache.found = captive_map_return_frontier_route(gs, visible, route, &x, &y,
-                                                            &cache.direction);
+            cache.found = (gs->captive_gm_cx == 0u && gs->captive_route_index &&
+                gs->captive_runtime.return_clock.phase == 0u &&
+                !gs->captive_runtime.special_counter && !gs->captive_runtime.navigation_dirty &&
+                captive_live_guide_walk_route(gs, visible,
+                    CAPTIVE_GUIDE_NEAREST_FRONTIER, route, &x, &y, &cache.direction));
             if (cache.found) cache.destination_kind = 3u;
         }
         /* Guide the setup or return destination in the dungeon as well as
          * on the map. A checked passage prerequisite takes priority. */
         if (!cache.found && captive_map_guide == 1u) {
             cache.destination_kind = 1u;
-            cache.found = captive_map_route_step(gs, visible, route, &cache.direction);
+            cache.found = captive_live_guide_walk_route(gs, visible,
+                CAPTIVE_GUIDE_DESTINATION, route, NULL, NULL, &cache.direction);
             if (!cache.found && visible) {
                 cache.destination_kind = 2u;
-                cache.found = captive_map_approach_route_step(gs, visible, route, &x, &y,
-                                                              &cache.direction);
+                cache.found = captive_live_guide_walk_route(gs, visible,
+                    CAPTIVE_GUIDE_APPROACH, route, &x, &y, &cache.direction);
             }
             if (!cache.found && visible) {
                 cache.destination_kind = 3u;
-                cache.found = captive_map_exploration_route_step(gs, visible, route, &x, &y,
-                                                                 &cache.direction);
+                cache.found = captive_live_guide_walk_route(gs, visible,
+                    CAPTIVE_GUIDE_EXPLORATION, route, &x, &y, &cache.direction);
             }
         }
         /* The map already offers an explored frontier when no known passage
@@ -4037,8 +4048,8 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         bool search_allowed = captive_map_guide == 2u ? gs->captive_gm_cx == 0u :
             captive_map_guide == 3u && gs->captive_runtime.return_clock.phase <= 1u;
         if (!cache.found && search_allowed && visible) {
-            cache.found = captive_map_nearest_frontier_step(gs, visible, route, &x, &y,
-                                                             &cache.direction);
+            cache.found = captive_live_guide_walk_route(gs, visible,
+                CAPTIVE_GUIDE_NEAREST_FRONTIER, route, &x, &y, &cache.direction);
             if (cache.found) cache.destination_kind = 3u;
         }
         cache.state = gs; cache.visible = visible; cache.tick = gs->tick;
@@ -31183,22 +31194,30 @@ int main(int argc, char *argv[]) {
                              gs.captive_runtime.return_clock.phase == 0u) ? 8u : 1u;
                         if (route_generation != captive_map_guide_generation ||
                             (uint32_t)(gs.tick - route_tick) >= refresh_ticks ||
-                            route_x != gs.party_x || route_y != gs.party_y) {
+                            route_x != gs.party_x || route_y != gs.party_y ||
+                            (first_direction >= 0 && captive_waypoint_actor_blocks(&gs, first_direction))) {
                             passage_x = passage_y = -1;
                             first_direction = -1;
                             return_prerequisite = !waypoint && captive_map_guide == 1u &&
                                 captive_map_return_prerequisite_route(&gs, visited, route,
                                     &passage_x, &passage_y, &passage_facing, &first_direction);
+                            if (return_prerequisite)
+                                return_prerequisite = captive_live_guide_interaction_route(&gs, visited,
+                                    0x28u, route, &passage_x, &passage_y, &passage_facing, &first_direction);
                             frontier_found = !waypoint && !return_prerequisite && captive_map_guide == 1u &&
-                                captive_map_return_frontier_route(&gs, visited, route,
-                                    &passage_x, &passage_y, &first_direction);
+                                gs.captive_gm_cx == 0u && gs.captive_route_index &&
+                                gs.captive_runtime.return_clock.phase == 0u &&
+                                !gs.captive_runtime.special_counter && !gs.captive_runtime.navigation_dirty &&
+                                captive_live_guide_walk_route(&gs, visited, CAPTIVE_GUIDE_NEAREST_FRONTIER,
+                                    route, &passage_x, &passage_y, &first_direction);
                             route_found = return_prerequisite || frontier_found ? true : waypoint ? false : captive_map_guide == 3u
-                                ? captive_map_verified_probe_route(&gs, visited, route,
+                                ? captive_live_guide_interaction_route(&gs, visited, 0x2eu, route,
                                     &passage_x, &passage_y, &passage_facing, &first_direction)
                                 : captive_map_guide == 2u
-                                ? captive_map_verified_passage_route(&gs, visited, route,
+                                ? captive_live_guide_interaction_route(&gs, visited, 0x28u, route,
                                     &passage_x, &passage_y, &passage_facing, &first_direction)
-                                : captive_map_route_step(&gs, visited, route, &first_direction);
+                                : captive_live_guide_walk_route(&gs, visited, CAPTIVE_GUIDE_DESTINATION,
+                                    route, NULL, NULL, &first_direction);
                             approach_found = false;
                             waypoint_approach = false;
                             waypoint_passage = false;
@@ -31217,18 +31236,18 @@ int main(int argc, char *argv[]) {
                                 passage_y = captive_waypoint_y;
                             }
                             if (!waypoint && captive_map_guide == 1u && !route_found && visited)
-                                approach_found = captive_map_approach_route_step(&gs, visited,
-                                    route, &passage_x, &passage_y, &first_direction);
+                                approach_found = captive_live_guide_walk_route(&gs, visited,
+                                    CAPTIVE_GUIDE_APPROACH, route, &passage_x, &passage_y, &first_direction);
                             if (!waypoint && captive_map_guide == 1u && !route_found && !approach_found && visited)
-                                frontier_found = captive_map_exploration_route_step(&gs, visited,
-                                    route, &passage_x, &passage_y, &first_direction);
+                                frontier_found = captive_live_guide_walk_route(&gs, visited,
+                                    CAPTIVE_GUIDE_EXPLORATION, route, &passage_x, &passage_y, &first_direction);
                             unsigned return_phase = gs.captive_runtime.return_clock.phase;
                             bool search_allowed = captive_map_guide == 2u
                                 ? gs.captive_gm_cx == 0u
                                 : captive_map_guide == 3u && return_phase <= 1u;
                             if (!waypoint && search_allowed && !route_found && visited)
-                                frontier_found = captive_map_nearest_frontier_step(&gs, visited,
-                                    route, &passage_x, &passage_y, &first_direction);
+                                frontier_found = captive_live_guide_walk_route(&gs, visited,
+                                    CAPTIVE_GUIDE_NEAREST_FRONTIER, route, &passage_x, &passage_y, &first_direction);
                             route_generation = captive_map_guide_generation;
                             route_tick = gs.tick;
                             route_x = gs.party_x;
