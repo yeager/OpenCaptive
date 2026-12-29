@@ -251,6 +251,8 @@ The buttons are also available on desktop by setting
 `OPEN_CAPTIVE_TOUCH_CONTROLS=1`. The character name dialog also provides
 a touch keyboard with letters, digits, space, hyphen and delete. Use
 **CONFIRM** to accept the name or **CANCEL** to return without saving it.
+In the save and load dialog, tap a slot to select it, then tap **SAVE**
+or **LOAD**. Overwriting a save requires a separate confirmation.
 
 ### Movement
 

@@ -18649,16 +18649,24 @@ static void captive_disk_dialog_render(uint32_t *fb, int w, int h) {
         draw_rect(fb, w, h, 37, 57, 246, 81, 0xFF181C24);
         draw_centered(fb, w, h, 65, _("ROUTE CANNOT BE VERIFIED"), 0xFFFFFF44, 1);
         draw_centered(fb, w, h, 80, _("Load saved map and discard dungeon?"), 0xFFBBBBBB, 1);
-        draw_centered(fb, w, h, 101, _("ENTER: LOAD MAP"), 0xFFFFFF44, 1);
-        draw_centered(fb, w, h, 117, _("ESC: CANCEL"), 0xFFBBBBBB, 1);
+        if (captive_touch_pause_enabled()) {
+            draw_rect(fb, w, h, 42, 96, 236, 15, 0xFF303A48);
+            draw_rect(fb, w, h, 42, 113, 236, 20, 0xFF303A48);
+        }
+        draw_centered(fb, w, h, 101, captive_touch_pause_enabled() ? _("LOAD MAP") : _("ENTER: LOAD MAP"), 0xFFFFFF44, 1);
+        draw_centered(fb, w, h, 117, captive_touch_pause_enabled() ? _("CANCEL") : _("ESC: CANCEL"), 0xFFBBBBBB, 1);
         return;
     }
     if (captive_disk_dialog.confirm_overwrite) {
         draw_rect(fb, w, h, 65, 65, 190, 65, 0xFF777777);
         draw_rect(fb, w, h, 67, 67, 186, 61, 0xFF181C24);
         draw_centered(fb, w, h, 76, _("OVERWRITE SAVE?"), 0xFFFFFF44, 1);
-        draw_centered(fb, w, h, 94, _("ENTER: YES"), 0xFFFFFF44, 1);
-        draw_centered(fb, w, h, 110, _("ESC: NO"), 0xFFBBBBBB, 1);
+        if (captive_touch_pause_enabled()) {
+            draw_rect(fb, w, h, 70, 91, 180, 15, 0xFF303A48);
+            draw_rect(fb, w, h, 70, 107, 180, 17, 0xFF303A48);
+        }
+        draw_centered(fb, w, h, 94, captive_touch_pause_enabled() ? _("OVERWRITE") : _("ENTER: YES"), 0xFFFFFF44, 1);
+        draw_centered(fb, w, h, 110, captive_touch_pause_enabled() ? _("CANCEL") : _("ESC: NO"), 0xFFBBBBBB, 1);
         return;
     }
     draw_rect(fb, w, h, 42, 10, 236, 180, 0xFF777777);
@@ -18710,11 +18718,16 @@ static void captive_disk_dialog_render(uint32_t *fb, int w, int h) {
                  date->year, date->month, date->day, date->hour, date->minute);
         draw_simple_text(fb, w, h, 169, 108, timestamp, 0xFFBBBBBB, 1);
     }
-    draw_simple_text(fb, w, h, 169, 122, _("ENTER: OK"),
+    if (captive_touch_pause_enabled()) {
+        draw_rect(fb, w, h, 165, 118, 103, 16, 0xFF303A48);
+        draw_rect(fb, w, h, 165, 135, 103, 15, 0xFF303A48);
+    }
+    draw_simple_text(fb, w, h, 169, 122,
+                     captive_touch_pause_enabled() ? (captive_disk_dialog.saving ? _("SAVE") : _("LOAD")) : _("ENTER: OK"),
                      captive_disk_dialog.saving || captive_disk_dialog.has_save
                         ? 0xFFFFFF44 : 0xFF666666, 1);
-    draw_simple_text(fb, w, h, 169, 136, _("ESC: CANCEL"), 0xFFBBBBBB, 1);
-    draw_simple_text(fb, w, h, 169, 158, _("0-9: SLOT"), 0xFFBBBBBB, 1);
+    draw_simple_text(fb, w, h, 169, 136, captive_touch_pause_enabled() ? _("CANCEL") : _("ESC: CANCEL"), 0xFFBBBBBB, 1);
+    draw_simple_text(fb, w, h, 169, 158, captive_touch_pause_enabled() ? _("SELECT SLOT") : _("0-9: SLOT"), 0xFFBBBBBB, 1);
     draw_simple_text(fb, w, h, 169, 170, _("X: EXISTS"), 0xFF88CC99u, 1);
 }
 
@@ -23592,7 +23605,10 @@ int main(int argc, char *argv[]) {
                 captive_flow_pause_saved_slot = slot;
                 captive_flow_pause_saved_dir = gs.party_dir;
                 const SDL_Keycode keys[] = {SDLK_RETURN};
-                pushed = captive_flow_push_keys(keys, 1u);
+                if (captive_touch_pause_enabled())
+                    pushed = captive_flow_push_canvas_click(&renderer, 90.5f, 35.5f + (slot + 1) * 12) &&
+                        captive_flow_push_canvas_click(&renderer, 205.5f, 125.5f);
+                else pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 300u;
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 300u &&
                        !captive_disk_dialog.open && gs.mode == STATE_PAUSE) {
@@ -23811,7 +23827,9 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 550u && captive_disk_dialog.confirm_overwrite) {
                 const SDL_Keycode keys[] = {SDLK_RETURN};
-                pushed = captive_flow_push_keys(keys, 1u);
+                pushed = captive_touch_pause_enabled()
+                    ? captive_flow_push_canvas_click(&renderer, 160.5f, 98.5f)
+                    : captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 545u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 548u && !captive_disk_dialog.open &&
@@ -27179,7 +27197,7 @@ int main(int argc, char *argv[]) {
                              window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y)) {
                         if (x >= 50 && x < 155 && y >= 35 && y < 167) {
                             captive_disk_choose_slot((int)(y - 35) / 12 - 1);
-                            confirm = event.button.clicks >= 2;
+                            confirm = !captive_touch_pause_enabled() && event.button.clicks >= 2;
                         } else if (x >= 165 && x < 268 && y >= 118 && y < 134)
                             confirm = true;
                         else if (x >= 165 && x < 268 && y >= 134 && y < 150)
