@@ -4386,3 +4386,8 @@ test covers passage opening and bank retirement. The complete 8F03 drawing
 context and redirected 30h–32h cells remain unverified. The passage effect
 runs after the combat instance is removed, so nested lookup ordering still
 needs comparison against CAPPO.
+
+Combat now resolves 30h–32h redraw destinations through the generated GM
+quadrant tables and marks eligible destination cells. The death placement is
+queued before passage redraw placements, matching the 8F9B/8F03 order.
+Native tests cover redirected marking and the placement-ring ordering.

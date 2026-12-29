@@ -193,6 +193,54 @@ static void test_captive_probe_discovery(void) {
     free(gs);
 }
 
+static void test_captive_combat_redirect_redraw(void) {
+    GameState *gs = calloc(1u, sizeof(*gs));
+    CreatureList *actors = calloc(1u, sizeof(*actors));
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    uint8_t *module = calloc(0x20000u, 1u);
+    assert(gs && actors && work && module);
+    bool tested = false;
+    for (unsigned depth = 1u; depth <= 32u && !tested; ++depth) {
+        captive_gm_generate(work, depth, 1u, 0u, 0u);
+        CaptiveGmSpawnGroup groups[256];
+        size_t count = 0u;
+        assert(captive_gm_spawn_groups_decode(work, groups, 256u, &count));
+        for (size_t i = 0u; i < count && !tested; ++i) {
+            uint16_t pos = groups[i].packed_position, destination;
+            if (groups[i].instance_count != 1u ||
+                !captive_combat_redraw_destination(pos, work->b, &destination) ||
+                destination == pos) continue;
+            game_state_init(gs, GAME_CAPTIVE, 1);
+            gs->num_levels = 1;
+            gs->captive_runtime_active = 1u;
+            gs->captive_gm_ax = depth;
+            gs->captive_gm_bx = 1u;
+            assert(captive_dungeon_schedule_init(&gs->captive_runtime.schedule,
+                                                 work, (CaptiveSpawnClock){0}));
+            uint8_t species;
+            uint16_t hp, offset = groups[i].record_offset;
+            if (!captive_dungeon_schedule_instance_stats(&gs->captive_runtime.schedule,
+                    offset, 0u, &species, &hp) || !hp) continue;
+            size_t header = offset - CAPTIVE_DUNGEON_RECORD_START;
+            gs->captive_runtime.schedule.records[header + 4u] |= 0x80u;
+            gs->levels[0].cells[pos >> 8u][pos & 255u].captive_code = 0x30u;
+            gs->levels[0].cells[destination >> 8u][destination & 255u].captive_code = 0x20u;
+            actors->num_creatures = 1;
+            actors->creatures[0] = (Creature){.type = (CreatureType)species, .active = true,
+                .level = 0, .x = pos & 255u, .y = pos >> 8u, .hp_max = hp,
+                .captive_group_offset = offset};
+            combat_captive_set_death_module(module, 0x20000u);
+            combat_register_kill(gs, actors, &actors->creatures[0]);
+            assert(gs->levels[0].cells[destination >> 8u][destination & 255u].captive_code == 0x21u);
+            assert(gs->levels[0].cells[pos >> 8u][pos & 255u].captive_code == 0x30u);
+            tested = true;
+        }
+    }
+    assert(tested);
+    combat_captive_set_death_module(NULL, 0u);
+    free(module); free(work); free(actors); free(gs);
+}
+
 static void test_captive_combat_passage_redraw(void) {
     GameState *gs = calloc(1u, sizeof(*gs));
     CreatureList *actors = calloc(1u, sizeof(*actors));
@@ -226,6 +274,7 @@ static void test_captive_combat_passage_redraw(void) {
         size_t header = offset - CAPTIVE_DUNGEON_RECORD_START;
         gs->captive_runtime.schedule.records[header + 4u] |= 0x80u;
         gs->captive_runtime.passages[0] = (CaptivePassageRecord){pos, 2u, 3u, 1u};
+        assert(captive_cappo_placement_reset(&gs->captive_runtime.slots, 0u));
         gs->levels[0].cells[y][x].captive_code = 0x22u;
         actors->num_creatures = 1;
         actors->creatures[0] = (Creature){.type = (CreatureType)species, .active = true,
@@ -234,6 +283,8 @@ static void test_captive_combat_passage_redraw(void) {
         combat_register_kill(gs, actors, &actors->creatures[0]);
         assert(gs->levels[0].cells[y][x].captive_code == 0x20u);
         assert(!gs->captive_runtime.passages[0].active);
+        assert(gs->captive_runtime.slots.slots[8u + 4u] == 15u);
+        assert(gs->captive_runtime.slots.slots[16u + 4u] == 255u);
         assert(!actors->creatures[0].active && !actors->creatures[0].captive_group_offset);
         tested = true;
     }
@@ -4855,6 +4906,7 @@ int main(void) {
     test_map_route_link_landing();
     test_captive_known_leg_damage();
     test_power_recovery_target();
+    test_captive_combat_redirect_redraw();
     test_captive_combat_passage_redraw();
     test_captive_combat_surviving_group_flag();
     test_captive_probe_guard_clipboard();

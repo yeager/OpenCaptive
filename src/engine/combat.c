@@ -128,6 +128,24 @@ static bool combat_captive_redraw_passage(GameState *gs, CreatureList *actors,
     return ok;
 }
 
+/* 71FA redirects 30h–32h through the GM quadrant and offset tables.
+ * 7237 marks the destination while 8F27 retains the source position. */
+static void combat_captive_redraw_redirect(GameState *gs, uint16_t position) {
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    if (!work) return;
+    captive_gm_generate(work, gs->captive_gm_ax, gs->captive_gm_bx,
+                        gs->captive_gm_cx, gs->captive_gm_dx);
+    uint16_t destination;
+    if (captive_combat_redraw_destination(position, work->b, &destination)) {
+        MapCell *cell = &gs->levels[0].cells[destination >> 8u][destination & 255u];
+        if (captive_combat_drop_marks_tile(cell->captive_code) && !(cell->captive_code & 1u)) {
+            cell->captive_code |= 1u;
+            gs->captive_runtime.map_carved = true;
+        }
+    }
+    free(work);
+}
+
 bool combat_cell_occupied(const CreatureList *cl, int level, int x, int y) {
     if (!cl || cl->num_creatures <= 0) return false;
     int count = cl->num_creatures > MAX_CREATURES ? MAX_CREATURES :
@@ -673,6 +691,21 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
                 size_t header = live_offset - CAPTIVE_DUNGEON_RECORD_START;
                 if (header + 5u < schedule->size) schedule->records[header + 5u] &= 0xf7u;
             }
+            /* 8F9B writes the placement ring before 8F03 redraws the cell.
+             * The normal placement pass consumes the record on a later tick. */
+            size_t data = 0x0e3fu * 16u;
+            if (have_reward && combat_captive_death_module &&
+                combat_captive_death_module_size > data + 0xa163u) {
+                CaptiveCappoSpawnPlacement placement;
+                uint8_t high;
+                if (captive_cappo_death_placement(combat_captive_death_module,
+                        combat_captive_death_module_size, death_state, death_selector,
+                        combat_captive_death_module[data + 0xa163u], &placement, &high)) {
+                    native_placement_handled = true;
+                    (void)captive_cappo_placement_write(&gs->captive_runtime.slots,
+                                                       position, high, &placement);
+                }
+            }
             /* 8E9E can dispatch 8F03 before the final occupancy update.
              * Its position is the group position even when DX/AL describe
              * another drawing effect. Apply the clear-bit map families here. */
@@ -687,23 +720,10 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
                     uint8_t before = cell->captive_code;
                     if ((before & 0x7eu) == 0x22u) {
                         (void)combat_captive_redraw_passage(gs, cl, position);
+                    } else if ((before & 0x7fu) >= 0x30u && (before & 0x7fu) <= 0x32u) {
+                        combat_captive_redraw_redirect(gs, position);
                     } else if (captive_cappo_redraw_clear_cell(&cell->captive_code) &&
                         cell->captive_code != before) gs->captive_runtime.map_carved = true;
-                }
-            }
-            /* 8F9B writes the placement ring before 8F03 redraws the cell.
-             * The normal placement pass consumes the record on a later tick. */
-            size_t data = 0x0e3fu * 16u;
-            if (have_reward && combat_captive_death_module &&
-                combat_captive_death_module_size > data + 0xa163u) {
-                CaptiveCappoSpawnPlacement placement;
-                uint8_t high;
-                if (captive_cappo_death_placement(combat_captive_death_module,
-                        combat_captive_death_module_size, death_state, death_selector,
-                        combat_captive_death_module[data + 0xa163u], &placement, &high)) {
-                    native_placement_handled = true;
-                    (void)captive_cappo_placement_write(&gs->captive_runtime.slots,
-                                                       position, high, &placement);
                 }
             }
             /* A retired native group must not respawn through the legacy
