@@ -90,7 +90,7 @@ def main():
             ordinals.append(255 if value >> 8 else value & 255)
             machine.emu_stop()
 
-    cpu.hook_add(UC_HOOK_CODE, observe_redraw)
+    redraw_hook = cpu.hook_add(UC_HOOK_CODE, observe_redraw)
     expected_ordinals = dict(zip(cases, map(int, native)))
     for i in range(256):
         position = ((i % 32) << 8) | (i % 64)
@@ -121,8 +121,33 @@ def main():
         call(0x8419)
         if redraw != [(position, 0, 0x5e95)] or ordinals != [expected_ordinals[depth, high, 0]]:
             raise AssertionError(f"Unexpected dropped-item passage ordinal: {i}, {redraw}, {ordinals}")
+    # Verify the lifetime of 929B as well as its value at the writer.
+    # Skip 985C here so the caller can return through 996C.
+    cpu.hook_del(redraw_hook)
+    gates = []
+
+    def observe_gate(machine, address, size, _):
+        if address == 0x19962:
+            gates.append(machine.mem_read(0x3929b, 1)[0])
+            machine.reg_write(UC_X86_REG_IP, 0x9965)
+
+    cpu.hook_add(UC_HOOK_CODE, observe_gate)
+    for entry in (0x98e3, 0x98e8):
+        for gate in range(256):
+            position = 0x0c14
+            word(0x5e80, 20)
+            word(0x5e82, 12)
+            word(0x5e95, position)
+            cpu.mem_write(0x3929b, bytes([gate]))
+            cpu.reg_write(UC_X86_REG_AX, position)
+            gates.clear()
+            call(entry)
+            if (gates != [255 if entry == 0x98e3 else gate] or
+                cpu.reg_read(UC_X86_REG_IP) != 0x7000 or
+                cpu.mem_read(0x3929b, 1)[0] != 0):
+                raise AssertionError(f"Unexpected passage gate lifetime: {entry:x}/{gate}")
     print(f"Passage placement ordinals compared={len(cases)}, party redraws=256, "
-          "drop redraws=256, differences=0")
+          "drop redraws=256, gate lifetimes=512, differences=0")
 
 
 if __name__ == "__main__":
