@@ -4572,3 +4572,12 @@ with Unicorn to compare synthetic packed panels against the original copy
 routines. The current matrix covers 120 combinations of flags and dimensions. The
 comparison calls the same packed-panel compositor used by the live viewport.
 Full frame composition and scene selection remain separate checks.
+
+### Actor-aware waypoint walking
+
+Ordinary waypoint routes now avoid visible occupied cells, including the
+landing cell of a linked passage. When a creature enters the cached next step,
+the first-person guide replans immediately. Map and first-person waypoint
+views use the same search. An occupied destination can be approached from a
+free neighboring cell. Passage, probe and computer interaction routes retain
+their existing interaction-specific search and still need actor-aware routing.

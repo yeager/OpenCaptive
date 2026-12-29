@@ -3552,6 +3552,46 @@ static CaptiveWaypointRoute captive_selected_waypoint_route(const GameState *gs,
     return CAPTIVE_WAYPOINT_NONE;
 }
 
+/* Keep map and first-person guidance on the same actor-aware route. */
+static CaptiveWaypointRoute captive_selected_live_waypoint_route(const GameState *gs,
+    const bool *visible, int x, int y, bool route[MAP_HEIGHT][MAP_WIDTH],
+    Direction *facing, int *direction) {
+    CaptiveWaypointRoute kind = captive_selected_waypoint_route(gs, visible, x, y,
+        route, facing, direction);
+    if ((kind != CAPTIVE_WAYPOINT_WALK && kind != CAPTIVE_WAYPOINT_APPROACH) ||
+        !gs || creatures.num_creatures <= 0) return kind;
+    bool occupied[MAP_WIDTH * MAP_HEIGHT] = {false};
+    int count = creatures.num_creatures < MAX_CREATURES ? creatures.num_creatures : MAX_CREATURES;
+    for (int i = 0; i < count; ++i) {
+        const Creature *c = &creatures.creatures[i];
+        if (!c->active || c->level != gs->current_level || c->x < 0 ||
+            c->x >= MAP_WIDTH || c->y < 0 || c->y >= MAP_HEIGHT) continue;
+        int at = c->y * MAP_WIDTH + c->x;
+        if (!visible || visible[at]) occupied[at] = true;
+    }
+    if (kind == CAPTIVE_WAYPOINT_WALK &&
+        captive_map_waypoint_route_avoiding(gs, visible, occupied, x, y, route, direction))
+        return kind;
+    /* An occupied destination can still be approached from a free neighbor. */
+    if (kind == CAPTIVE_WAYPOINT_APPROACH ||
+        (x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT && occupied[y * MAP_WIDTH + x])) {
+        int ax, ay;
+        if (captive_map_waypoint_approach_avoiding(gs, visible, occupied, x, y, route,
+                direction, &ax, &ay)) return CAPTIVE_WAYPOINT_APPROACH;
+    }
+    return CAPTIVE_WAYPOINT_NONE;
+}
+
+static bool captive_waypoint_actor_blocks(const GameState *gs, int direction) {
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    if (!gs || direction < 0 || direction >= 4) return false;
+    int x = gs->party_x + dx[direction], y = gs->party_y + dy[direction], ex, ey;
+    if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return false;
+    game_state_captive_step_endpoint(gs, x, y, &ex, &ey);
+    return combat_cell_occupied(&creatures, gs->current_level, x, y) ||
+        combat_cell_occupied(&creatures, gs->current_level, ex, ey);
+}
+
 static const char *captive_waypoint_step_hint(const GameState *gs, int direction) {
     static const char *steps[] = {"Waypoint: north.", "Waypoint: east.",
                                   "Waypoint: south.", "Waypoint: west."};
@@ -3591,7 +3631,8 @@ static const char *captive_waypoint_hint_step(const GameState *gs, const bool *v
      * refresh. Retry once per simulation tick to find an alternate corridor. */
     bool retry_blocked = cache.state == gs && cache.visible == visible &&
         cache.direction >= 0 && cache.direction < 4 &&
-        captive_map_step(gs, cache.direction) == CAPTIVE_MAP_STEP_BLOCKED &&
+        (captive_map_step(gs, cache.direction) == CAPTIVE_MAP_STEP_BLOCKED ||
+         captive_waypoint_actor_blocks(gs, cache.direction)) &&
         (!cache.blocked_retry || cache.blocked_retry_tick != gs->tick);
     if (cache.state != gs || cache.visible != visible || (uint32_t)(gs->tick - cache.tick) >= 8u ||
         cache.generation != captive_map_guide_generation || cache.x != gs->party_x ||
@@ -3599,7 +3640,7 @@ static const char *captive_waypoint_hint_step(const GameState *gs, const bool *v
         cache.target_y != captive_waypoint_y || retry_blocked) {
         bool route[MAP_HEIGHT][MAP_WIDTH];
         cache.direction = -1;
-        CaptiveWaypointRoute kind = captive_selected_waypoint_route(gs, visible,
+        CaptiveWaypointRoute kind = captive_selected_live_waypoint_route(gs, visible,
             captive_waypoint_x, captive_waypoint_y, route, &cache.facing, &cache.direction);
         cache.passage = kind == CAPTIVE_WAYPOINT_PASSAGE;
         cache.probe = kind == CAPTIVE_WAYPOINT_PROBE;
@@ -3781,6 +3822,22 @@ static bool captive_check_waypoint_obstacle(const GameState *gs) {
         direction = -1;
         (void)captive_waypoint_hint_step(probe, visible, &direction, NULL);
         ok = ok && direction == DIR_SOUTH;
+        /* An actor entering the cached next cell must trigger an immediate
+         * detour, even before the next simulation tick. */
+        static CreatureList saved_creatures;
+        saved_creatures = creatures;
+        memset(&creatures, 0, sizeof(creatures));
+        probe->levels[0].cells[10][11].flags &= 0x7fu;
+        ++captive_map_guide_generation;
+        direction = -1;
+        (void)captive_waypoint_hint_step(probe, visible, &direction, NULL);
+        ok = ok && direction == DIR_EAST;
+        creatures.num_creatures = 1;
+        creatures.creatures[0] = (Creature){.active = true, .level = 0, .x = 11, .y = 10};
+        direction = -1;
+        (void)captive_waypoint_hint_step(probe, visible, &direction, NULL);
+        ok = ok && direction == DIR_SOUTH;
+        creatures = saved_creatures;
     }
     if (!ok) fprintf(stderr, "Waypoint fixture: obstacle=%d step=%d power=%d sleep=%d "
         "notice=%d floor=%d movement=%d door=%d\n", obstacle,
@@ -4146,7 +4203,7 @@ static void captive_select_map_waypoint(const GameState *gs, Automap *map,
     bool route[MAP_HEIGHT][MAP_WIDTH];
     int direction;
     Direction facing;
-    if (captive_selected_waypoint_route(gs, reveal_map ? NULL : map->visited,
+    if (captive_selected_live_waypoint_route(gs, reveal_map ? NULL : map->visited,
             x, y, route, &facing, &direction) == CAPTIVE_WAYPOINT_NONE) {
         captive_show_notice(_("No known route to that cell."), 0xFFFFAA44);
         return;
@@ -31109,7 +31166,7 @@ int main(int argc, char *argv[]) {
                             waypoint_probe = false;
                             waypoint_computer = false;
                             if (waypoint) {
-                                CaptiveWaypointRoute kind = captive_selected_waypoint_route(&gs,
+                                CaptiveWaypointRoute kind = captive_selected_live_waypoint_route(&gs,
                                     visited, captive_waypoint_x, captive_waypoint_y, route,
                                     &passage_facing, &first_direction);
                                 waypoint_passage = kind == CAPTIVE_WAYPOINT_PASSAGE;

@@ -4959,6 +4959,40 @@ static void test_map_route_link_landing(void) {
     assert(captive_map_waypoint_route_length(gs, visible, 1, 1, route, &first, &steps));
     assert(steps == 0u && first == -1);
 
+    /* A moving occupant at a link's exit blocks the whole step. */
+    bool occupied[MAP_WIDTH * MAP_HEIGHT] = {false};
+    occupied[MAP_WIDTH + 5] = true;
+    assert(!captive_map_waypoint_route_avoiding(gs, visible, occupied, 6, 1, route, &first));
+    occupied[MAP_WIDTH + 5] = false;
+    assert(captive_map_waypoint_route_avoiding(gs, visible, occupied, 6, 1, route, &first));
+    assert(first == DIR_EAST);
+
+    /* An occupied ordinary corridor should cause a detour when one exists. */
+    for (int y = 2; y <= 3; ++y) {
+        for (int x = 1; x <= 3; ++x) {
+            MapCell *cell = &gs->levels[0].cells[y][x];
+            cell->type = CELL_FLOOR;
+            cell->captive_code = 0x20u;
+            cell->gm_source_type = UINT16_MAX;
+            cell->flags = 0u;
+            visible[y * MAP_WIDTH + x] = true;
+        }
+    }
+    occupied[MAP_WIDTH + 2] = true;
+    /* Use the ordinary floor beyond the former link entrance. */
+    gs->levels[0].cells[1][2].captive_code = 0x20u;
+    gs->levels[0].cells[1][3] = gs->levels[0].cells[2][3];
+    visible[MAP_WIDTH + 3] = true;
+    assert(captive_map_waypoint_route_avoiding(gs, visible, occupied, 3, 1, route, &first));
+    assert(first == DIR_SOUTH && !route[1][2] && route[2][1]);
+    occupied[MAP_WIDTH + 3] = true;
+    assert(!captive_map_waypoint_route_avoiding(gs, visible, occupied, 3, 1, route, &first));
+    int ax = -1, ay = -1;
+    assert(captive_map_waypoint_approach_avoiding(gs, visible, occupied, 3, 1,
+        route, &first, &ax, &ay));
+    assert(first == DIR_SOUTH && ax == 3 && ay == 2 && !route[1][3]);
+    gs->levels[0].cells[1][2].captive_code = 0x36u;
+
     /* A clicked entrance is a valid destination even though stepping onto
      * it immediately transports the party elsewhere. No hidden exit is shown. */
     visible[MAP_WIDTH + 5] = false;

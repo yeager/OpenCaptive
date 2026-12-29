@@ -27,6 +27,16 @@ bool captive_map_route_step(const GameState *gs, const bool *visible,
 bool captive_map_waypoint_route(const GameState *gs, const bool *visible,
     int x, int y, bool route[MAP_HEIGHT][MAP_WIDTH], int *first_direction);
 
+/* Avoid occupied entry and landing cells while planning an ordinary walk.
+ * The occupancy map uses row-major map coordinates and may be NULL. */
+bool captive_map_waypoint_route_avoiding(const GameState *gs, const bool *visible,
+    const bool *occupied, int x, int y, bool route[MAP_HEIGHT][MAP_WIDTH], int *first_direction);
+
+/* Approach an occupied waypoint without entering any occupied cell. */
+bool captive_map_waypoint_approach_avoiding(const GameState *gs, const bool *visible,
+    const bool *occupied, int x, int y, bool route[MAP_HEIGHT][MAP_WIDTH],
+    int *first_direction, int *approach_x, int *approach_y);
+
 /* Count movement steps, including a linked passage as one step. */
 bool captive_map_waypoint_route_length(const GameState *gs, const bool *visible,
     int x, int y, bool route[MAP_HEIGHT][MAP_WIDTH], int *first_direction, unsigned *steps);
