@@ -4391,3 +4391,9 @@ Combat now resolves 30h–32h redraw destinations through the generated GM
 quadrant tables and marks eligible destination cells. The death placement is
 queued before passage redraw placements, matching the 8F9B/8F03 order.
 Native tests cover redirected marking and the placement-ring ordering.
+
+The surviving-group 8F7F flag update now follows redraw and resolves the
+header through its original block identity. Nested passage effects can
+change both the selector random word and the header's current offset.
+The ordering of physical removal relative to nested redraw still needs
+an original-execution comparison.

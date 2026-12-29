@@ -656,14 +656,15 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
         uint8_t species;
         CaptiveGmSpawnGroup group;
         CaptiveDungeonSchedule *schedule = &gs->captive_runtime.schedule;
-        uint16_t live_offset = target->captive_group_offset;
         bool have_reward = captive_dungeon_schedule_group_at(schedule,
             target->captive_group_offset, &group, &species) &&
             target->captive_group_instance < group.instance_count;
         uint8_t original_state = 0u, redraw_flags = 0u;
+        uint16_t header_origin = UINT16_MAX;
         if (have_reward) {
             size_t header = target->captive_group_offset - CAPTIVE_DUNGEON_RECORD_START;
             size_t instance = header + 8u + 8u * target->captive_group_instance;
+            header_origin = schedule->origin_blocks[header / 8u];
             original_state = schedule->records[instance];
             redraw_flags = schedule->records[header + 4u];
             death_state = schedule->records[instance];
@@ -683,14 +684,6 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
         }
         if (removed || retired) {
             native_reward = have_reward;
-            /* 8F7F clears bit 3 on the surviving header when 8D8B is
-             * at or below 10B8h. Physical compaction leaves that header
-             * at its original offset. A retired instance retains it too. */
-            if (have_reward && group.instance_count > 1u &&
-                gs->captive_runtime.selector_random <= 0x10b8u) {
-                size_t header = live_offset - CAPTIVE_DUNGEON_RECORD_START;
-                if (header + 5u < schedule->size) schedule->records[header + 5u] &= 0xf7u;
-            }
             /* 8F9B writes the placement ring before 8F03 redraws the cell.
              * The normal placement pass consumes the record on a later tick. */
             size_t data = 0x0e3fu * 16u;
@@ -724,6 +717,22 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
                         combat_captive_redraw_redirect(gs, position);
                     } else if (captive_cappo_redraw_clear_cell(&cell->captive_code) &&
                         cell->captive_code != before) gs->captive_runtime.map_carved = true;
+                }
+            }
+            /* 8F7F runs after redraw. A nested passage can compact an
+             * earlier group and replace 8D8B, so resolve the surviving
+             * header by its original block after that continuation. */
+            if (have_reward && group.instance_count > 1u &&
+                gs->captive_runtime.selector_random <= 0x10b8u) {
+                for (size_t at = 0u; at + 8u <= schedule->size;) {
+                    unsigned length = schedule->records[at + 2u] |
+                                      ((unsigned)schedule->records[at + 3u] << 8u);
+                    if (length < 16u || (length & 7u) || length > schedule->size - at) break;
+                    if (schedule->origin_blocks[at / 8u] == header_origin) {
+                        schedule->records[at + 5u] &= 0xf7u;
+                        break;
+                    }
+                    at += length;
                 }
             }
             /* A retired native group must not respawn through the legacy
