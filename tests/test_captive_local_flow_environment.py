@@ -168,6 +168,7 @@ class FlowEnvironmentTests(unittest.TestCase):
                 "Native advanced-seed map recovery verified\n"
                 "Native runtime retry preview verified\n"
                 "Native new game atlas reload verified\n"
+                "Native reserved destination mouse selection verified\n"
                 "Native retained orbit touch and key resume verified\n"
                 "Native menu-to-dungeon flow check passed\n"
                 "Native navigation focus input boundary verified\n"

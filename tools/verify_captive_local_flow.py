@@ -375,6 +375,10 @@ def main():
                         print("Native probe view restart was not verified")
                         return 1
                 if (name == "native flow" and option == "--captive-flow-check" and
+                        "Native reserved destination mouse selection verified" not in result.stdout):
+                    print("Native reserved destination mouse selection was not verified")
+                    return 1
+                if (name == "native flow" and option == "--captive-flow-check" and
                         "Native new game atlas reload verified" not in result.stdout):
                     print("Native new game atlas reload was not verified")
                     return 1

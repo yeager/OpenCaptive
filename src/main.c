@@ -22081,6 +22081,36 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                /* Select the final destination through the same mouse path
+                 * used in play, then restore the reveal fixture. */
+                CaptiveDosNavigationMapPoint final_point = {
+                    .world_x = browse.navigation_points.reserved.x,
+                    .world_y = browse.navigation_points.reserved.y};
+                CaptiveDosNavigationScreenPoint final_pixel;
+                uint16_t picked = UINT16_MAX;
+                if (!captive_dos_navigation_points_project(&final_point, 1u,
+                        &browse.navigation, &final_pixel, 1u) || !final_pixel.visible ||
+                    !holamap_pick_landing_route(&browse,
+                        CAPTIVE_NAVIGATION_FRAME_LEFT + final_pixel.x,
+                        CAPTIVE_NAVIGATION_FRAME_TOP + final_pixel.y, &picked) || picked != 0u) {
+                    fprintf(stderr, "Native reserved destination cannot be picked\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_holamap = browse;
+                pushed = captive_flow_push_canvas_click(&renderer,
+                    CAPTIVE_NAVIGATION_FRAME_LEFT + final_pixel.x + 0.5f,
+                    CAPTIVE_NAVIGATION_FRAME_TOP + final_pixel.y + 0.5f);
+                if (!pushed) { running = false; exit_status = 1; break; }
+                captive_flow_check_stage = 260u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 260u && gs.mode == STATE_HOLAMAP) {
+                uint16_t picked = UINT16_MAX;
+                if (!holamap_route_point_under_cursor(&captive_holamap, &picked) ||
+                    picked != 0u || captive_holamap.navigation.scale != 0u) {
+                    fprintf(stderr, "Native reserved destination click failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                printf("Native reserved destination mouse selection verified\n");
                 /* Restore the fixture to exercise cancellation independently. */
                 gs.droids[2].items[4] = ITEM_ID_PLANET_PROBE;
                 gs.captive_discovery_mask = captive_flow_saved_discovery;
