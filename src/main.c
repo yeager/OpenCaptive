@@ -3115,6 +3115,8 @@ static bool captive_native_setup_route_valid(const GameState *gs);
 static bool captive_can_abandon_dungeon(const GameState *gs);
 static bool captive_passage_pause_at(GameState *gs, const CreatureList *actors,
                                       float x, float y);
+static bool captive_open_passage_pause(GameState *gs, const CreatureList *actors,
+                                       float x, float y);
 static bool captive_carving_hint_at(GameState *gs, const CreatureList *actors,
                                     float x, float y);
 static bool captive_return_hint_at(GameState *gs, const CreatureList *actors,
@@ -15425,6 +15427,25 @@ static bool captive_native_additional_route_check(
             !strcmp(hint, captive_blocked_passage_notice(sealed)) &&
             captive_passage_pause_at(sealed, creatures, 80.0f, 188.0f) &&
             captive_loaded_sealed_notice(sealed);
+        /* Exercise the same footer action as a pointer press in the game. */
+        int saved_cursor = pause_cursor;
+        bool saved_event = captive_event_pause;
+        bool saved_confirmation = captive_abandon_confirmation;
+        int party_x = sealed->party_x, party_y = sealed->party_y;
+        captive_abandon_confirmation = true;
+        accessible = accessible &&
+            !captive_open_passage_pause(sealed, creatures, 31.0f, 188.0f) &&
+            sealed->mode == STATE_GAME &&
+            captive_open_passage_pause(sealed, creatures, 80.0f, 188.0f) &&
+            sealed->mode == STATE_PAUSE && sealed->paused && pause_cursor == 3 &&
+            captive_pause_option_count(sealed) > pause_cursor &&
+            pause_option_label(sealed, pause_cursor)[0] != '\0' &&
+            !captive_event_pause && !captive_abandon_confirmation &&
+            sealed->party_x == party_x && sealed->party_y == party_y &&
+            !captive_open_passage_pause(sealed, creatures, 80.0f, 188.0f);
+        pause_cursor = saved_cursor;
+        captive_event_pause = saved_event;
+        captive_abandon_confirmation = saved_confirmation;
         captive_save_notice_until = notice_until;
         free(sealed);
         if (!accessible) return captive_route_check_failure(index, "sealed setup hint failed");
@@ -16161,6 +16182,19 @@ static bool captive_passage_pause_at(GameState *gs, const CreatureList *actors,
         !strcmp(hint, _("Passage sealed. Wait or tap to pause.")) ||
         !strcmp(hint, _("Return inactive. Pause for options.")) ||
         !strcmp(hint, _("Return edge unreachable. Pause for options.")));
+}
+
+/* Select the recovery row when opening pause from the passage footer. */
+static bool captive_open_passage_pause(GameState *gs, const CreatureList *actors,
+                                       float x, float y) {
+    if (!captive_passage_pause_at(gs, actors, x, y)) return false;
+    memcpy(pause_background, framebuffer, sizeof(pause_background));
+    captive_event_pause = false;
+    captive_abandon_confirmation = false;
+    pause_cursor = 3;
+    gs->mode = STATE_PAUSE;
+    gs->paused = true;
+    return true;
 }
 
 /* Exercise the same panel renderer used by the live dungeon. */
@@ -26850,13 +26884,7 @@ int main(int argc, char *argv[]) {
                             game_handle_input(&gs, &control, &automap_state);
                         } else if (window_to_canvas(&renderer, event.button.x, event.button.y,
                                              &canvas_x, &canvas_y) &&
-                            captive_passage_pause_at(&gs, &creatures, canvas_x, canvas_y)) {
-                            memcpy(pause_background, framebuffer, sizeof(pause_background));
-                            captive_event_pause = false;
-                            captive_abandon_confirmation = false;
-                            pause_cursor = 3;
-                            gs.mode = STATE_PAUSE;
-                            gs.paused = true;
+                            captive_open_passage_pause(&gs, &creatures, canvas_x, canvas_y)) {
                             native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
                         } else if (captive_touch_pause_enabled() &&
                             captive_native_dungeon_present(&gs) &&

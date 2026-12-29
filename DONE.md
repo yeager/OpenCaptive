@@ -5792,3 +5792,7 @@ The native droid panel now accepts dragging a carried droid chip directly
 onto the selected droid's head. Name confirmation commits the chip, and
 cancel leaves it in inventory. The SDL flow check exercises cancellation
 after a drop, and the droid UI test covers bounds and invalid sources.
+
+The passage footer opens the pause menu with the recovery row selected.
+The sealed-landing check exercises the action, including clicks outside
+the footer and preservation of the party position.

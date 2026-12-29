@@ -1644,3 +1644,11 @@ The same flag is available on `verify_captive_live_return.py` for captured
 checkpoints. A reachable edge alone does not establish a dispatchable return
 clock. Use `audit_captive_landings.py --check-natural-reentry` for the live
 transition requirement.
+
+### Return walk diagnostic, seed 7 route 25
+
+The strict natural-reentry check still fails on this route. A local search
+with occupancy markers removed reached 114 cells and found no adjacent
+carving marker in that component. This static observation does not rule out
+a later dynamic transition. The audit must retain the failure until a live
+transition or another authenticated route is verified.
