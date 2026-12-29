@@ -4490,3 +4490,9 @@ The report lists these edges separately as `edge_orbit_recoveries`. This check
 does not advance the return clock or satisfy `--check-natural-reentry`.
 Seed 7, point 25 passed the explicit recovery check locally. Natural reentry
 on that route remains unverified.
+
+The SDL flow check now continues through pause, retained orbit, destination
+retargeting and a second LAND. It checks the retained GM parameters and orbit
+token after both touch and keyboard resume. The local verifier requires the
+final flow marker and forwards its timeout to each route audit. These checks
+cover explicit recovery and re-landing, including confirmation prompts.

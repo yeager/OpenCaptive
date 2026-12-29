@@ -157,7 +157,8 @@ def main():
                 list(dict.fromkeys(args.strict_seed or [0, 1, 2, 7])), args.timeout):
             return 1
         command = [sys.executable, str(audit), str(executable), str(data),
-                   "--seed", "0", "--check-automatic-edge", "--check-saves", "--json"]
+                   "--seed", "0", "--route-timeout", str(args.timeout),
+                   "--check-automatic-edge", "--check-saves", "--json"]
         for route in routes:
             command.extend(("--route", str(route)))
         try:
@@ -180,7 +181,8 @@ def main():
         print("Checking interrupted interior approaches", flush=True)
         interrupted_routes = [17, 136]
         command = [sys.executable, str(audit), str(executable), str(data),
-                   "--seed", "9", "--check-interior", "--check-every-step", "--json"]
+                   "--seed", "9", "--route-timeout", str(args.timeout),
+                   "--check-interior", "--check-every-step", "--json"]
         for route in interrupted_routes:
             command.extend(("--route", str(route)))
         try:
@@ -303,7 +305,8 @@ def main():
             result = None
             report = {}
             command = [sys.executable, str(audit), str(executable), str(data),
-                       "--seed", str(seed), "--route", str(route), "--check-interior",
+                       "--seed", str(seed), "--route", str(route),
+                       "--route-timeout", str(args.timeout), "--check-interior",
                        "--check-return", "--check-placement-recovery", "--check-every-step", "--json"]
             try:
                 result = subprocess.run(command, env=audit_env, stdout=subprocess.PIPE,
@@ -374,6 +377,11 @@ def main():
                 if (name == "native flow" and option == "--captive-flow-check" and
                         "Native new game atlas reload verified" not in result.stdout):
                     print("Native new game atlas reload was not verified")
+                    return 1
+                if (name == "native flow" and option == "--captive-flow-check" and
+                        ("Native retained orbit touch and key resume verified" not in result.stdout or
+                         "Native menu-to-dungeon flow check passed" not in result.stdout)):
+                    print("Native retained orbit and retarget flow was not verified")
                     return 1
                 if (name == "native flow" and option == "--captive-flow-check" and
                         "Native waypoint obstacle clicks verified" not in result.stdout):

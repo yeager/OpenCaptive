@@ -20244,7 +20244,7 @@ int main(int argc, char *argv[]) {
     uint8_t captive_flow_saved_focus = 0u;
     static uint32_t captive_flow_pause_frame[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
     uint64_t captive_flow_check_start_ms = SDL_GetTicks();
-    uint64_t captive_flow_timeout_ms = 120000u;
+    uint64_t captive_flow_timeout_ms = 240000u;
     const char *flow_timeout = getenv("OPEN_CAPTIVE_FLOW_TIMEOUT_SECONDS");
     if (flow_timeout && *flow_timeout) {
         char *end = NULL;
@@ -20272,6 +20272,8 @@ int main(int argc, char *argv[]) {
     int captive_flow_previous_slot = -1;
     int captive_flow_pause_slot = -1;
     int captive_flow_pause_x = 0, captive_flow_pause_y = 0;
+    CaptiveNavigationGmHandoff captive_flow_retained_gm = {0};
+    CaptiveNavigationFlight captive_flow_retained_orbit = {0};
     bool captive_flow_previous_quicksave = false;
     int captive_flow_check_entry_x = -1;
     int captive_flow_check_entry_y = -1;
@@ -24591,8 +24593,10 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "No alternate native destination selected\n");
                     running = false; exit_status = 1; break;
                 }
-                const SDL_Keycode keys[] = {SDLK_O};
-                pushed = captive_flow_push_keys(keys, 1u);
+                /* Retargeting discards the retained dungeon only after the
+                 * second explicit ORBIT confirmation. */
+                const SDL_Keycode keys[] = {SDLK_O, SDLK_O};
+                pushed = captive_flow_push_keys(keys, 2u);
                 if (pushed) captive_flow_check_stage = 306u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 306u && gs.mode == STATE_SPACE_FLIGHT) {
@@ -24688,8 +24692,8 @@ int main(int argc, char *argv[]) {
                 captive_flow_pause_y = gs.party_y;
                 gs.mode = STATE_ORBIT;
                 captive_holamap.navigation_points_valid = false;
-                const SDL_Keycode escape[] = {SDLK_ESCAPE};
-                pushed = captive_flow_push_keys(escape, 1u);
+                const SDL_Keycode escape[] = {SDLK_ESCAPE, SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(escape, 2u);
                 if (pushed) captive_flow_check_stage = 364u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 364u && gs.mode == STATE_GAME) {
@@ -24700,6 +24704,9 @@ int main(int argc, char *argv[]) {
                     running = false; exit_status = 1; break;
                 }
                 /* The touch control resumes the same retained state. */
+                captive_flow_retained_gm = (CaptiveNavigationGmHandoff){
+                    gs.captive_gm_ax, gs.captive_gm_bx, gs.captive_gm_cx, gs.captive_gm_dx};
+                captive_flow_retained_orbit = gs.captive_saved_orbit;
                 gs.mode = STATE_ORBIT;
                 pushed = captive_flow_push_canvas_click(&renderer, 220.5f, 150.5f);
                 if (pushed) captive_flow_check_stage = 365u;
@@ -24707,7 +24714,12 @@ int main(int argc, char *argv[]) {
                        captive_flow_check_stage == 365u && gs.mode == STATE_GAME) {
                 if (gs.party_x != captive_flow_pause_x || gs.party_y != captive_flow_pause_y ||
                     !gs.captive_runtime_active || gs.captive_route_index != captive_flow_retarget_index ||
-                    gs.paused) {
+                    gs.paused || !gs.captive_saved_orbit_valid ||
+                    gs.captive_gm_ax != captive_flow_retained_gm.ax ||
+                    gs.captive_gm_bx != captive_flow_retained_gm.bx ||
+                    gs.captive_gm_cx != captive_flow_retained_gm.cx ||
+                    gs.captive_gm_dx != captive_flow_retained_gm.dx ||
+                    !captive_flight_states_equal(&gs.captive_saved_orbit, &captive_flow_retained_orbit)) {
                     fprintf(stderr, "Orbit resume control lost the retained dungeon\n");
                     running = false; exit_status = 1; break;
                 }
@@ -24719,10 +24731,16 @@ int main(int argc, char *argv[]) {
                        captive_flow_check_stage == 366u && gs.mode == STATE_GAME) {
                 if (gs.party_x != captive_flow_pause_x || gs.party_y != captive_flow_pause_y ||
                     !gs.captive_runtime_active || gs.captive_route_index != captive_flow_retarget_index ||
-                    gs.paused) {
+                    gs.paused || !gs.captive_saved_orbit_valid ||
+                    gs.captive_gm_ax != captive_flow_retained_gm.ax ||
+                    gs.captive_gm_bx != captive_flow_retained_gm.bx ||
+                    gs.captive_gm_cx != captive_flow_retained_gm.cx ||
+                    gs.captive_gm_dx != captive_flow_retained_gm.dx ||
+                    !captive_flight_states_equal(&gs.captive_saved_orbit, &captive_flow_retained_orbit)) {
                     fprintf(stderr, "Orbit resume key lost the retained dungeon\n");
                     running = false; exit_status = 1; break;
                 }
+                printf("Native retained orbit touch and key resume verified\n");
                 /* A structurally valid token can still name the wrong
                  * point. Loading must offer map recovery for that case. */
                 gs.captive_saved_orbit.point_x ^= 1;
@@ -24852,9 +24870,8 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native interaction map synchronization failed\n");
                     running = false; exit_status = 1; break;
                 }
-                printf("Native menu-to-dungeon flow check passed: route, orbit, "
-                       "LAND, iris clicks, passage, pause and defeat recovery; "
-                       "returned to (%d,%d)\n", gs.party_x, gs.party_y);
+                printf("Native dungeon interaction and defeat recovery verified at (%d,%d)\n",
+                       gs.party_x, gs.party_y);
                 static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
                 captive_save_notice_until = 0u;
                 gs.move_cooldown = 0u;
@@ -24945,9 +24962,21 @@ int main(int argc, char *argv[]) {
                     running = false; exit_status = 1; break;
                 }
                 printf("Native cross-screen probe drag verified\n");
-                running = false;
-                exit_status = 0;
-                break;
+                /* Continue through the real pause, orbit retarget and LAND
+                 * controls before reporting the flow as complete. */
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 610u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 610u && gs.mode == STATE_PAUSE) {
+                if (!captive_can_abandon_dungeon(&gs)) {
+                    fprintf(stderr, "Native dungeon cannot return to its orbit\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_DOWN, SDLK_DOWN, SDLK_DOWN,
+                                             SDLK_RETURN, SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 5u);
+                if (pushed) captive_flow_check_stage = 301u;
             }
             if (!pushed) {
                 fprintf(stderr, "Could not queue the native flow-check input at stage %u\n",
@@ -25035,8 +25064,9 @@ int main(int argc, char *argv[]) {
             }
             unsigned ticks;
             if (captive_native_flow_check_requested &&
-                (captive_flow_check_stage == 233u || captive_flow_check_stage == 320u)) {
-                /* The queued save/load and focus-loss events must observe
+                (captive_flow_check_stage == 233u || captive_flow_check_stage == 320u ||
+                 captive_flow_check_stage == 306u || captive_flow_check_stage == 307u)) {
+            /* The queued save/load and focus-loss events must observe
                  * the captured flight even on a slow host frame. */
                 captive_native_flight_update_ms = SDL_GetTicks();
                 ticks = 0u;
