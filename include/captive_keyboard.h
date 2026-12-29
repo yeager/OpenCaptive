@@ -21,6 +21,8 @@ bool captive_native_interaction_key(SDL_Keycode key);
 int captive_native_iris_corner_key(SDL_Keycode key, SDL_Keymod modifiers);
 /* Shift+F5/F9 opens the slot chooser. Plain F5/F9 keeps quick I/O. */
 SDL_Keycode captive_native_disk_chooser_key(SDL_Keycode key, SDL_Keymod modifiers);
+/* Acknowledge the native campaign result once per deliberate input. */
+bool captive_native_victory_acknowledged(const SDL_Event *event);
 SDL_Keycode captive_native_dungeon_control_key(CaptiveNavigationAction action);
 SDL_Keycode captive_native_held_turn(const bool *state, int count);
 /* Resolve independently due turn and movement inputs. */

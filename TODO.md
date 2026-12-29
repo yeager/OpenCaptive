@@ -1,5 +1,11 @@
 # OpenCaptive — TODO
 
+## Native campaign result
+
+- [x] Keep the native victory screen visible until acknowledged with Enter,
+      Escape or a click. The result uses a native text panel. Original result
+      graphics and the complete campaign transition remain unverified.
+
 ## Native navigation help
 
 - [x] Fit holomap and orbit help within the 320×200 canvas, document keypad

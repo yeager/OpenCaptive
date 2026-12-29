@@ -12,6 +12,15 @@ bool captive_native_mouse_look_allowed(bool in_game, bool paused, bool modal,
 #include "opencaptive.h"
 #include <math.h>
 
+bool captive_native_victory_acknowledged(const SDL_Event *event) {
+    if (!event) return false;
+    if (event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat)
+        return event->key.key == SDLK_ESCAPE || event->key.key == SDLK_RETURN ||
+               event->key.key == SDLK_KP_ENTER;
+    return event->type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+           event->button.button == SDL_BUTTON_LEFT;
+}
+
 SDL_Keycode captive_native_disk_chooser_key(SDL_Keycode key, SDL_Keymod modifiers) {
     if (!(modifiers & SDL_KMOD_SHIFT)) return SDLK_UNKNOWN;
     return key == SDLK_F5 || key == SDLK_F9 ? key : SDLK_UNKNOWN;

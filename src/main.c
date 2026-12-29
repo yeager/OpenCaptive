@@ -29168,8 +29168,10 @@ int main(int argc, char *argv[]) {
                         event.key.key == SDLK_F9) {
                         captive_navigation_quick_io(&gs, &creatures, &puzzles,
                                                    &automap_state, false);
-                    } else if (event.type == SDL_EVENT_KEY_DOWN &&
-                        event.key.key == SDLK_ESCAPE) {
+                    } else if ((gs.mode == STATE_VICTORY && gs.game_type == GAME_CAPTIVE &&
+                                captive_native_victory_acknowledged(&event)) ||
+                               (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
+                                event.key.key == SDLK_ESCAPE)) {
                         gs.mode = STATE_MENU;
                         sync_menu_from_config(&menu, &config, &custom,
                                               music_sys.enabled,
@@ -29580,7 +29582,7 @@ int main(int argc, char *argv[]) {
             gs.paused = false;
         }
         if (gs.game_type == GAME_CAPTIVE &&
-            ((gs.mode == STATE_GAMEOVER && !game_state_captive_party_defeated(&gs)) || gs.mode == STATE_VICTORY)) {
+            (gs.mode == STATE_GAMEOVER && !game_state_captive_party_defeated(&gs))) {
             captive_holamap_reset(&gs);
             gs.mode = STATE_HOLAMAP;
         }
@@ -30543,17 +30545,17 @@ int main(int argc, char *argv[]) {
 
             case STATE_VICTORY:
                 if (gs.game_type == GAME_CAPTIVE) {
-                    /* Captive victory text is also synthetic until the
-                     * original mission/result records are decoded. */
-                    if (hud_bg) {
-                        memcpy(framebuffer, hud_bg,
-                               CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT *
-                               sizeof(uint32_t));
-                    } else {
-                        memset(framebuffer, 0, sizeof(framebuffer));
-                    }
-                    holamap_render(&captive_holamap, framebuffer,
-                                   CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                    /* The native result remains visible until acknowledged.
+                     * Its presentation uses the available native map. */
+                    captive_render_holomap_view(&gs, framebuffer);
+                    draw_rect(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                              CAPTIVE_ORIGINAL_HEIGHT, 36, 48, 248, 104, 0xff181818u);
+                    draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                                  62, _("VICTORY!"), 0xff44ff44u, 3);
+                    draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                                  103, _("ALL MISSIONS COMPLETE"), 0xffffff44u, 1);
+                    draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                                  130, _("Enter / click: return to menu"), 0xffccccccu, 1);
                 } else {
                     memset(framebuffer, 0, sizeof(framebuffer));
                     draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,

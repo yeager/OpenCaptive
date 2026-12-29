@@ -5,6 +5,26 @@
 
 int main(void) {
     assert(SDL_Init(SDL_INIT_EVENTS));
+    SDL_Event result = {0};
+    assert(!captive_native_victory_acknowledged(NULL));
+    assert(!captive_native_victory_acknowledged(&result));
+    result.type = SDL_EVENT_KEY_DOWN;
+    result.key.key = SDLK_RETURN;
+    assert(captive_native_victory_acknowledged(&result));
+    result.key.repeat = true;
+    assert(!captive_native_victory_acknowledged(&result));
+    result.key.repeat = false;
+    result.key.key = SDLK_ESCAPE;
+    assert(captive_native_victory_acknowledged(&result));
+    result.key.key = SDLK_KP_ENTER;
+    assert(captive_native_victory_acknowledged(&result));
+    result.key.key = SDLK_SPACE;
+    assert(!captive_native_victory_acknowledged(&result));
+    result.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    result.button.button = SDL_BUTTON_RIGHT;
+    assert(!captive_native_victory_acknowledged(&result));
+    result.button.button = SDL_BUTTON_LEFT;
+    assert(captive_native_victory_acknowledged(&result));
     for (unsigned flags = 0u; flags < 32u; ++flags)
         assert(captive_native_mouse_look_allowed((flags & 1u) != 0u,
             (flags & 2u) != 0u, (flags & 4u) != 0u, (flags & 8u) != 0u,
