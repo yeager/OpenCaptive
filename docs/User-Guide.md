@@ -491,10 +491,13 @@ takes about half a minute:
 game_data="$HOME/.opencaptive"
 test_home="$(mktemp -d)"
 trap 'rm -rf "$test_home"' EXIT
-HOME="$test_home" OPEN_CAPTIVE_SAVE_DIR="$test_home" \
+HOME="$test_home" OPEN_CAPTIVE_SAVE_DIR="$test_home" OPEN_CAPTIVE_ISOLATED_FLOW_CHECK=1 \
 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
   ./build/opencaptive --data "$game_data" --captive-flow-check
 ```
+
+The isolated check creates a quick-save fixture when the selected slot is empty.
+Use a fresh temporary directory as shown because the check exercises save writes.
 
 Headless smoke test (Unix):
 

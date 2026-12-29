@@ -21465,6 +21465,24 @@ int main(int argc, char *argv[]) {
                        gs.mode == STATE_HOLAMAP) {
                 captive_new_session_save_guard = true;
                 captive_session_saved_slots = 0u;
+                /* The protection check needs an occupied quick slot. Seed it
+                 * only in an explicitly isolated profile, without replacing
+                 * an existing file. */
+                if (getenv("OPEN_CAPTIVE_ISOLATED_FLOW_CHECK") &&
+                    !captive_disk_slot_exists(quicksave_slot)) {
+                    char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+                    if (quicksave_slot >= 0)
+                        snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
+                    else snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+                    FILE *reserved = save_path_for_write(app_save_directory, leaf, path, sizeof(path))
+                        ? fopen(path, "wbx") : NULL;
+                    bool ready = reserved && fclose(reserved) == 0 && captive_save_navigation(&gs, &creatures, &puzzles, path);
+                    if (!ready) {
+                        if (reserved) remove(path);
+                        fprintf(stderr, "Could not prepare isolated quick-save fixture\n");
+                        running = false; exit_status = 1; break;
+                    }
+                }
                 const SDL_Keycode keys[] = {SDLK_F5};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 341u;
