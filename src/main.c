@@ -3143,6 +3143,8 @@ static bool captive_native_start_carving(GameState *gs, int canvas_x, int canvas
      * Keeping it would make the phase-1 runtime invalid for saving. */
     gs->captive_runtime.camera_preview = false;
     gs->captive_runtime.return_position = position;
+    /* 7148 clears the word at 92CE, including the pending 92CF command. */
+    gs->captive_runtime.passage_command = 0u;
     return true;
 }
 
@@ -3912,6 +3914,7 @@ static bool captive_native_start_checked_carving(GameState *gs, int x, int y,
     CaptiveNavigationReturnClock clock = gs->captive_runtime.return_clock;
     uint16_t position = gs->captive_runtime.return_position;
     bool camera = gs->captive_runtime.camera_preview;
+    uint8_t command = gs->captive_runtime.passage_command;
     if (!captive_native_start_carving(gs, x, y)) return false;
     if (!*bridge_ptr) *bridge_ptr = calloc(1u, sizeof(**bridge_ptr));
     CaptiveDungeonBridge *bridge = *bridge_ptr;
@@ -3920,6 +3923,7 @@ static bool captive_native_start_checked_carving(GameState *gs, int x, int y,
         gs->captive_runtime.return_clock = clock;
         gs->captive_runtime.return_position = position;
         gs->captive_runtime.camera_preview = camera;
+        gs->captive_runtime.passage_command = command;
         captive_show_notice(_("This dungeon path cannot be opened."), 0xFFFFFF44);
     } else captive_clear_interaction_waypoint(gs->captive_runtime.return_position);
     return true;
@@ -11721,8 +11725,10 @@ static bool captive_check_native_carving(const GameState *gs,
                 probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){4u, 196u};
                 probe->captive_runtime.camera_preview = true;
                 probe->captive_runtime.camera_preview_direction = (uint8_t)d;
+                probe->captive_runtime.passage_command = 0x1eu;
                 if (!captive_native_start_carving(probe, 0x52, 0x5d) ||
                     probe->captive_runtime.camera_preview ||
+                    probe->captive_runtime.passage_command ||
                     probe->captive_runtime.return_clock.phase != 1u ||
                     probe->captive_runtime.return_clock.countdown != 100u) continue;
                 /* A held interaction key must leave an in-progress passage
@@ -11898,13 +11904,17 @@ static bool captive_check_native_carving(const GameState *gs,
                         CaptiveNavigationReturnClock clock = probe->captive_runtime.return_clock;
                         bool camera = probe->captive_runtime.camera_preview;
                         probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){4u, 196u};
+                        uint8_t command = probe->captive_runtime.passage_command;
+                        probe->captive_runtime.passage_command = 0x1eu;
                         CaptiveNavigationReturnClock before = probe->captive_runtime.return_clock;
                         ok = !captive_native_carving_path_valid(probe, entry_bridge) &&
                             captive_native_start_checked_carving(probe, 0x52, 0x5d, &entry_bridge) &&
                             probe->captive_runtime.return_clock.phase == before.phase &&
                             probe->captive_runtime.return_clock.countdown == before.countdown &&
                             probe->captive_runtime.return_position == position &&
-                            probe->captive_runtime.camera_preview == camera;
+                            probe->captive_runtime.camera_preview == camera &&
+                            probe->captive_runtime.passage_command == 0x1eu;
+                        probe->captive_runtime.passage_command = command;
                         probe->captive_runtime.return_clock = clock;
                         aux->captive_aux = saved_aux;
                         memcpy(entry_bridge->work.b, quadrant, sizeof(quadrant));
@@ -14224,7 +14234,13 @@ static bool captive_check_floor_pickup_input(const GameState *original) {
     gs->captive_runtime_active = 1u;
     gs->selected_droid = 0;
     gs->droids[0].hp_max = gs->droids[0].hp = 10;
+    gs->droids[0].captive_disabled = false;
     memset(gs->droids[0].items, ITEM_ID_PLANET_PROBE, sizeof(gs->droids[0].items));
+    /* A full native bank includes the carried records beyond the ten UI slots. */
+    memset(gs->droids[0].captive_carried_extra, 0,
+           sizeof(gs->droids[0].captive_carried_extra));
+    for (unsigned i = 0u; i < CAPTIVE_CARRIED_SLOT_COUNT - 10u; ++i)
+        gs->droids[0].captive_carried_extra[i][1] = 91u;
     MapCell *cell = &gs->levels[gs->current_level].cells[gs->party_y][gs->party_x];
     cell->item_id = ITEM_ID_PLANET_PROBE;
     SDL_Event input = {0};
@@ -14234,8 +14250,10 @@ static bool captive_check_floor_pickup_input(const GameState *original) {
     bool ok = cell->item_id == ITEM_ID_PLANET_PROBE;
     gs->selected_droid = 1;
     gs->droids[1].hp_max = gs->droids[1].hp = 10;
+    gs->droids[1].captive_disabled = false;
     memset(gs->droids[1].items, 0, sizeof(gs->droids[1].items));
     memset(gs->droids[1].captive_components, 0, sizeof(gs->droids[1].captive_components));
+    memset(gs->droids[1].captive_carried_extra, 0, sizeof(gs->droids[1].captive_carried_extra));
     input.key.repeat = true;
     game_handle_input(gs, &input, NULL);
     ok = ok && cell->item_id == ITEM_ID_PLANET_PROBE && !gs->droids[1].items[0];

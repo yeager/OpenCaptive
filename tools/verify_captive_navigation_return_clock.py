@@ -183,7 +183,7 @@ def main():
                       0x170ae, 0x170da, 0x17855, 0x17811, 0x17895, 0x176fb}
 
     def stop_after_dispatch(uc, address, size, _):
-        if address in other_dispatch or address == 0x17157:
+        if address in other_dispatch or address == 0x17163:
             dispatch_boundary.append(address)
             uc.emu_stop()
 
@@ -199,6 +199,8 @@ def main():
         accepted = start(c.byref(clock), phase, command, x, y, cell)
         cpu.mem_write(0x38cfd, struct.pack("<H", phase))
         cpu.mem_write(0x392cf, bytes([command]))
+        cpu.mem_write(0x392ce, bytes([0x55]))
+        cpu.mem_write(0x392d0, bytes([0x34, 0x12]))
         cpu.mem_write(0x392fa, struct.pack("<HH", x, y))
         cpu.mem_write(0x35e95, struct.pack("<H", 0x1234))
         cpu.mem_write(0x3931a, struct.pack("<HHH", 0x4321, 88, 7))
@@ -206,7 +208,7 @@ def main():
         cpu.reg_write(UC_X86_REG_SP, 0xfffe)
         dispatch_boundary.clear()
         cpu.emu_start(0x16f7d, 0, count=100)
-        expected = dispatch_boundary == [0x17157]
+        expected = dispatch_boundary == [0x17163]
         position, countdown, phase_out = struct.unpack("<HHH", cpu.mem_read(0x3931a, 6))
         if (len(dispatch_boundary) != 1 or accepted != expected or
                 (clock.phase, clock.countdown) != (phase_out, countdown) or
@@ -233,6 +235,8 @@ def main():
             cpu.mem_write(0x37cb3 + offset, bytes([cell]))
             cpu.mem_write(0x38cfd, struct.pack("<H", 3))
             cpu.mem_write(0x392cf, bytes([0x1b]))
+            cpu.mem_write(0x392ce, bytes([0x55]))
+            cpu.mem_write(0x392d0, bytes([0x34, 0x12]))
             cpu.mem_write(0x392fa, struct.pack("<HH", 82, 93))
             cpu.mem_write(0x3931a, struct.pack("<HHH", 0x4321, 88, 7))
             cpu.reg_write(UC_X86_REG_SP, 0xfffe)
@@ -240,9 +244,11 @@ def main():
             cpu.emu_start(0x16f53, 0, count=150)
             position, countdown, phase_out = struct.unpack("<HHH", cpu.mem_read(0x3931a, 6))
             selected = int.from_bytes(cpu.mem_read(0x35e95, 2), "little")
-            if (len(dispatch_boundary) != 1 or accepted != (dispatch_boundary == [0x17157]) or
+            if (len(dispatch_boundary) != 1 or accepted != (dispatch_boundary == [0x17163]) or
                     selected != target or position != (target if accepted else 0x4321) or
-                    (clock.phase, clock.countdown) != (phase_out, countdown)):
+                    (clock.phase, clock.countdown) != (phase_out, countdown) or
+                    bytes(cpu.mem_read(0x392ce, 4)) !=
+                    (bytes(4) if accepted else bytes((0x55, 0x1b, 0x34, 0x12)))):
                 raise AssertionError(("return selection", direction, cell, selected, target,
                                       accepted, dispatch_boundary, position, phase_out, countdown))
             selection_cases += 1
@@ -269,7 +275,7 @@ def main():
             cpu.reg_write(UC_X86_REG_SP, 0xfffe)
             dispatch_boundary.clear()
             cpu.emu_start(0x16f53, 0, count=150)
-            if len(dispatch_boundary) != 1 or (dispatch_boundary == [0x17157]) != in_bounds:
+            if len(dispatch_boundary) != 1 or (dispatch_boundary == [0x17163]) != in_bounds:
                 raise AssertionError(("return selection edge", x, y, direction, dispatch_boundary))
             edge_cases += 1
     print(f"CAPPO return clock cases={len(cases)}, entry maps=100, map steps={checked}, "
