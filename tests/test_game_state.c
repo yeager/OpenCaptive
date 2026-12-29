@@ -209,26 +209,41 @@ static void test_captive_probe_guard_clipboard(void) {
     size_t count = 0u;
     assert(captive_gm_spawn_groups_decode(work, groups, 256u, &count));
     unsigned seen = 0u;
+    bool compacted_guard = false;
     for (size_t i = 0u; i < count; ++i) {
         unsigned index;
         if (!captive_gm_probe_clipboard_index(work, groups[i].record_offset, &index)) continue;
+        assert(captive_dungeon_schedule_init(&gs->captive_runtime.schedule, work,
+                                              (CaptiveSpawnClock){0}));
+        uint16_t live_offset = groups[i].record_offset;
+        if (i > 0u) {
+            CaptiveGroupRemoval removal;
+            assert(captive_dungeon_schedule_remove_instance(&gs->captive_runtime.schedule,
+                groups[0].record_offset, 0u, groups[0].packed_position, &removal));
+            live_offset = (uint16_t)(live_offset - removal.removed_bytes);
+            compacted_guard = true;
+        }
+        uint8_t species;
+        assert(captive_dungeon_schedule_instance_species(&gs->captive_runtime.schedule,
+                    live_offset, 0u, &species));
+        int x = groups[i].packed_position & 255u, y = groups[i].packed_position >> 8u;
         Creature *guard = &actors->creatures[0];
-        *guard = (Creature){.active = true, .level = 0, .x = 10, .y = 10,
-                            .hp_max = 1, .captive_group_offset = groups[i].record_offset};
+        *guard = (Creature){.type = (CreatureType)species, .active = true, .level = 0, .x = x, .y = y,
+                            .hp_max = 1, .captive_group_offset = live_offset};
         actors->num_creatures = 1;
-        gs->levels[0].cells[10][10].item_id = 0u;
+        gs->levels[0].cells[y][x].item_id = 0u;
         combat_register_kill(gs, actors, guard);
-        assert(!guard->active && guard->respawn_timer == 0);
-        assert(gs->levels[0].cells[10][10].item_id ==
+        assert(!guard->active && guard->respawn_timer == 0 && !guard->captive_group_offset);
+        assert(gs->levels[0].cells[y][x].item_id ==
                (index ? ITEM_ID_PROBE_CLIPBOARD_1 : ITEM_ID_PROBE_CLIPBOARD_0));
         guard->active = true;
         combat_register_kill(gs, actors, guard);
         assert(!guard->active && guard->respawn_timer == 600);
-        assert(gs->levels[0].cells[10][10].item_id ==
+        assert(gs->levels[0].cells[y][x].item_id ==
                (index ? ITEM_ID_PROBE_CLIPBOARD_1 : ITEM_ID_PROBE_CLIPBOARD_0));
         seen |= 1u << index;
     }
-    assert(seen & 1u);
+    assert((seen & 1u) && compacted_guard);
     free(work); free(actors); free(gs);
 }
 

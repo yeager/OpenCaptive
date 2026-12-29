@@ -4337,3 +4337,10 @@ CAPPO stores instance health as an unsigned 16-bit word. Native actors now
 retain its high bit during import, rematerialization, damage and save/load.
 The creature save fields remain two bytes each. A regression exercises
 60,000 health through materialization and a separate save, load and hit.
+
+### Probe guard identity after combat
+
+A killed guard's original GM group identity is retained for the probe
+clipboard lookup. The lookup follows the schedule's original block mapping
+after earlier kills compact the record chain. A regression kills actual
+bound guards after a preceding group removal and checks the clipboard drop.

@@ -526,6 +526,20 @@ static void combat_captive_record_health(GameState *gs, const Creature *actor) {
 void combat_register_kill(GameState *gs, CreatureList *cl,
                           Creature *target) {
     if (!gs || !cl || !target || !target->active || target->hp > 0) return;
+    /* Removing a native instance clears its actor binding. Keep the original
+     * offset for the GM guard lookup later in this continuation. */
+    uint16_t group_offset = target->captive_group_offset;
+    if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active && group_offset) {
+        CaptiveGmSpawnGroup group;
+        uint8_t species;
+        const CaptiveDungeonSchedule *schedule = &gs->captive_runtime.schedule;
+        if (captive_dungeon_schedule_group_at(schedule, group_offset, &group, &species)) {
+            size_t block = (group_offset - CAPTIVE_DUNGEON_RECORD_START) / 8u;
+            if (block < (schedule->size - 4u) / 8u)
+                group_offset = (uint16_t)(CAPTIVE_DUNGEON_RECORD_START +
+                                          8u * schedule->origin_blocks[block]);
+        }
+    }
 
     /* Keep every kill source on the same recovered progression path.  The
      * primary target used to do this inline, while spray splash and grenade
@@ -578,12 +592,12 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
         unsigned clipboard;
         bool guard = false;
         if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
-            target->captive_group_offset) {
+            group_offset) {
             CaptiveGmWork *work = malloc(sizeof(*work));
             if (work) {
                 captive_gm_generate(work, gs->captive_gm_ax, gs->captive_gm_bx,
                                     gs->captive_gm_cx, gs->captive_gm_dx);
-                guard = captive_gm_probe_clipboard_index(work, target->captive_group_offset,
+                guard = captive_gm_probe_clipboard_index(work, group_offset,
                                                          &clipboard);
                 free(work);
             }
