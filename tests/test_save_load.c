@@ -3186,7 +3186,7 @@ static void test_dungeon_runtime_round_trip(void) {
         int index = -1;
         for (int i = 0; i < actors.num_creatures; ++i) {
             Creature *c = &actors.creatures[i];
-            if (c->active && c->captive_group_offset && c->hp > 1 && c->x > 0) {
+            if (c->active && c->captive_group_offset && c->hp > 32 && c->x > 0) {
                 index = i;
                 break;
             }
@@ -3205,6 +3205,8 @@ static void test_dungeon_runtime_round_trip(void) {
         probe.droids[0].chip_installed = true;
         probe.droids[0].energy = 100;
         probe.droids[0].weapons[0] = 13u;
+        probe.droids[0].weapon_damage = 0x0101u;
+        probe.captive_runtime.combat_random = UINT16_MAX;
         int before = target->hp;
         assert(combat_droid_attack(&probe, &actors, 0));
         assert(target->hp > 0 && target->hp < before);
@@ -3250,6 +3252,8 @@ static void test_dungeon_runtime_round_trip(void) {
         probe.droids[0].chip_installed = true;
         probe.droids[0].energy = 100;
         probe.droids[0].weapons[0] = 13u;
+        probe.droids[0].weapon_damage = 0x2104u;
+        probe.captive_runtime.combat_random = UINT16_MAX;
         for (int i = 0; i < actors.num_creatures; ++i)
             if (i != index) actors.creatures[i].active = false;
         assert(combat_droid_attack(&probe, &actors, 0));

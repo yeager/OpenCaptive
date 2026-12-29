@@ -303,6 +303,89 @@ static void test_captive_combat_passage_redraw(void) {
     free(module); free(work); free(actors); free(gs);
 }
 
+static void test_native_weapon_group_hit(void) {
+    GameState *gs = calloc(1u, sizeof(*gs));
+    CreatureList *actors = calloc(1u, sizeof(*actors));
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    assert(gs && actors && work);
+    captive_gm_generate(work, 21u, 1u, 0u, 0u);
+    CaptiveGmSpawnGroup groups[256];
+    size_t count = 0u;
+    assert(captive_gm_spawn_groups_decode(work, groups, 256u, &count));
+    bool tested = false;
+    for (size_t i = 0u; i < count && !tested; ++i) {
+        unsigned x = groups[i].packed_position & 255u, y = groups[i].packed_position >> 8u;
+        if (!x || x >= MAP_WIDTH || y >= MAP_HEIGHT) continue;
+        game_state_init(gs, GAME_CAPTIVE, 1);
+        gs->num_levels = 1;
+        gs->current_level = 0;
+        gs->captive_runtime_active = true;
+        assert(captive_dungeon_schedule_init(&gs->captive_runtime.schedule,
+                                             work, (CaptiveSpawnClock){0}));
+        uint16_t offset = groups[i].record_offset, hp;
+        uint8_t species;
+        if (!captive_dungeon_schedule_instance_stats(&gs->captive_runtime.schedule,
+                offset, 0u, &species, &hp) || hp < 100u) continue;
+        size_t at = offset - CAPTIVE_DUNGEON_RECORD_START + 8u;
+        uint8_t *record = gs->captive_runtime.schedule.records + at;
+        record[4] = 0u;
+        gs->party_x = (int)x - 1;
+        gs->party_y = (int)y;
+        gs->party_dir = DIR_EAST;
+        gs->levels[0].cells[y][x].type = CELL_FLOOR;
+        gs->droids[0].hp = gs->droids[0].hp_max = 100;
+        gs->droids[0].energy = 100;
+        gs->droids[0].weapons[0] = 13u;
+        gs->droids[0].weapon_damage = 0x2104u;
+        actors->num_creatures = 1;
+        Creature *actor = &actors->creatures[0];
+        *actor = (Creature){.type = (CreatureType)species, .hp = hp, .hp_max = hp,
+            .x = (int)x, .y = (int)y, .level = 0, .active = true,
+            .captive_group_offset = offset};
+        for (unsigned mode = 0u; mode < 2u; ++mode) {
+            CaptiveGroupHitState expected;
+            CaptiveGroupHitResult result;
+            uint16_t seed = 0u;
+            do {
+                expected = (CaptiveGroupHitState){.state = record[0], .health = (uint16_t)actor->hp,
+                                                 .random = seed++};
+                result = captive_cappo_group_hit(&expected, record[4], 1057u);
+            } while (result != (mode ? CAPTIVE_GROUP_HIT : CAPTIVE_GROUP_MISS));
+            gs->captive_runtime.combat_random = (uint16_t)(seed - 1u);
+            assert(combat_droid_attack(gs, actors, 0));
+            assert(actor->active && actor->hp == expected.health);
+            assert(record[0] == expected.state && gs->captive_runtime.combat_random == expected.random);
+            uint16_t recorded;
+            uint8_t recorded_species;
+            assert(captive_dungeon_schedule_instance_stats(&gs->captive_runtime.schedule,
+                offset, 0u, &recorded_species, &recorded) && recorded == expected.health);
+        }
+        /* CAPPO treats exact subtraction to zero as a live instance.
+         * A later successful hit takes the death continuation. */
+        assert(captive_dungeon_schedule_update_health(&gs->captive_runtime.schedule,
+            offset, 0u, groups[i].packed_position, 1u));
+        actor->hp = 1u;
+        record[4] = 255u;
+        for (unsigned mode = 0u; mode < 2u; ++mode) {
+            uint16_t seed = 0u;
+            CaptiveGroupHitState expected;
+            CaptiveGroupHitResult result;
+            do {
+                expected = (CaptiveGroupHitState){.state = record[0], .health = 1u, .random = seed++};
+                if (mode) expected.health = 0u;
+                result = captive_cappo_group_hit(&expected, record[4], 1057u);
+            } while (result != (mode ? CAPTIVE_GROUP_DEATH : CAPTIVE_GROUP_HIT) ||
+                     (!mode && expected.health != 0u));
+            gs->captive_runtime.combat_random = (uint16_t)(seed - 1u);
+            assert(combat_droid_attack(gs, actors, 0));
+            assert(actor->hp == 0u && actor->active == !mode);
+        }
+        tested = true;
+    }
+    assert(tested);
+    free(work); free(actors); free(gs);
+}
+
 static void test_captive_combat_surviving_group_flag(void) {
     GameState *gs = calloc(1u, sizeof(*gs));
     CreatureList *actors = calloc(1u, sizeof(*actors));
@@ -5033,6 +5116,7 @@ int main(void) {
     test_power_recovery_target();
     test_captive_combat_redirect_redraw();
     test_captive_combat_passage_redraw();
+    test_native_weapon_group_hit();
     test_captive_combat_surviving_group_flag();
     test_captive_probe_guard_clipboard();
     test_captive_computer_panel_selection();

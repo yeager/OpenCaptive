@@ -47,6 +47,10 @@ the same packed-component continuation as passage effects, including native
 component selection, damage rolls, XP and disable resolution. Poison ticks
 use this continuation as well, with a compatibility strength of 2. The enemy
 strength supplied to that continuation remains approximate.
+Player weapons, spray splash and grenades now apply the verified 8D92 hit
+calculation to bound instances, including resistance, misses and the live-zero
+health boundary. Target selection, splash strength and grenade strength remain
+compatibility rules. Unbound actors retain the legacy damage path.
 
 When the native schedule moves a group or accepts a placement-ring write,
 the actor list reconciles missing instances from the group's recorded species

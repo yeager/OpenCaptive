@@ -522,6 +522,10 @@ component records of connected native droids using the shared CAPPO component
 hit continuation. Target selection, damage amounts, status effects and the
 ten-tick combat cadence still use the compatibility combat model. Native defeat handling and inventory transfers remain incomplete.
 Connected droids can fire and receive XP before native health fields are mapped.
+Player weapons, spray splash and grenades apply CAPPO 8D92 resistance and hit
+rolls to bound dungeon instances. Target selection and grenade strength
+remain compatibility rules. An exact reduction to zero leaves the instance
+alive until a later lethal hit.
 The packed slot-condition update at CAPPO 8B93 is now independently
 verified against local DOS execution with
 `python3 tools/verify_captive_damage_slot.py /path/to/Captive_DOS_EN.zip`.

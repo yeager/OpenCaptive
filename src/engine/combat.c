@@ -677,6 +677,43 @@ static void combat_captive_record_health(GameState *gs, const Creature *actor) {
             (uint16_t)((actor->y << 8) | actor->x), (uint16_t)actor->hp);
 }
 
+/* Apply 8D92 to a bound actor. A miss still advances the native random
+ * stream. Exact subtraction to zero leaves the instance alive until a
+ * subsequent lethal hit. Unbound compatibility actors use the legacy path. */
+static bool combat_captive_hit_actor(GameState *gs, CreatureList *cl, Creature *actor,
+                                      uint16_t strength) {
+    if (!gs || !cl || !actor || gs->game_type != GAME_CAPTIVE ||
+        !gs->captive_runtime_active || !actor->captive_group_offset) return false;
+    CaptiveDungeonSchedule *schedule = &gs->captive_runtime.schedule;
+    CaptiveGmSpawnGroup group;
+    uint8_t species;
+    uint16_t health;
+    if (!captive_dungeon_schedule_group_at(schedule, actor->captive_group_offset, &group, &species) ||
+        actor->captive_group_instance >= group.instance_count ||
+        !captive_dungeon_schedule_instance_stats(schedule, actor->captive_group_offset,
+            actor->captive_group_instance, &species, &health) || species != (unsigned)actor->type)
+        return true;
+    size_t at = (size_t)actor->captive_group_offset - CAPTIVE_DUNGEON_RECORD_START +
+                8u + 8u * actor->captive_group_instance;
+    if (at + 8u > schedule->size) return true;
+    uint8_t *record = schedule->records + at;
+    CaptiveGroupHitState hit = {.state = record[0], .health = health,
+                                .random = gs->captive_runtime.combat_random};
+    CaptiveGroupHitResult result = captive_cappo_group_hit(&hit, record[4], strength);
+    gs->captive_runtime.combat_random = hit.random;
+    if (result == CAPTIVE_GROUP_DEATH) {
+        actor->hp = 0;
+        combat_register_kill(gs, cl, actor);
+    } else if (result == CAPTIVE_GROUP_HIT) {
+        if (captive_dungeon_schedule_update_health(schedule, actor->captive_group_offset,
+                actor->captive_group_instance, group.packed_position, hit.health)) {
+            record[0] = hit.state;
+            actor->hp = hit.health;
+        }
+    }
+    return true;
+}
+
 void combat_register_kill(GameState *gs, CreatureList *cl,
                           Creature *target) {
     if (!gs || !cl || !target || !target->active || target->hp > 0) return;
@@ -938,6 +975,8 @@ bool combat_throw_grenade(GameState *gs, CreatureList *cl,
             (target->hp <= 0 && !combat_captive_live_zero(gs, target))) continue;
         int distance = abs(target->x - target_x) + abs(target->y - target_y);
         if (distance > 2) continue;
+        if (combat_captive_hit_actor(gs, cl, target, (uint16_t)(damage > UINT16_MAX ?
+                UINT16_MAX : damage) | 1u)) continue;
         int effective = damage - target->defense / 3;
         if (effective < 1) effective = 1;
         if (effective > target->hp || (effective == target->hp &&
@@ -1381,14 +1420,12 @@ bool combat_droid_attack_with_items(GameState *gs, CreatureList *cl,
     int damage = base_damage - target->defense / 2;
     if (damage < 1) damage = 1;
 
-    bool live_zero = damage == target->hp && gs->game_type == GAME_CAPTIVE &&
-                     gs->captive_runtime_active && target->captive_group_offset;
-    bool lethal = damage > target->hp || (damage == target->hp && !live_zero);
-    if (lethal || live_zero) target->hp = 0;
-    else target->hp = (uint16_t)(target->hp - damage);
-    if (lethal) {
-        combat_register_kill(gs, cl, target);
-    } else combat_captive_record_health(gs, target);
+    if (!combat_captive_hit_actor(gs, cl, target, (uint16_t)base_damage | 1u)) {
+        bool lethal = damage >= target->hp;
+        target->hp = lethal ? 0u : (uint16_t)(target->hp - damage);
+        if (lethal) combat_register_kill(gs, cl, target);
+        else combat_captive_record_health(gs, target);
+    }
 
     bool is_spray = db ? selected_weapon.spray : false;
     if (!db) {
@@ -1406,9 +1443,9 @@ bool combat_droid_attack_with_items(GameState *gs, CreatureList *cl,
             if (cdist > 2) continue;
             int splash = base_damage / 3 - c->defense / 4;
             if (splash < 1) splash = 1;
-            if (splash > c->hp || (splash == c->hp &&
-                !(gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
-                  c->captive_group_offset))) {
+            if (combat_captive_hit_actor(gs, cl, c, (uint16_t)(base_damage / 3) | 1u))
+                continue;
+            if (splash >= c->hp) {
                 c->hp = 0;
                 combat_register_kill(gs, cl, c);
             } else {
