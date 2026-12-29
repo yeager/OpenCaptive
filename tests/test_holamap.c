@@ -291,6 +291,18 @@ static void test_pyramid_centers_cursor(void) {
     assert(hm.navigation.x == 56);
     assert(hm.navigation.y == 64);
     assert(hm.flight_target_index == UINT16_MAX);
+    /* A ship outside the map must still produce a restorable view. */
+    for (unsigned scale = 0u; scale <= 8u; scale += 8u) {
+        hm.navigation.scale = (uint16_t)scale;
+        hm.ship_world_x_16_16 = (uint32_t)(uint16_t)12000u << 16;
+        hm.ship_world_y_16_16 = (uint32_t)(uint16_t)-12000 << 16;
+        holamap_center_cursor(&hm);
+        uint16_t x = hm.navigation.x, y = hm.navigation.y;
+        assert(x == (uint16_t)(72u - (0x2800u >> scale)));
+        assert(y == 56u + (0x2800u >> scale));
+        holamap_restore_view(&hm, (uint16_t)scale, x, y, false, 0u, 0u);
+        assert(hm.navigation.x == x && hm.navigation.y == y);
+    }
 }
 
 static void test_authentic_navigation_route_point_resolution(void) {

@@ -897,6 +897,9 @@ void holamap_center_cursor(Holamap *hm) {
         neg_y, shift) + (int32_t)CAPPO_NAVIGATION_CURSOR_Y);
     hm->navigation.x = projected_x;
     hm->navigation.y = projected_y;
+    /* Centering can project an orbital position outside the navigable map.
+     * Keep the resulting view within the same bounds as restored views. */
+    holamap_normalize_cursor(hm);
     hm->flight_target_index = UINT16_MAX;
 }
 

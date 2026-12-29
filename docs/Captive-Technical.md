@@ -133,6 +133,9 @@ and `C6/CA` are the high words, as shown by the original `SUB`/`SBB` updates at
 `CS:E08D`–`E0A5`. Initialization at `CS:D7DE`–`D7F0` sets the whole-coordinate
 words to zero and the fractional words to `0x8000`. The Pyramid handler at
 `CS:DC85` uses the high words and current zoom to recenter the map.
+The native view applies the navigation bounds after projection. This keeps
+centering on a ship outside the map consistent with restoring that view
+from a save.
 
 Route setup at `CS:DB53`–`DB9C` stores the selected point index, derives the
 target from `DS:93F4`, and initializes phase 1. `CS:DBA0` computes a table-
