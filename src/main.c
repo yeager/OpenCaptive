@@ -5659,7 +5659,9 @@ static void captive_cancel_orbit_departure_on_event(const OpenCaptiveRenderer *r
     if (!event) return;
     if (captive_orbit_retarget_confirm_until) {
         bool same = event->type == SDL_EVENT_KEY_DOWN &&
-            (event->key.key == SDLK_O || event->key.key == SDLK_KP_7);
+            (event->key.key == SDLK_O || event->key.key == SDLK_KP_7 ||
+             ((event->key.key == SDLK_RETURN || event->key.key == SDLK_KP_ENTER) &&
+              captive_orbit_other_route_selected()));
         if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN && renderer) {
             CaptiveNavigationAction action;
             same = captive_navigation_mouse_action(renderer, &event->button, &action) &&
@@ -26838,7 +26840,7 @@ int main(int argc, char *argv[]) {
                 printf("Native navigation back and help confirmation verified\n");
                 /* Retargeting discards the retained dungeon only after the
                  * second explicit ORBIT confirmation. */
-                const SDL_Keycode keys[] = {SDLK_O, SDLK_O};
+                const SDL_Keycode keys[] = {SDLK_RETURN, SDLK_RETURN};
                 pushed = captive_touch_pause_enabled()
                     ? captive_flow_push_canvas_click(&renderer, 235.0f, 132.0f) &&
                       captive_flow_push_canvas_click(&renderer, 235.0f, 132.0f)
@@ -30350,14 +30352,20 @@ int main(int argc, char *argv[]) {
                                 else
                                     holamap_zoom_in(&captive_holamap);
                                 break;
-                            /* Native Enter activates the displayed LAND action
-                             * through the same gate as keypad 9. Live CAPPO
-                             * retains its original key handling. */
+                            /* Enter activates the displayed primary action.
+                             * Keypad 9 remains the dedicated LAND command. */
                             case SDLK_RETURN:
                             case SDLK_KP_ENTER:
-                                if (!captive_live_session_active && !event.key.repeat)
-                                    (void)captive_native_begin_land(
-                                        &gs, &automap_state, &creatures, &puzzles);
+                                if (!captive_live_session_active && !event.key.repeat) {
+                                    if (captive_orbit_other_route_selected()) {
+                                        if (!captive_native_retarget_orbit(&gs))
+                                            captive_show_notice(
+                                                _("Select another destination first."), 0xFFFFFF44);
+                                    } else {
+                                        (void)captive_native_begin_land(
+                                            &gs, &automap_state, &creatures, &puzzles);
+                                    }
+                                }
                                 break;
                             case SDLK_KP_9:
                                 if (event.key.repeat) break;
