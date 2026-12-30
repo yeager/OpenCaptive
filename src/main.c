@@ -5625,7 +5625,10 @@ static void captive_cancel_orbit_departure_on_event(const OpenCaptiveRenderer *r
         event->button.button == SDL_BUTTON_LEFT) {
         float x, y;
         if (window_to_canvas(renderer, event->button.x, event->button.y, &x, &y) &&
-            captive_navigation_host_button(x, y) == SDLK_ESCAPE) return;
+            (captive_navigation_host_button(x, y) == SDLK_ESCAPE ||
+             (captive_touch_pause_enabled() &&
+              captive_touch_navigation_key(STATE_ORBIT, true, x, y) == SDLK_ESCAPE)))
+            return;
     }
     if (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
         event->type == SDL_EVENT_MOUSE_WHEEL || event->type == SDL_EVENT_WINDOW_FOCUS_LOST ||
@@ -26488,11 +26491,26 @@ int main(int argc, char *argv[]) {
                 }
                 /* BACK must keep the dungeon until confirmed. HELP cancels
                  * that confirmation without changing the retained route. */
-                pushed = captive_flow_push_canvas_click(&renderer, 210.0f, 53.0f);
+                pushed = captive_touch_pause_enabled()
+                    ? captive_flow_push_canvas_click(&renderer, 300.0f, 132.0f)
+                    : captive_flow_push_canvas_click(&renderer, 210.0f, 53.0f);
                 if (pushed) captive_flow_check_stage = 336u;
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 336u &&
                        gs.mode == STATE_ORBIT) {
                 if (!captive_orbit_departure_confirm_until || !gs.num_levels) {
+                    running = false; exit_status = 1; break;
+                }
+                SDL_Event back_click;
+                bool back_preserved = captive_flow_canvas_button_event(&renderer,
+                    captive_touch_pause_enabled() ? 300.0f : 210.0f,
+                    captive_touch_pause_enabled() ? 132.0f : 53.0f,
+                    SDL_BUTTON_LEFT, &back_click);
+                if (back_preserved) {
+                    captive_cancel_orbit_departure_on_event(&renderer, &back_click);
+                    back_preserved = captive_orbit_departure_confirm_until != 0u;
+                }
+                if (!back_preserved) {
+                    fprintf(stderr, "Orbit back click cancelled departure confirmation\n");
                     running = false; exit_status = 1; break;
                 }
                 pushed = captive_flow_push_canvas_click(&renderer, 275.0f, 53.0f);
