@@ -3972,6 +3972,10 @@ static int captive_waypoint_interaction_at(const GameState *gs, const bool *visi
     return (int)facing;
 }
 
+static bool captive_live_guide_interaction_route(const GameState *gs, const bool *visible,
+    uint8_t command, bool route[MAP_HEIGHT][MAP_WIDTH], int *x, int *y,
+    Direction *facing, int *first_direction);
+
 /* An idle return clock cannot dispatch at the edge. Guide to a checked
  * passage first when one is already visible and reachable. */
 static bool captive_map_return_prerequisite_route(const GameState *gs, const bool *visible,
@@ -3980,7 +3984,9 @@ static bool captive_map_return_prerequisite_route(const GameState *gs, const boo
         gs->captive_runtime.return_clock.phase != 0u ||
         gs->captive_runtime.special_counter || gs->captive_runtime.navigation_dirty)
         return false;
-    return captive_map_verified_passage_route(gs, visible, route, x, y, facing, first_direction);
+    int direction;
+    return captive_live_guide_interaction_route(gs, visible, 0x28u, route, x, y,
+                                               facing, first_direction ? first_direction : &direction);
 }
 
 /* An idle clock cannot use the return edge. Search the explored frontier
@@ -4083,9 +4089,6 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         cache.found = captive_map_guide == 1u &&
             captive_map_return_prerequisite_route(gs, visible, route, &x, &y,
                                                    &cache.facing, &cache.direction);
-        if (cache.found && captive_map_guide == 1u)
-            cache.found = captive_live_guide_interaction_route(gs, visible, 0x28u,
-                route, &x, &y, &cache.facing, &cache.direction);
         if (captive_map_guide == 2u)
             cache.found = captive_live_guide_interaction_route(gs, visible, 0x28u,
                 route, &x, &y, &cache.facing, &cache.direction);
@@ -32143,9 +32146,6 @@ int main(int argc, char *argv[]) {
                             return_prerequisite = !waypoint && captive_map_guide == 1u &&
                                 captive_map_return_prerequisite_route(&gs, visited, route,
                                     &passage_x, &passage_y, &passage_facing, &first_direction);
-                            if (return_prerequisite)
-                                return_prerequisite = captive_live_guide_interaction_route(&gs, visited,
-                                    0x28u, route, &passage_x, &passage_y, &passage_facing, &first_direction);
                             frontier_found = !waypoint && !return_prerequisite && captive_map_guide == 1u &&
                                 gs.captive_gm_cx == 0u && gs.captive_route_index &&
                                 gs.captive_runtime.return_clock.phase == 0u &&
