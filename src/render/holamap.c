@@ -73,13 +73,14 @@ bool holamap_draw_navigation_icons(uint32_t *framebuffer, int width, int height,
                                        sizeof(buttons) / sizeof(buttons[0]));
 }
 
-bool holamap_draw_dungeon_movement_icons(uint32_t *framebuffer, int width,
+bool holamap_draw_dungeon_control_icons(uint32_t *framebuffer, int width,
                                           int height, const uint32_t *icons) {
     /* The dungeon uses diagonal turn arrows in the top corners. The four
      * cardinal arrows share their source rectangles with the holomap. */
     static const CaptiveIconCopy buttons[] = {
         {193, 65, 65, 0}, {218, 65, 90, 0}, {242, 65, 114, 0},
-        {193, 85, 185, 0}, {242, 85, 234, 0}, {218, 105, 210, 0}
+        {193, 85, 185, 0}, {242, 85, 234, 0}, {218, 105, 210, 0},
+        {265, 105, 161, 0} /* save/load disk */
     };
     return captive_copy_control_icons(framebuffer, width, height, icons, buttons,
                                        sizeof(buttons) / sizeof(buttons[0]));

@@ -20543,7 +20543,7 @@ static void captive_render_dungeon_view(const GameState *gs, const TextureAtlas 
     const Texture *icons = atlas ? gfx_get(&atlas->gfx, atlas->icon_sheet) : NULL;
     if (icons && icons->width == CAPTIVE_ORIGINAL_WIDTH &&
         icons->height == CAPTIVE_ORIGINAL_HEIGHT)
-        holamap_draw_dungeon_movement_icons(pixels, CAPTIVE_ORIGINAL_WIDTH,
+        holamap_draw_dungeon_control_icons(pixels, CAPTIVE_ORIGINAL_WIDTH,
                                            CAPTIVE_ORIGINAL_HEIGHT, icons->pixels);
     int camera_x, camera_y;
     captive_view_display_origin(gs, &camera_x, &camera_y);
