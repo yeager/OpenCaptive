@@ -4903,6 +4903,9 @@ hint active. The native component check covers both cases.
 The native navigation module models CAPPO E1C7/E1ED's fixed-point landing
 motion for states 1 and 4. Each update advances one substep. The completion
 boundary changes state 1 to 2 or state 4 to 0 without advancing the position.
+Window focus loss and minimization preserve the fractional landing and orbit
+ticks. Restoring focus resumes both clocks without advancing them for the
+time spent away.
 The local Unicorn comparison exercises both states, zero distance, partial
 steps and word wrapping. Run it with
 

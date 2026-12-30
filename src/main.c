@@ -512,7 +512,8 @@ static struct {
     CaptiveNavigationLandingMotion motion;
     uint16_t ship_x, ship_y, heading;
     uint64_t last_ms, flight_last_ms;
-    bool flight_running;
+    bool flight_running, suspended;
+    uint8_t frame_fraction, flight_fraction;
 } captive_landing_animation;
 static Holamap captive_reveal_destination;
 static uint64_t captive_reveal_update_ms;
@@ -8977,6 +8978,7 @@ static bool captive_native_begin_land(GameState *gs, Automap *automap_state,
     captive_landing_animation.last_ms = SDL_GetTicks();
     captive_landing_animation.flight_last_ms = captive_native_flight_update_ms;
     captive_landing_animation.flight_running = true;
+    captive_landing_animation.suspended = false;
     gs->mode = STATE_LANDING;
     return true;
 }
@@ -9033,9 +9035,34 @@ static void captive_native_landing_orbit_tick(GameState *gs, uint64_t now) {
     }
 }
 
+/* Preserve both presentation clocks across focus changes, including when
+ * loss and regain arrive in the same event batch. */
+static void captive_landing_clock_suspend(uint64_t now) {
+    if (!captive_landing_animation.active || captive_landing_animation.suspended) return;
+    uint64_t frame = captive_landing_animation.last_ms;
+    uint64_t flight = captive_landing_animation.flight_last_ms;
+    captive_landing_animation.frame_fraction = now >= frame ? (uint8_t)((now - frame) % 14u) : 0u;
+    captive_landing_animation.flight_fraction = captive_navigation_tick_fraction(flight, now);
+    captive_landing_animation.suspended = true;
+}
+
+static void captive_landing_clock_resume(uint64_t now) {
+    if (!captive_landing_animation.active || !captive_landing_animation.suspended) return;
+    uint8_t frame = captive_landing_animation.frame_fraction;
+    captive_landing_animation.last_ms = now >= frame ? now - frame : now;
+    captive_landing_animation.flight_last_ms = captive_navigation_reanchor_ticks(
+        now, captive_landing_animation.flight_fraction);
+    captive_landing_animation.suspended = false;
+}
+
 static void captive_native_landing_frame(GameState *gs, uint64_t now, bool suspended) {
     if (!captive_landing_animation.active) return;
-    if (suspended || now < captive_landing_animation.last_ms) {
+    if (suspended) {
+        captive_landing_clock_suspend(now);
+        return;
+    }
+    captive_landing_clock_resume(now);
+    if (now < captive_landing_animation.last_ms) {
         captive_landing_animation.last_ms = now;
         captive_landing_animation.flight_last_ms = now;
         return;
@@ -11470,9 +11497,24 @@ static bool captive_native_route_check(GameState *gs,
     if (!captive_native_begin_land(gs, automap_state, creatures, puzzles))
         return false;
     CaptiveNavigationLandingMotion initial_motion = captive_landing_animation.motion;
+    captive_landing_animation.last_ms = captive_landing_animation.flight_last_ms = 1000u;
+    captive_native_landing_frame(gs, 1007u, false);
+    captive_landing_clock_suspend(1009u);
+    captive_landing_clock_suspend(5000u);
+    captive_landing_clock_resume(6000u);
+    if (captive_landing_animation.last_ms != 5991u ||
+        captive_landing_animation.flight_last_ms != 5991u) return false;
+    captive_native_landing_frame(gs, 6004u, false);
+    if (memcmp(&initial_motion, &captive_landing_animation.motion, sizeof(initial_motion)) != 0)
+        return false;
+    captive_native_landing_frame(gs, 6005u, false);
+    if (captive_landing_animation.last_ms != 6005u) return false;
+    captive_landing_animation.motion = initial_motion;
+    captive_landing_animation.last_ms = captive_landing_animation.flight_last_ms = 1000u;
     captive_native_landing_frame(gs, 1000u, true);
     if (memcmp(&initial_motion, &captive_landing_animation.motion, sizeof(initial_motion)) != 0)
         return false;
+    captive_landing_clock_resume(1000u);
     CaptiveNavigationFlight expected_orbit = captive_native_flight;
     if (!captive_navigation_flight_update(&expected_orbit,
             captive_transit_tables.direction_thresholds,
@@ -27651,6 +27693,10 @@ int main(int argc, char *argv[]) {
                 event.type == SDL_EVENT_WINDOW_MINIMIZED ||
                 event.type == SDL_EVENT_WINDOW_RESTORED) {
                 uint64_t now = SDL_GetTicks();
+                if (native_navigation_focus_lost || native_navigation_minimized)
+                    captive_landing_clock_suspend(now);
+                else
+                    captive_landing_clock_resume(now);
                 bool navigation_clock = gs.game_type == GAME_CAPTIVE &&
                     !captive_live_session_active && !gs.paused && !captive_disk_dialog.open &&
                     !runtime_popup.open && (gs.mode == STATE_SPACE_FLIGHT ||
