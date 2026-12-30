@@ -20745,6 +20745,22 @@ static void captive_render_dungeon_view(const GameState *gs, const TextureAtlas 
     size_t count = CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT;
     if (hud) memcpy(pixels, hud, count * sizeof(*pixels));
     else memset(pixels, 0, count * sizeof(*pixels));
+    /* A missing atlas or descriptor table otherwise leaves the HUD visible
+     * with an empty viewport. Keep the failure visible in both gameplay and
+     * save previews without drawing an invented dungeon scene. */
+    if (!atlas || !atlas->loaded ||
+        (mode == CAPTIVE_RENDER_ORIGINAL && !captive_cappo_descriptors_ready())) {
+        draw_rect(pixels, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                  CAPTIVE_VIEWPORT_X, CAPTIVE_VIEWPORT_Y,
+                  CAPTIVE_VIEWPORT_WIDTH, CAPTIVE_VIEWPORT_HEIGHT, 0xff181818u);
+        draw_simple_text(pixels, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                         CAPTIVE_VIEWPORT_X + 12, CAPTIVE_VIEWPORT_Y + 43,
+                         _("GRAPHICS UNAVAILABLE"), 0xffffff44u, 1);
+        draw_simple_text(pixels, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                         CAPTIVE_VIEWPORT_X + 24, CAPTIVE_VIEWPORT_Y + 55,
+                         _("CHECK DATA FILES"), 0xffccccccu, 1);
+        return;
+    }
     const Texture *icons = atlas ? gfx_get(&atlas->gfx, atlas->icon_sheet) : NULL;
     if (icons && icons->width == CAPTIVE_ORIGINAL_WIDTH &&
         icons->height == CAPTIVE_ORIGINAL_HEIGHT) {
@@ -20797,6 +20813,11 @@ static bool captive_check_panel_backdrop(const GameState *gs, const TextureAtlas
     captive_render_dungeon_view(gs, atlas, hud, mode, first);
     captive_render_dungeon_view(turned, atlas, hud, mode, second);
     bool changed = memcmp(first, second, sizeof(first)) != 0;
+    /* Missing resources must replace stale viewport pixels deterministically. */
+    captive_render_dungeon_view(gs, NULL, hud, mode, first);
+    captive_render_dungeon_view(turned, NULL, hud, mode, second);
+    changed = changed && memcmp(first, second, sizeof(first)) == 0 &&
+        first[CAPTIVE_VIEWPORT_Y * CAPTIVE_ORIGINAL_WIDTH + CAPTIVE_VIEWPORT_X] == 0xff181818u;
     free(turned);
     return changed;
 }
