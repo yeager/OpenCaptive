@@ -118,7 +118,21 @@ int main(void) {
     assert(!save_replace_file(temporary_path, destination));
     checkpoint = fopen(destination, "rb");
     assert(checkpoint && fgetc(checkpoint) == 'B' && fclose(checkpoint) == 0);
-    assert(remove(destination) == 0 && rmdir(directory) == 0);
+    uint32_t pixel = 0xff123456u;
+    assert(unlink(destination) == 0);
+    assert(mkfifo(destination, 0600) == 0);
+    assert(!save_game_write_thumbnail(destination, &pixel, 1, 1));
+    struct stat info;
+    assert(lstat(destination, &info) == 0 && S_ISFIFO(info.st_mode));
+    assert(unlink(destination) == 0);
+    checkpoint = fopen(temporary_path, "wb");
+    assert(checkpoint && fputc('C', checkpoint) == 'C' && fclose(checkpoint) == 0);
+    assert(symlink("temporary", destination) == 0);
+    assert(!save_game_write_thumbnail(destination, &pixel, 1, 1));
+    assert(lstat(destination, &info) == 0 && S_ISLNK(info.st_mode));
+    checkpoint = fopen(temporary_path, "rb");
+    assert(checkpoint && fgetc(checkpoint) == 'C' && fclose(checkpoint) == 0);
+    assert(remove(destination) == 0 && remove(temporary_path) == 0 && rmdir(directory) == 0);
 #endif
     assert(!save_file_sync(NULL));
     FILE *temporary_stream = tmpfile();

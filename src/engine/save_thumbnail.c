@@ -48,6 +48,33 @@ static bool thumbnail_payload_valid(FILE *f, long end) {
     return save_checksum_at_end(f, end - SAVE_THUMB_BLOCK_SIZE);
 }
 
+/* Updating a preview must never block on a pipe or follow a slot symlink. */
+static FILE *thumbnail_open_regular(const char *path) {
+#ifdef _WIN32
+    DWORD attributes = GetFileAttributesA(path);
+    if (attributes == INVALID_FILE_ATTRIBUTES ||
+        (attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)))
+        return NULL;
+    return fopen(path, "rb");
+#else
+    struct stat info;
+    if (lstat(path, &info) != 0 || !S_ISREG(info.st_mode)) return NULL;
+    int flags = O_RDONLY | O_NONBLOCK;
+#ifdef O_NOFOLLOW
+    flags |= O_NOFOLLOW;
+#endif
+    int fd = open(path, flags);
+    if (fd < 0) return NULL;
+    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode)) {
+        close(fd);
+        return NULL;
+    }
+    FILE *stream = fdopen(fd, "rb");
+    if (!stream) close(fd);
+    return stream;
+#endif
+}
+
 bool save_thumbnail_write_stream(FILE *stream, const uint32_t *framebuffer,
                                  int fb_width, int fb_height) {
     if (!stream || !framebuffer || fb_width <= 0 || fb_height <= 0) return false;
@@ -67,7 +94,7 @@ bool save_game_write_thumbnail(const char *path, const uint32_t *framebuffer,
                                int fb_width, int fb_height) {
     if (!path || !framebuffer || fb_width <= 0 || fb_height <= 0) return false;
 
-    FILE *f = fopen(path, "rb");
+    FILE *f = thumbnail_open_regular(path);
     if (!f) return false;
     if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return false; }
     long file_end = ftell(f);
