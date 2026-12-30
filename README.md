@@ -355,6 +355,16 @@ For a local native-flow check, pass the game-data directory and build directory
 to `tools/verify_captive_local_flow.py`. Use `--timeout 600` for slower builds.
 The timeout applies to each process and its failure stage is included in the report.
 
+To run the native flow with address and undefined-behavior sanitizers as
+well, provide the local Captive directory:
+
+```bash
+sh tools/verify_captive_sanitizers.sh --local-data /path/to/captive
+```
+
+This optional check can take substantially longer than the release build.
+It uses isolated temporary saves and does not upload game data.
+
 ## Running
 
 For the repeatable Captive DOSBox-X startup and troubleshooting procedure, see

@@ -2,6 +2,15 @@
 # Build isolated native rendering, navigation and save tests with sanitizers.
 set -eu
 
+if [ "$#" -ne 0 ] && { [ "$#" -ne 2 ] || [ "$1" != "--local-data" ]; }; then
+    echo "Usage: $0 [--local-data LOCAL_CAPTIVE_DIRECTORY]" >&2
+    exit 2
+fi
+if [ "$#" -eq 2 ] && [ ! -d "$2" ]; then
+    echo "Local Captive directory not found" >&2
+    exit 2
+fi
+
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 build=$(mktemp -d "${TMPDIR:-/tmp}/opencaptive-sanitizers.XXXXXX")
 cleanup() {
@@ -20,3 +29,11 @@ cmake --build "$build" --target test_holamap test_viewport test_save_load \
 UBSAN_OPTIONS=halt_on_error=1 ASAN_OPTIONS=detect_leaks=0 \
     ctest --test-dir "$build" -R '^(holamap|viewport|save_load|captive_dungeon_runtime|renderer_map|custom_features)$' \
     --output-on-failure
+
+# Original media is optional and remains on the local machine. The live flow
+# exercises the instrumented executable in isolated save profiles.
+if [ "$#" -eq 2 ]; then
+    cmake --build "$build" --target opencaptive --parallel 8
+    UBSAN_OPTIONS=halt_on_error=1 ASAN_OPTIONS=detect_leaks=0 \
+        python3 "$root/tools/verify_captive_local_flow.py" "$2" "$build" --timeout 360
+fi
