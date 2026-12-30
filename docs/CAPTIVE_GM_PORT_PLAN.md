@@ -4708,3 +4708,10 @@ The dungeon movement pad is hidden while the map is open so its buttons
 do not cover waypoint targets. Opening the map also releases a held pad
 control. The map and pause buttons remain available. The native flow check
 covers pad availability across the map toggle.
+
+### Save dialog file identity
+
+The save dialog checks a SHA-256 digest alongside the path, size and
+modification time before accepting an existing slot. Replacements with
+unchanged metadata require a fresh selection or overwrite confirmation.
+An unreadable existing file cannot pass the identity check.

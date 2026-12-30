@@ -2732,8 +2732,10 @@ static struct {
     CaptiveSaveSummary summary;
     SDL_DateTime modified;
     bool fingerprint_present;
+    bool fingerprint_digest_valid;
     Uint64 fingerprint_size;
     SDL_Time fingerprint_modified;
+    uint8_t fingerprint_digest[32];
     char fingerprint_path[SAVE_DIRECTORY_MAX + 64];
     int slot;
     uint32_t thumbnail[SAVE_THUMB_PIXELS];
@@ -19035,14 +19037,36 @@ static bool captive_disk_fingerprint(int slot, char *path, size_t capacity,
         SDL_GetPathInfo(path, info) && info->type != SDL_PATHTYPE_NONE;
 }
 
+/* Save files can have identical sizes and timestamps after a replacement.
+ * Include their contents in the identity shown to the player. */
+static bool captive_disk_file_digest(const char *path, uint8_t digest[32]) {
+    FILE *file = fopen(path, "rb");
+    if (!file) return false;
+    SHA256Context hash;
+    sha256_init(&hash);
+    uint8_t buffer[8192];
+    size_t count;
+    while ((count = fread(buffer, 1, sizeof(buffer), file)) != 0u)
+        sha256_update(&hash, buffer, count);
+    bool ok = !ferror(file);
+    if (fclose(file) != 0) ok = false;
+    if (ok) sha256_final(&hash, digest);
+    return ok;
+}
+
 static bool captive_disk_selection_unchanged(void) {
     char path[SAVE_DIRECTORY_MAX + 64];
     SDL_PathInfo info;
     bool present = captive_disk_fingerprint(captive_disk_dialog.slot, path, sizeof(path), &info);
-    return present == captive_disk_dialog.fingerprint_present &&
-        (!present || (strcmp(path, captive_disk_dialog.fingerprint_path) == 0 &&
-         info.size == captive_disk_dialog.fingerprint_size &&
-         info.modify_time == captive_disk_dialog.fingerprint_modified));
+    if (present != captive_disk_dialog.fingerprint_present) return false;
+    if (!present) return true;
+    uint8_t digest[32];
+    return captive_disk_dialog.fingerprint_digest_valid &&
+        strcmp(path, captive_disk_dialog.fingerprint_path) == 0 &&
+        info.size == captive_disk_dialog.fingerprint_size &&
+        info.modify_time == captive_disk_dialog.fingerprint_modified &&
+        captive_disk_file_digest(path, digest) &&
+        memcmp(digest, captive_disk_dialog.fingerprint_digest, sizeof(digest)) == 0;
 }
 
 static void captive_disk_select_slot(int slot) {
@@ -19059,9 +19083,12 @@ static void captive_disk_select_slot(int slot) {
     captive_disk_dialog.fingerprint_present = captive_disk_fingerprint(
         slot, captive_disk_dialog.fingerprint_path,
         sizeof(captive_disk_dialog.fingerprint_path), &fingerprint);
+    captive_disk_dialog.fingerprint_digest_valid = false;
     if (captive_disk_dialog.fingerprint_present) {
         captive_disk_dialog.fingerprint_size = fingerprint.size;
         captive_disk_dialog.fingerprint_modified = fingerprint.modify_time;
+        captive_disk_dialog.fingerprint_digest_valid = captive_disk_file_digest(
+            captive_disk_dialog.fingerprint_path, captive_disk_dialog.fingerprint_digest);
     }
     char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
     if (slot >= 0) snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", slot);
@@ -24433,8 +24460,8 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 548u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 548u && captive_disk_dialog.confirm_overwrite) {
-                /* Simulate a changed file identity after the first prompt. */
-                captive_disk_dialog.fingerprint_size ^= 1u;
+                /* Simulate changed contents with the same size and timestamp. */
+                captive_disk_dialog.fingerprint_digest[0] ^= 1u;
                 const SDL_Keycode keys[] = {SDLK_RETURN};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 549u;
