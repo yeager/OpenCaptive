@@ -1301,7 +1301,12 @@ static void test_authentic_scale6_point_callbacks(void) {
     rgba[source_pixel + 0U] = 0x44;
     rgba[source_pixel + 1U] = 0x88;
     rgba[source_pixel + 2U] = 0xCC;
+    size_t edge_source = (111U * DOS_VGA_FRAME_WIDTH + 122U) * 4U;
+    rgba[edge_source] = 0x44;
+    rgba[edge_source + 1U] = 0x88;
+    rgba[edge_source + 2U] = 0xCC;
     points.set_a[0] = (CaptiveNavigationPoint){256, 0};
+    points.set_a[1] = (CaptiveNavigationPoint){4608, 0};
     points.set_b[0] = (CaptiveNavigationPoint){512, 0};
 
     holamap_init(&hm, 1);
@@ -1314,10 +1319,14 @@ static void test_authentic_scale6_point_callbacks(void) {
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH,
                    DOS_VGA_FRAME_HEIGHT);
     assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 105U] != 0xFF4488CCU);
-    /* Set A uses D338's center/left/upper-left pixels at scale 6. */
+    /* D338 draws all four pixels, including the final fall-through. */
     assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 108U] == 0xFF4488CCU);
     assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 107U] == 0xFF4488CCU);
     assert(framebuffer[110U * DOS_VGA_FRAME_WIDTH + 107U] == 0xFF4488CCU);
+    assert(framebuffer[110U * DOS_VGA_FRAME_WIDTH + 108U] == 0xFF4488CCU);
+    /* An origin just outside the right edge still contributes its left column. */
+    assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 175U] == 0xFF4488CCU);
+    assert(framebuffer[110U * DOS_VGA_FRAME_WIDTH + 175U] == 0xFF4488CCU);
     /* Set B uses the one-pixel D34C callback at the same scale. */
     assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 112U] == 0xFF4488CCU);
 

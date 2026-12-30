@@ -1637,15 +1637,18 @@ open for seed 22 route 23 and seed 30 route 8.
 
 ### Navigation work-window redraw
 
-CAPPO clears the map work window before drawing the current grid and points.
-The native compositor now clears stale colored pixels on a changed view and
+The native compositor clears stale colored pixels on changed views and
 restores the fixed cursor overlay. The original drawing sequence clears C442
 before the A pass and sets it to FF afterward. At scale 5, D3C7 enters D710
 with BX=10 and skips the label during that pass. The native renderer no longer
 draws the spurious fixed label. The centered scale-5 map window matches a
 same-session VGA capture pixel for pixel in both zoom directions. The style
-verifier now requires this comparison to pass. Other positions and the full
-campaign remain separate verification requirements.
+verifier now requires this comparison to pass. At scale 6, D338 draws a full
+2×2 square, including the final fall-through pixel. The renderer also accepts
+origins just beyond the visible right edge when their square overlaps it.
+The centered scale-6 capture retains underlying opening pixels and now matches
+in both zoom directions. Other positions and the full campaign remain separate
+verification requirements.
 
 ### Navigation button graphics
 

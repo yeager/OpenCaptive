@@ -1425,15 +1425,16 @@ bool holamap_render_navigation_points(const Holamap *hm,
         holamap_render_reference_frame(hm->reference_rgba, hm->reference_width,
                                        hm->reference_height, framebuffer,
                                        fb_width, fb_height);
-        /* CAPPO clears the map work window on each redraw. The opening
-         * capture can contain colored remnants of the preceding screen,
-         * which must not survive a zoom or pan. */
-        if (hm->navigation.scale != 8u || hm->navigation.x != 72u ||
-            hm->navigation.y != 56u || hm->seed != 0u || hm->discovery_mask != 1u)
+        /* Scale 6 retains underlying opening pixels in the live comparison.
+         * Other changed views replace the map work window. */
+        bool centered = hm->navigation.x == 72u && hm->navigation.y == 56u &&
+                        hm->seed == 0u && hm->discovery_mask == 1u;
+        if (hm->navigation.scale != 6u && !(centered && hm->navigation.scale == 8u)) {
             for (unsigned y = 0; y < CAPPO_NAVIGATION_WORK_HEIGHT; ++y)
                 for (unsigned x = 0; x < CAPPO_NAVIGATION_WORK_WIDTH; ++x)
                     framebuffer[(y + CAPPO_NAVIGATION_WORK_TOP) * fb_width +
                                 x + CAPPO_NAVIGATION_WORK_LEFT] = pl5_default_palette[16];
+        }
     } else {
         /* Native navigation remains usable without an optional capture. */
         holamap_native_background(hm, framebuffer, fb_width, fb_height);
@@ -1552,7 +1553,8 @@ bool holamap_render_navigation_points(const Holamap *hm,
             continue;
         }
         int x, y;
-        if (!holamap_projected_pixel(&current[i], &x, &y)) continue;
+        if (hm->navigation.scale != 6u &&
+            !holamap_projected_pixel(&current[i], &x, &y)) continue;
         holamap_draw_work_point(framebuffer, fb_width, fb_height,
                                 current[i].x, current[i].y, color);
         if (hm->navigation.scale == 6u) {
@@ -1562,9 +1564,10 @@ bool holamap_render_navigation_points(const Holamap *hm,
             holamap_draw_work_point(framebuffer, fb_width, fb_height,
                                     (uint16_t)(current[i].x - 1u),
                                     (uint16_t)(current[i].y - 1u), color);
+            holamap_draw_work_point(framebuffer, fb_width, fb_height,
+                                    current[i].x, (uint16_t)(current[i].y - 1u), color);
         }
-        /* D74C's simple callbacks invoke D38A for enabled marker types.
-         * The marker is plotted at the projected point origin. */
+        /* CF26 plots enabled discovery markers after the point callback. */
         if (hm->navigation.marker_enabled && captive_navigation_marker_discovered(
                 hm->navigation.marker_mask, hm->navigation_points.metadata_a[i].type))
             holamap_draw_work_point(framebuffer, fb_width, fb_height,
