@@ -3717,7 +3717,7 @@ static const char *captive_waypoint_hint_step(const GameState *gs, const bool *v
         unsigned generation;
         int x, y, target_x, target_y, direction;
         Direction facing;
-        bool found, passage, probe, computer, blocked_retry;
+        bool found, passage, probe, computer, blocked_retry, powered;
     } cache;
     /* A moving occupant can invalidate the next step before the normal
      * refresh. Retry once per simulation tick to find an alternate corridor. */
@@ -3726,7 +3726,9 @@ static const char *captive_waypoint_hint_step(const GameState *gs, const bool *v
         (captive_map_step(gs, cache.direction) == CAPTIVE_MAP_STEP_BLOCKED ||
          captive_waypoint_actor_blocks(gs, cache.direction)) &&
         (!cache.blocked_retry || cache.blocked_retry_tick != gs->tick);
-    if (cache.state != gs || cache.visible != visible || (uint32_t)(gs->tick - cache.tick) >= 8u ||
+    bool powered = game_state_captive_party_has_power(gs);
+    if (cache.state != gs || cache.visible != visible || cache.powered != powered ||
+        (uint32_t)(gs->tick - cache.tick) >= 8u ||
         cache.generation != captive_map_guide_generation || cache.x != gs->party_x ||
         cache.y != gs->party_y || cache.target_x != captive_waypoint_x ||
         cache.target_y != captive_waypoint_y || retry_blocked) {
@@ -3740,6 +3742,7 @@ static const char *captive_waypoint_hint_step(const GameState *gs, const bool *v
         cache.found = kind != CAPTIVE_WAYPOINT_NONE;
         cache.state = gs; cache.visible = visible; cache.tick = gs->tick;
         cache.generation = captive_map_guide_generation;
+        cache.powered = powered;
         cache.x = gs->party_x; cache.y = gs->party_y;
         cache.target_x = captive_waypoint_x; cache.target_y = captive_waypoint_y;
         cache.blocked_retry = retry_blocked;
@@ -4071,7 +4074,7 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         int x, y, direction;
         Direction facing;
         unsigned destination_kind;
-        bool found, blocked_retry;
+        bool found, blocked_retry, powered;
     } cache;
     /* A live passage or occupant can invalidate the next step before the
      * periodic refresh. Replan immediately when the cached step is blocked. */
@@ -4079,7 +4082,9 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         (captive_map_step(gs, cache.direction) == CAPTIVE_MAP_STEP_BLOCKED ||
          captive_waypoint_actor_blocks(gs, cache.direction)) &&
         (!cache.blocked_retry || cache.blocked_retry_tick != gs->tick);
-    if (blocked_step || cache.state != gs || cache.visible != visible || cache.guide != captive_map_guide ||
+    bool powered = game_state_captive_party_has_power(gs);
+    if (blocked_step || cache.state != gs || cache.visible != visible || cache.powered != powered ||
+        cache.guide != captive_map_guide ||
         cache.generation != captive_map_guide_generation || cache.x != gs->party_x ||
         cache.y != gs->party_y || cache.phase != gs->captive_runtime.return_clock.phase ||
         cache.dirty != gs->captive_runtime.navigation_dirty ||
@@ -4136,6 +4141,7 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         }
         cache.state = gs; cache.visible = visible; cache.tick = gs->tick;
         cache.generation = captive_map_guide_generation; cache.guide = captive_map_guide;
+        cache.powered = powered;
         cache.x = gs->party_x; cache.y = gs->party_y;
         cache.phase = gs->captive_runtime.return_clock.phase;
         cache.dirty = gs->captive_runtime.navigation_dirty;
@@ -12791,6 +12797,19 @@ static bool captive_check_frontier_guide(const GameState *gs) {
     int step = -1, obstacle = -1, interaction = -1;
     bool ok = captive_native_guide_hint(probe, visible, &step, &obstacle, &interaction) &&
         step == DIR_EAST && obstacle < 0 && interaction < 0;
+    /* Restoring power can happen without advancing the simulation tick.
+     * A previously blocked guide must immediately offer the route again. */
+    Droid saved_droids[4];
+    memcpy(saved_droids, probe->droids, sizeof(saved_droids));
+    for (unsigned i = 0; i < 4u; ++i) {
+        probe->droids[i].energy = 0;
+        probe->droids[i].captive_energy_fraction = 0;
+    }
+    (void)captive_native_guide_hint(probe, visible, &step, &obstacle, &interaction);
+    ok = ok && !game_state_captive_party_has_power(probe) && step < 0;
+    memcpy(probe->droids, saved_droids, sizeof(saved_droids));
+    ok = ok && captive_native_guide_hint(probe, visible, &step, &obstacle, &interaction) &&
+        step == DIR_EAST;
     captive_map_guide = 3u;
     ++captive_map_guide_generation;
     ok = ok && captive_native_guide_hint(probe, visible, &step, &obstacle, &interaction) &&

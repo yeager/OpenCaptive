@@ -63,6 +63,8 @@ selected droid. Use number keys 1–4 to select a droid and F1–F4 for inventor
 If the party runs out of power while the map is open, the footer shows the
 recovery hint. Click it to select an available battery in the droid inventory.
 The selected waypoint remains active after the battery interaction.
+Once power is restored, the dungeon guide recalculates the route immediately,
+even if the simulation has not advanced to the next tick.
 The disk icon remains available while a dungeon computer is open. Right-click
 to choose a save slot or left-click to choose a load slot. Cancelling the
 disk dialog keeps the computer open. Loading restores the saved game view.
