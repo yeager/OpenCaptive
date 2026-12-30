@@ -350,15 +350,24 @@ static bool map_route_search(const GameState *gs, const bool *visible,
         for (int d = 0; d < 4; ++d) {
             int x = probe->party_x + dx[d], y = probe->party_y + dy[d];
             if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
-                (visible && !visible[y * MAP_WIDTH + x]) ||
-                (occupied && occupied[y * MAP_WIDTH + x])) continue;
+                (visible && !visible[y * MAP_WIDTH + x])) continue;
+            /* A previous linked step or door may have cleared this marker
+             * in this branch even while the actor list retains its record. */
+            if (occupied && occupied[y * MAP_WIDTH + x] &&
+                (!gs->captive_runtime_active ||
+                 !(gs->levels[0].cells[y][x].flags & 0x80u) ||
+                 (probe->levels[0].cells[y][x].flags & 0x80u))) continue;
             if (!game_state_can_move_party(probe, dx[d], dy[d]) &&
                 !game_state_can_enter_after_opening_door(probe, dx[d], dy[d]) &&
                 !captive_iris_can_open_for_step(probe, dx[d], dy[d])) continue;
             int ex, ey;
             game_state_captive_step_endpoint(probe, x, y, &ex, &ey);
             int next = ey * MAP_WIDTH + ex;
-            if (occupied && occupied[next]) continue;
+            /* A native linked step clears the arrival cell's marker as part
+             * of the transition. The entry still has to be unoccupied.
+             * Legacy movement checks both endpoints. */
+            if (occupied && occupied[next] &&
+                (!gs->captive_runtime_active || next == y * MAP_WIDTH + x)) continue;
             /* An explicitly selected waypoint may name a passage entrance.
              * A setup or return destination requires the actual party position
              * to match, so continue searching after a linked step for those. */

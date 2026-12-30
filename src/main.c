@@ -3499,13 +3499,18 @@ static int captive_adjacent_carving_direction(const GameState *gs) {
 static void captive_route_occupied(const GameState *gs, const bool *visible,
                                     bool occupied[MAP_WIDTH * MAP_HEIGHT]) {
     memset(occupied, 0, sizeof(bool) * MAP_WIDTH * MAP_HEIGHT);
-    if (!gs) return;
+    if (!gs || gs->current_level < 0 || gs->current_level >= gs->num_levels ||
+        gs->current_level >= MAX_LEVELS) return;
     int count = creatures.num_creatures < MAX_CREATURES ? creatures.num_creatures : MAX_CREATURES;
     for (int i = 0; i < count; ++i) {
         const Creature *c = &creatures.creatures[i];
         if (!c->active || c->level != gs->current_level || c->x < 0 ||
             c->x >= MAP_WIDTH || c->y < 0 || c->y >= MAP_HEIGHT) continue;
         int at = c->y * MAP_WIDTH + c->x;
+        /* Native movement uses the live map marker, which can differ from
+         * the retained actor record after a map transition. */
+        if (gs->captive_runtime_active &&
+            !(gs->levels[gs->current_level].cells[c->y][c->x].flags & 0x80u)) continue;
         if (!visible || visible[at]) occupied[at] = true;
     }
 }
@@ -3647,9 +3652,12 @@ static CaptiveWaypointRoute captive_selected_live_waypoint_route(const GameState
 
 static bool captive_waypoint_actor_blocks(const GameState *gs, int direction) {
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
-    if (!gs || direction < 0 || direction >= 4) return false;
+    if (!gs || direction < 0 || direction >= 4 || gs->current_level < 0 ||
+        gs->current_level >= gs->num_levels || gs->current_level >= MAX_LEVELS) return false;
     int x = gs->party_x + dx[direction], y = gs->party_y + dy[direction], ex, ey;
     if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return false;
+    if (gs->captive_runtime_active)
+        return (gs->levels[gs->current_level].cells[y][x].flags & 0x80u) != 0u;
     game_state_captive_step_endpoint(gs, x, y, &ex, &ey);
     return combat_cell_occupied(&creatures, gs->current_level, x, y) ||
         combat_cell_occupied(&creatures, gs->current_level, ex, ey);
@@ -3897,6 +3905,7 @@ static bool captive_check_waypoint_obstacle(const GameState *gs) {
         ok = ok && direction == DIR_EAST;
         creatures.num_creatures = 1;
         creatures.creatures[0] = (Creature){.active = true, .level = 0, .x = 11, .y = 10};
+        probe->levels[0].cells[10][11].flags |= 0x80u;
         direction = -1;
         (void)captive_waypoint_hint_step(probe, visible, &direction, NULL);
         ok = ok && direction == DIR_SOUTH;
@@ -4270,8 +4279,10 @@ static bool captive_check_native_guide_click(const GameState *gs) {
                 creatures.num_creatures = 1;
                 creatures.creatures[0] = (Creature){.active = true, .level = 0,
                     .x = mx, .y = my};
+                middle->flags |= 0x80u;
                 bool blocked = captive_native_guide_click_key(probe, NULL, 100, 190) == SDLK_UNKNOWN &&
                     captive_native_guide_click_key(probe, NULL, 100, 190) == SDLK_UNKNOWN;
+                middle->flags &= (uint8_t)~0x80u;
                 creatures = saved_actors;
                 ++captive_map_guide_generation;
                 if (!blocked || captive_native_guide_click_key(probe, NULL, 100, 190) != SDLK_W)

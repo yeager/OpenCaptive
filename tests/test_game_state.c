@@ -4959,10 +4959,25 @@ static void test_map_route_link_landing(void) {
     assert(captive_map_waypoint_route_length(gs, visible, 1, 1, route, &first, &steps));
     assert(steps == 0u && first == -1);
 
-    /* A moving occupant at a link's exit blocks the whole step. */
+    /* A native link clears the arrival marker even if an actor record remains.
+     * The guide must follow the same transition as the live movement handler. */
     bool occupied[MAP_WIDTH * MAP_HEIGHT] = {false};
     occupied[MAP_WIDTH + 5] = true;
+    gs->levels[0].cells[1][5].flags |= 0x80u;
+    assert(captive_map_waypoint_route_avoiding(gs, visible, occupied, 6, 1, route, &first));
+    assert(first == DIR_EAST && route[1][5] && route[1][6]);
+    GameState *linked = malloc(sizeof(*linked));
+    assert(linked);
+    *linked = *gs;
+    assert(game_state_move_party(linked, 1, 0));
+    assert(linked->party_x == 5 && linked->party_y == 1);
+    assert(linked->levels[0].cells[1][5].flags & 0x80u);
+    free(linked);
+    gs->levels[0].cells[1][5].flags &= (uint8_t)~0x80u;
+    /* A marked entrance still blocks the step before the link runs. */
+    gs->levels[0].cells[1][2].flags |= 0x80u;
     assert(!captive_map_waypoint_route_avoiding(gs, visible, occupied, 6, 1, route, &first));
+    gs->levels[0].cells[1][2].flags &= (uint8_t)~0x80u;
     occupied[MAP_WIDTH + 5] = false;
     assert(captive_map_waypoint_route_avoiding(gs, visible, occupied, 6, 1, route, &first));
     assert(first == DIR_EAST);

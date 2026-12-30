@@ -1746,3 +1746,8 @@ A setup or return target on the entrance is reached only if the search can
 subsequently stand there. Explicit map waypoints can still identify a
 passage entrance. The route test covers a link consumed before stepping
 back onto its entrance.
+
+Native route guidance now follows the live marker rather than a retained
+actor position. A linked step can clear its arrival marker, while a marked
+entrance still blocks entry. The route test compares the linked arrival with
+the live movement handler.
