@@ -187,7 +187,7 @@ class FlowEnvironmentTests(unittest.TestCase):
                 "Native landing password interaction verified\n"
                 "Native landing password records verified: 2\n"
                 "Native touch pause and resume verified\n"
-                "Native touch interaction and pickup verified\n"
+                "Native center-button interaction and pickup verified\n"
                 "Native touch droid panel and return verified\n"
                 "Native ten-cycle navigation reset and save continuity verified\n")
 
