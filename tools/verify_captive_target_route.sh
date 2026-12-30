@@ -2108,7 +2108,7 @@ PY
                         send_live_scan "$scan"
                         land_state_line=$(python3 tools/check_captive_navigation_phase.py \
                             "$tmp_dir/out/MEMDUMP.BIN")
-                        if "$build_dir/captive_map_dump" --dungeon-handoff-at \
+                        if "$build_dir/captive_map_dump" --dungeon-snapshot-at \
                             "$tmp_dir/out/MEMDUMP.BIN" "$navigation_ds" \
                             > "$tmp_dir/landed-map.txt" 2>/dev/null; then
                             map_summary=$(sed -n '1p' "$tmp_dir/landed-map.txt")
@@ -2135,7 +2135,7 @@ PY
                         land_state_line=$(python3 tools/check_captive_navigation_phase.py \
                             "$tmp_dir/out/MEMDUMP.BIN")
                         echo "After mouse command $command: $land_state_line"
-                        if "$build_dir/captive_map_dump" --dungeon-handoff-at \
+                        if "$build_dir/captive_map_dump" --dungeon-snapshot-at \
                             "$tmp_dir/out/MEMDUMP.BIN" "$navigation_ds" \
                             > "$tmp_dir/landed-map.txt" 2>/dev/null; then
                             sed -n '1p' "$tmp_dir/landed-map.txt"

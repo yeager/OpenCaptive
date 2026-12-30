@@ -1751,3 +1751,17 @@ Native route guidance now follows the live marker rather than a retained
 actor position. A linked step can clear its arrival marker, while a marked
 entrance still blocks entry. The route test compares the linked arrival with
 the live movement handler.
+
+### Observing movement after landing
+
+`captive_map_dump --dungeon-snapshot-at DUMP DS` reports the player and
+facing from a live dungeon signature. It does not authenticate a fresh GM
+handoff. Use `--dungeon-handoff-at` for the initial generated map and
+coordinate checks.
+
+The local read-only CAPPO probe with scans 48, 48, 50 reached (23,20)
+after the second scan, from the verified entry (23,18). Some intermediate
+captures did not pass the conservative snapshot signature. Those captures
+remain unverified, and this probe does not establish a complete dungeon
+walk or return route. The landed scan and mouse probes now use the live
+snapshot decoder for reporting.

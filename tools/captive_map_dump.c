@@ -83,24 +83,27 @@ int main(int argc, char **argv) {
         return compare_gm_map(argc, argv);
     bool raw_window = argc == 4 &&
         strcmp(argv[1], "--raw-window") == 0;
+    bool snapshot = argc == 4 &&
+        strcmp(argv[1], "--dungeon-snapshot-at") == 0;
     bool relocated_handoff = argc == 4 &&
         strcmp(argv[1], "--dungeon-handoff-at") == 0;
     bool dungeon_handoff = relocated_handoff || (argc == 3 &&
         strcmp(argv[1], "--dungeon-handoff") == 0);
-    if ((!dungeon_handoff && !raw_window && (argc < 2 || argc > 4)) ||
+    if ((!dungeon_handoff && !raw_window && !snapshot && (argc < 2 || argc > 4)) ||
         (dungeon_handoff && argc != 3 && !relocated_handoff)) {
         fprintf(stderr, "usage: %s MEMDUMP.BIN [DS-segment-hex] "
                 "[source-bank-segment-hex]\n"
                 "       %s --raw-window MEMDUMP.BIN DS-segment-hex\n"
+                "       %s --dungeon-snapshot-at MEMDUMP.BIN DS-segment-hex\n"
                 "       %s --dungeon-handoff MEMDUMP.BIN\n"
                 "       %s --dungeon-handoff-at MEMDUMP.BIN DS-segment-hex\n",
-                argv[0], argv[0], argv[0], argv[0]);
+                argv[0], argv[0], argv[0], argv[0], argv[0]);
         return 2;
     }
     uint16_t ds = 0x0E3F;
-    if (raw_window || relocated_handoff || (!dungeon_handoff && argc >= 3)) {
+    if (raw_window || snapshot || relocated_handoff || (!dungeon_handoff && argc >= 3)) {
         char *end = NULL;
-        const char *segment = raw_window || relocated_handoff ? argv[3] : argv[2];
+        const char *segment = raw_window || snapshot || relocated_handoff ? argv[3] : argv[2];
         unsigned long value = strtoul(segment, &end, 16);
         if (!end || *end || value > 0xFFFFUL) {
             fprintf(stderr, "invalid DS segment: %s\n", segment);
@@ -109,7 +112,7 @@ int main(int argc, char **argv) {
         ds = (uint16_t)value;
     }
     uint16_t source_bank_segment = 0x0824;
-    if (!dungeon_handoff && !raw_window && argc >= 4) {
+    if (!dungeon_handoff && !raw_window && !snapshot && argc >= 4) {
         char *end = NULL;
         unsigned long value = strtoul(argv[3], &end, 16);
         if (!end || *end || value > 0xFFFFUL) {
@@ -124,7 +127,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "out of memory\n");
         return 1;
     }
-    const char *dump_path = dungeon_handoff || raw_window ? argv[2] : argv[1];
+    const char *dump_path = dungeon_handoff || raw_window || snapshot ? argv[2] : argv[1];
     if (!read_file(dump_path, memory, 0x100000u)) {
         fprintf(stderr, "could not read complete 1 MiB dump %s: %s\n",
                 dump_path, errno ? strerror(errno) : "short file");
@@ -134,7 +137,9 @@ int main(int argc, char **argv) {
 
     CaptiveDosMapState state;
     CaptiveDosGmParams params;
-    bool map_valid = dungeon_handoff
+    bool map_valid = snapshot
+        ? captive_dos_dungeon_snapshot_decode(memory, 0x100000u, ds, &state)
+        : dungeon_handoff
         ? captive_dos_dungeon_handoff_decode_at(memory, 0x100000u, ds,
                                                 &state, &params)
         : captive_dos_map_decode(memory, 0x100000u, ds, &state);
@@ -220,7 +225,7 @@ int main(int argc, char **argv) {
     if (dungeon_handoff)
         printf("GM handoff ax=%u bx=%u cx=%u dx=%u iris-records=%u\n",
                params.ax, params.bx, params.cx, params.dx, iris_records);
-    if (dungeon_handoff) {
+    if (dungeon_handoff || snapshot) {
         free(memory);
         return 0;
     }
