@@ -20605,7 +20605,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             captive_show_notice(_("Face the door and press Enter, or click it to open."), 0xFFFFFF44);
         } else if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
                    captive_iris_is_locked(cell) && lvl->cells[ny][nx].captive_iris_index) {
-            captive_show_notice(_("Click the iris corners to enter its sequence."), 0xFFFFFF44);
+            captive_show_notice(_("Click iris corners or use Alt+1-4."), 0xFFFFFF44);
         } else if (cell == CELL_DOOR_LOCKED) {
             sfx_play(&sfx, SFX_DOOR_LOCKED);
         } else if (gs->game_type == GAME_CAPTIVE && !captive_live_session_active &&
@@ -20729,7 +20729,7 @@ static bool captive_check_passage_feedback(const GameState *original) {
             probe->move_cooldown = 0u;
             game_handle_input(probe, &input, NULL);
             ok = probe->party_x == original->party_x && probe->party_y == original->party_y &&
-                 strcmp(captive_save_notice, _("Click the iris corners to enter its sequence.")) == 0;
+                 strcmp(captive_save_notice, _("Click iris corners or use Alt+1-4.")) == 0;
         }
     }
     memcpy(captive_save_notice, notice, sizeof(notice));
