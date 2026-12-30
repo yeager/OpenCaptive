@@ -41,9 +41,11 @@ typedef struct {
     CaptiveNavigationPoint ship;
     CaptiveNavigationPoint target[8];
     CaptiveNavigationPoint ship_outline[11];
+    CaptiveNavigationPoint landing_outline[14];
     uint16_t rotation[CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT];
     uint8_t palette_index;
     bool outline_valid;
+    bool landing_outline_valid;
     bool valid;
 } CaptiveCappoFlightStyle;
 

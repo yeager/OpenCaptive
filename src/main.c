@@ -505,6 +505,12 @@ static uint64_t captive_native_flight_update_ms;
 static CaptiveNavigationReveal captive_native_reveal;
 static CaptiveCappoRevealStyle captive_reveal_style;
 static CaptiveCappoFlightStyle captive_flight_style;
+static struct {
+    bool active;
+    CaptiveNavigationLandingMotion motion;
+    uint16_t ship_x, ship_y, heading;
+    uint64_t last_ms;
+} captive_landing_animation;
 static Holamap captive_reveal_destination;
 static uint64_t captive_reveal_update_ms;
 static unsigned char *captive_holamap_reference;
@@ -718,6 +724,8 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
 static bool captive_request_holamap_orbit(GameState *gs);
 static bool captive_native_request_land(GameState *gs, Automap *automap_state,
                                         CreatureList *creatures, PuzzleList *puzzles);
+static bool captive_native_begin_land(GameState *gs, Automap *automap_state,
+                                      CreatureList *creatures, PuzzleList *puzzles);
 static void game_handle_input(GameState *gs, const SDL_Event *event,
                               Automap *automap_state);
 static bool captive_route_check_save_roundtrip(
@@ -2019,7 +2027,7 @@ static bool captive_orbit_mouse_move(const OpenCaptiveRenderer *r,
         return true;
     }
     if (action == CAPTIVE_NAV_ACTION_LAND)
-        return captive_native_request_land(gs, automap_state, creatures, puzzles);
+        return captive_native_begin_land(gs, automap_state, creatures, puzzles);
     return false;
 }
 
@@ -8711,6 +8719,78 @@ static bool captive_native_request_land(GameState *gs, Automap *automap_state,
     return landed;
 }
 
+/* D533/D50B/D521 convert the current map offset to the bounded world
+ * displacement used by DAF1's first landing leg. LAND requires scale zero. */
+static uint16_t captive_landing_approach_axis(uint16_t view, uint16_t center) {
+    uint16_t raw = (uint16_t)(view - center);
+    int32_t signed_raw = raw < 0x8000u ? raw : (int32_t)raw - 65536;
+    if (signed_raw < -0x2800) signed_raw = -0x2800;
+    if (signed_raw > 0x2800) signed_raw = 0x2800;
+    return (uint16_t)(0u - (uint16_t)signed_raw);
+}
+
+static bool captive_native_begin_land(GameState *gs, Automap *automap_state,
+                                      CreatureList *creatures, PuzzleList *puzzles) {
+    CaptiveNavigationLandingMotion motion;
+    uint16_t ship_x = (uint16_t)(captive_native_flight.ship_x_16_16 >> 16u);
+    uint16_t ship_y = (uint16_t)(captive_native_flight.ship_y_16_16 >> 16u);
+    uint16_t target_x = captive_landing_approach_axis(captive_holamap.navigation.x, 0x48u);
+    uint16_t target_y = captive_landing_approach_axis(captive_holamap.navigation.y, 0x38u);
+    if (!captive_navigation_landing_motion_start(&motion, 1u, ship_x, ship_y,
+                                                  target_x, target_y)) return false;
+    /* Validate and prepare the entire dungeon before publishing the animation.
+     * A rejected LAND keeps the original orbit and its retained dungeon. */
+    if (!captive_native_request_land(gs, automap_state, creatures, puzzles)) return false;
+    captive_landing_animation.active = true;
+    captive_landing_animation.motion = motion;
+    captive_landing_animation.ship_x = ship_x;
+    captive_landing_animation.ship_y = ship_y;
+    captive_landing_animation.heading = 0x40u;
+    captive_landing_animation.last_ms = SDL_GetTicks();
+    gs->mode = STATE_LANDING;
+    return true;
+}
+
+/* CD70 processes E1ED, then the state-2 and state-3 continuations in order.
+ * The dungeon transaction has already validated E240's selected handoff. */
+static void captive_native_landing_step(GameState *gs) {
+    if (!gs || !captive_landing_animation.active || gs->mode != STATE_LANDING) return;
+    CaptiveNavigationLandingMotion *m = &captive_landing_animation.motion;
+    if (m->state == 2u) {
+        m->state = 3u;
+    } else if (m->state == 3u) {
+        uint32_t x = m->x, y = m->y;
+        captive_landing_animation.heading = captive_navigation_direction_code(
+            (int16_t)(x >> 16u), (int16_t)(y >> 16u),
+            (int16_t)captive_landing_animation.ship_x,
+            (int16_t)captive_landing_animation.ship_y,
+            captive_transit_tables.direction_thresholds);
+        (void)captive_navigation_landing_motion_start(m, 4u, (uint16_t)(x >> 16u),
+            (uint16_t)(y >> 16u), captive_landing_animation.ship_x,
+            captive_landing_animation.ship_y);
+        m->x = x;
+        m->y = y;
+    } else if (captive_navigation_landing_motion_tick(m) && m->state == 0u) {
+        captive_landing_animation.active = false;
+        gs->mode = STATE_GAME;
+    }
+}
+
+static void captive_native_landing_frame(GameState *gs, uint64_t now, bool suspended) {
+    if (!captive_landing_animation.active) return;
+    if (suspended || now < captive_landing_animation.last_ms) {
+        captive_landing_animation.last_ms = now;
+        return;
+    }
+    /* E1ED runs per display update. Use a fixed 70 Hz presentation clock so
+     * the animation duration does not depend on host refresh rate. */
+    uint64_t due = (now - captive_landing_animation.last_ms) / 14u;
+    if (due > 8u) {
+        captive_landing_animation.last_ms = now - (now - captive_landing_animation.last_ms) % 14u;
+        due = 8u;
+    } else captive_landing_animation.last_ms += due * 14u;
+    while (due-- && captive_landing_animation.active) captive_native_landing_step(gs);
+}
 /* A retained dungeon can be resumed without starting a new LAND. */
 static bool captive_orbit_resume_available(const GameState *gs) {
     return gs && gs->mode == STATE_ORBIT && !captive_live_session_active &&
@@ -8780,7 +8860,7 @@ static bool captive_native_orbit_status_action(float x, float y, GameState *gs,
     if (status == CAPTIVE_LAND_READY) {
         /* The status line owns this click even if landing fails. Otherwise
          * the same click can reach another orbit control. */
-        (void)captive_native_request_land(gs, automap_state, creatures, puzzles);
+        (void)captive_native_begin_land(gs, automap_state, creatures, puzzles);
         return true;
     }
     if (status == CAPTIVE_LAND_SELECT_POINT || status == CAPTIVE_LAND_OTHER_ROUTE) {
@@ -11111,9 +11191,21 @@ static bool captive_native_route_check(GameState *gs,
     if (!alternate_ok) return false;
     printf("Alternate native landing transaction verified with visited flag\n");
 
-    /* Exercise the same authenticated native landing used by ordinary play. */
-    if (!captive_native_request_land(gs, automap_state, creatures, puzzles))
+    /* Exercise the same animated LAND transaction used by ordinary play. */
+    if (!captive_native_begin_land(gs, automap_state, creatures, puzzles))
         return false;
+    CaptiveNavigationLandingMotion initial_motion = captive_landing_animation.motion;
+    captive_native_landing_frame(gs, 1000u, true);
+    if (memcmp(&initial_motion, &captive_landing_animation.motion, sizeof(initial_motion)) != 0)
+        return false;
+    bool saw_second_leg = false;
+    uint64_t animation_ms = 1000u;
+    for (unsigned step = 0u; step < 70000u && captive_landing_animation.active; ++step) {
+        if (captive_landing_animation.motion.state == 4u) saw_second_leg = true;
+        animation_ms += 14u;
+        captive_native_landing_frame(gs, animation_ms, false);
+    }
+    if (captive_landing_animation.active || !saw_second_leg) return false;
 
     bool entered_mission = gs->mode == STATE_GAME && gs->mission == 1u &&
                            gs->num_levels == 1 && gs->party_x == 23 &&
@@ -26554,6 +26646,11 @@ int main(int argc, char *argv[]) {
         }
         captive_droid_name_sync_input(renderer.window, &droid_ui, &gs, &droid_name_text_active);
         while (!captive_disk_retry_pending && SDL_PollEvent(&event)) {
+            if (captive_landing_animation.active &&
+                (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
+                 event.type == SDL_EVENT_TEXT_INPUT || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                 event.type == SDL_EVENT_MOUSE_BUTTON_UP || event.type == SDL_EVENT_MOUSE_WHEEL))
+                continue;
             captive_cancel_landing_confirmation_on_event(&renderer, &event);
             captive_cancel_orbit_departure_on_event(&renderer, &event);
             /* Mouse interactions may change a door or iris directly, without
@@ -29407,7 +29504,7 @@ int main(int argc, char *argv[]) {
                             case SDLK_RETURN:
                             case SDLK_KP_ENTER:
                                 if (!captive_live_session_active && !event.key.repeat)
-                                    (void)captive_native_request_land(
+                                    (void)captive_native_begin_land(
                                         &gs, &automap_state, &creatures, &puzzles);
                                 break;
                             case SDLK_KP_9:
@@ -29417,7 +29514,7 @@ int main(int argc, char *argv[]) {
                                     if (captive_live_send_action(CAPTIVE_NAV_ACTION_LAND))
                                         captive_landing_requested = true;
                                 } else
-                                    (void)captive_native_request_land(
+                                    (void)captive_native_begin_land(
                                         &gs, &automap_state, &creatures,
                                         &puzzles);
                                 break;
@@ -30275,6 +30372,10 @@ int main(int argc, char *argv[]) {
         if (gs.mode == STATE_ORBIT) {
             gs.orbit_angle += ORBIT_SPEED;
         }
+        if (gs.mode == STATE_LANDING && gs.game_type == GAME_CAPTIVE &&
+            captive_landing_animation.active)
+            captive_native_landing_frame(&gs, SDL_GetTicks(),
+                native_navigation_focus_lost || native_navigation_minimized);
         if (gs.mode == STATE_LANDING && gs.game_type != GAME_CAPTIVE) {
             gs.landing_tick++;
             if (gs.landing_tick >= LANDING_TICKS) {
@@ -30948,7 +31049,13 @@ int main(int argc, char *argv[]) {
                 break;
 
             case STATE_LANDING:
-                if (captive_live_session_active && captive_dos_memory_active) {
+                if (captive_landing_animation.active && !captive_live_session_active) {
+                    (void)captive_render_native_orbit(framebuffer,
+                        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                    holamap_render_landing_motion(&captive_holamap, &captive_flight_style,
+                        &captive_landing_animation.motion, captive_landing_animation.heading,
+                        framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                } else if (captive_live_session_active && captive_dos_memory_active) {
                     (void)captive_dos_runtime_render(
                         captive_dos_memory, DOS_VGA_MEMORY_SIZE,
                         captive_dos_ds_segment, captive_dos_source_bank_segment,

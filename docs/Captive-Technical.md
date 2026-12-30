@@ -4910,6 +4910,14 @@ steps and word wrapping. Run it with
 python3 tools/verify_captive_landing_motion.py LOCAL_CAPPO_EXE BUILD/test_captive_navigation
 ```
 
-The motion primitive is verified independently. The native LAND command still
-commits the dungeon directly. The original intermediate state dispatch,
-coordinate setup and rendering remain to be integrated and verified.
+Native LAND validates and prepares the dungeon before presenting the two
+motion legs. The presentation advances through states 1, 2, 3 and 4 and
+renders the local C760 outline over the orbit view. Input is suspended during
+the transition and the clock stops when the window is unfocused or minimized.
+The native route check exercises the clock, suspension and arrival.
+
+The presentation uses a fixed 14 ms update interval and retains the ship
+position during the transition. Original frame timing, continued orbital
+movement during the first leg and full VGA composition still need comparison
+with a successful original landing. The dungeon is committed before the
+presentation begins so a failed generation cannot replace the retained dungeon.

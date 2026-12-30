@@ -67,6 +67,16 @@ bool captive_cappo_flight_style_from_module(const uint8_t *module, size_t size,
             result.rotation[i] = read_u16(module + rotation + 2u * i);
         result.outline_valid = true;
     }
+    const size_t landing = (size_t)CAPPO_NAVIGATION_DGROUP * 16u + 0xC760u;
+    if (result.outline_valid && landing <= size && size - landing >= 2u + 14u * 4u &&
+        read_u16(module + landing) == 12u) {
+        for (size_t i = 0; i < 14u; ++i) {
+            const uint8_t *p = module + landing + 2u + i * 4u;
+            result.landing_outline[i] = (CaptiveNavigationPoint){
+                (int16_t)read_u16(p), (int16_t)read_u16(p + 2u)};
+        }
+        result.landing_outline_valid = true;
+    }
     result.palette_index = (uint8_t)(16u + (module[0x10ADu + 0x0Au] >> 4u));
     result.valid = true;
     *style = result;

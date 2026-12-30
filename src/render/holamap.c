@@ -1037,18 +1037,20 @@ static int16_t holamap_rotated_word(int64_t value) {
     return (int16_t)(bits >> 16u);
 }
 
-static void holamap_draw_ship_outline(const Holamap *hm,
-    const CaptiveCappoFlightStyle *style, uint32_t *pixels, int width, int height) {
-    int32_t sine = holamap_rotation_component(style, hm->ship_heading);
-    int32_t cosine = holamap_rotation_component(style, (uint16_t)(hm->ship_heading + 0x40u));
+static void holamap_draw_rotated_outline(const Holamap *hm,
+    const CaptiveCappoFlightStyle *style, const CaptiveNavigationPoint *outline,
+    size_t count, uint32_t x, uint32_t y, uint16_t heading,
+    uint32_t *pixels, int width, int height) {
+    int32_t sine = holamap_rotation_component(style, heading);
+    int32_t cosine = holamap_rotation_component(style, (uint16_t)(heading + 0x40u));
     uint16_t last_x = 0u, last_y = 0u;
     HolamapShipSurface surface = {pixels, width, height};
-    for (size_t i = 0; i < 11u; ++i) {
-        int32_t x = style->ship_outline[i].x, y = style->ship_outline[i].y;
-        uint16_t world_x = (uint16_t)((hm->ship_world_x_16_16 >> 16u) +
-            holamap_rotated_word((int64_t)cosine * y - (int64_t)sine * x));
-        uint16_t world_y = (uint16_t)((hm->ship_world_y_16_16 >> 16u) +
-            holamap_rotated_word((int64_t)sine * y + (int64_t)cosine * x));
+    for (size_t i = 0; i < count; ++i) {
+        int32_t ox = outline[i].x, oy = outline[i].y;
+        uint16_t world_x = (uint16_t)((x >> 16u) +
+            holamap_rotated_word((int64_t)cosine * oy - (int64_t)sine * ox));
+        uint16_t world_y = (uint16_t)((y >> 16u) +
+            holamap_rotated_word((int64_t)sine * oy + (int64_t)cosine * ox));
         uint16_t px = (uint16_t)(holamap_arithmetic_shift((int16_t)world_x,
             hm->navigation.scale) + hm->navigation.x);
         uint16_t py = (uint16_t)(holamap_arithmetic_shift((int16_t)world_y,
@@ -1058,6 +1060,17 @@ static void holamap_draw_ship_outline(const Holamap *hm,
         last_x = px;
         last_y = py;
     }
+}
+
+void holamap_render_landing_motion(const Holamap *hm,
+    const CaptiveCappoFlightStyle *style, const CaptiveNavigationLandingMotion *motion,
+    uint16_t heading, uint32_t *pixels, int width, int height) {
+    if (!hm || !style || !style->landing_outline_valid || !motion || !pixels ||
+        (motion->state != 1u && motion->state != 4u) ||
+        width != DOS_VGA_FRAME_WIDTH || height != DOS_VGA_FRAME_HEIGHT ||
+        hm->navigation.scale > 8u) return;
+    holamap_draw_rotated_outline(hm, style, style->landing_outline, 14u,
+        motion->x, motion->y, heading, pixels, width, height);
 }
 
 void holamap_render_flight_markers(const Holamap *hm,
@@ -1082,7 +1095,9 @@ void holamap_render_flight_markers(const Holamap *hm,
             flight->target_y, style->outline_valid ? pl5_default_palette[10] : color,
             framebuffer, width, height);
     if (style->outline_valid)
-        holamap_draw_ship_outline(hm, style, framebuffer, width, height);
+        holamap_draw_rotated_outline(hm, style, style->ship_outline, 11u,
+            hm->ship_world_x_16_16, hm->ship_world_y_16_16, hm->ship_heading,
+            framebuffer, width, height);
 }
 
 static void holamap_native_background(const Holamap *hm, uint32_t *framebuffer,

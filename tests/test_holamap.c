@@ -47,6 +47,35 @@ static void test_flight_markers(void) {
     assert(frame[114 * 320 + 107] == pl5_default_palette[10]);
 }
 
+static void test_landing_outline(void) {
+    size_t base = 0x0e3fu * 16u;
+    size_t landing = base + 0xc760u;
+    uint8_t *module = calloc(landing + 58u, 1u);
+    assert(module);
+    module[base + 0xc732u] = 9u;
+    module[landing] = 12u;
+    module[landing + 2u] = 3u;
+    CaptiveCappoFlightStyle style;
+    assert(captive_cappo_flight_style_from_module(module, landing + 57u, &style));
+    assert(style.outline_valid && !style.landing_outline_valid);
+    assert(captive_cappo_flight_style_from_module(module, landing + 58u, &style));
+    assert(style.landing_outline_valid && style.landing_outline[0].x == 3);
+    free(module);
+    Holamap hm;
+    holamap_init(&hm, 0u);
+    hm.navigation.scale = 0u;
+    hm.navigation.x = 72u;
+    hm.navigation.y = 56u;
+    style.rotation[32] = 0x4000u;
+    CaptiveNavigationLandingMotion motion = {.state = 1u};
+    uint32_t pixels[320 * 200] = {0};
+    holamap_render_landing_motion(&hm, &style, &motion, 0u, pixels, 320, 200);
+    assert(pixels[114 * 320 + 104] == pl5_default_palette[31]);
+    memset(pixels, 0, sizeof(pixels));
+    motion.state = 2u;
+    holamap_render_landing_motion(&hm, &style, &motion, 0u, pixels, 320, 200);
+    assert(pixels[111 * 320 + 104] == 0u);
+}
 static void test_probe_reveal_overlay(void) {
     Holamap hm;
     holamap_init(&hm, 0u);
@@ -1863,6 +1892,7 @@ static int lookup_rows(void) {
 
 int main(int argc, char **argv) {
     test_flight_markers();
+    test_landing_outline();
     test_probe_reveal_overlay();
     if (argc == 2 && strcmp(argv[1], "--lookup") == 0) return lookup_rows();
     if (argc != 1) return 2;

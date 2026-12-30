@@ -190,6 +190,9 @@ void holamap_render(const Holamap *hm, uint32_t *framebuffer,
 void holamap_render_flight_markers(const Holamap *hm,
     const CaptiveCappoFlightStyle *style, const CaptiveNavigationFlight *flight,
     uint32_t *framebuffer, int width, int height);
+void holamap_render_landing_motion(const Holamap *hm,
+    const CaptiveCappoFlightStyle *style, const CaptiveNavigationLandingMotion *motion,
+    uint16_t heading, uint32_t *framebuffer, int width, int height);
 void holamap_render_probe_reveal(const Holamap *hm,
     const CaptiveNavigationReveal *reveal, const CaptiveCappoRevealStyle *style,
     uint32_t *framebuffer, int fb_width, int fb_height);
