@@ -5532,6 +5532,7 @@ static void captive_clear_dungeon_for_navigation(GameState *gs) {
     gs->move_cooldown = 0u;
     gs->captive_move_fraction = 0u;
     gs->captive_waypoint_valid = 0u;
+    gs->captive_saved_guide = 0u;
     gs->captive_saved_probe_view = 0u;
     gs->captive_saved_retained_orbit = 0u;
     /* A dungeon map overlay cannot survive departure to navigation. */
@@ -5891,6 +5892,7 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
 /* Orbiting a retained dungeon is a resumable session. Keep its map, actors
  * and schedule alongside the orbit token when saving from this surface. */
 
+static void captive_capture_waypoint(GameState *snapshot);
 static bool captive_save_navigation(const GameState *gs, const CreatureList *actors,
                                     const PuzzleList *level_puzzles, const char *path) {
     if (!gs || gs->mode != STATE_ORBIT || !gs->num_levels)
@@ -5906,14 +5908,7 @@ static bool captive_save_navigation(const GameState *gs, const CreatureList *act
     snapshot->captive_navigation_fraction_ms = captive_navigation_tick_fraction(
         captive_native_flight_update_ms, SDL_GetTicks());
     /* A waypoint belongs to the retained dungeon even while orbit is open. */
-    snapshot->captive_waypoint_valid = 0u;
-    if (captive_waypoint_session == captive_input_reset_generation &&
-        captive_waypoint_x >= 0 && captive_waypoint_x < MAP_WIDTH &&
-        captive_waypoint_y >= 0 && captive_waypoint_y < MAP_HEIGHT) {
-        snapshot->captive_waypoint_valid = 1u;
-        snapshot->captive_waypoint_x = (uint8_t)captive_waypoint_x;
-        snapshot->captive_waypoint_y = (uint8_t)captive_waypoint_y;
-    }
+    captive_capture_waypoint(snapshot);
     bool ok = captive_capture_navigation_map(gs, &captive_holamap,
                                               &snapshot->captive_navigation_snapshot);
     snapshot->captive_saved_orbit_valid = 1u;
@@ -5944,8 +5939,6 @@ static bool captive_save_navigation(const GameState *gs, const CreatureList *act
     return ok;
 }
 
-static void captive_capture_waypoint(GameState *snapshot);
-
 /* A dungeon can outlive changes to the navigation flags. Capture the live
  * map in the save copy so returning after a load retains those changes. */
 static bool captive_prepare_dungeon_save(const GameState *gs, GameState *snapshot) {
@@ -5953,6 +5946,7 @@ static bool captive_prepare_dungeon_save(const GameState *gs, GameState *snapsho
     *snapshot = *gs;
     snapshot->captive_navigation_fraction_ms = 0u;
     snapshot->captive_waypoint_valid = 0u;
+    snapshot->captive_saved_guide = 0u;
     if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
         (gs->mode == STATE_GAME || gs->mode == STATE_PAUSE))
         captive_capture_waypoint(snapshot);
@@ -5996,6 +5990,7 @@ static void captive_render_dungeon_view(const GameState *gs, const TextureAtlas 
 /* Capture only a waypoint belonging to the current input session. */
 static void captive_capture_waypoint(GameState *snapshot) {
     snapshot->captive_waypoint_valid = 0u;
+    snapshot->captive_saved_guide = captive_map_guide <= 3u ? (uint8_t)captive_map_guide : 0u;
     if (captive_waypoint_session == captive_input_reset_generation &&
         captive_waypoint_x >= 0 && captive_waypoint_x < MAP_WIDTH &&
         captive_waypoint_y >= 0 && captive_waypoint_y < MAP_HEIGHT) {
@@ -7541,8 +7536,7 @@ static void captive_reset_session_presentation(void) {
     captive_focus_navigation_fraction = -1;
     captive_disk_retry_pending = false;
     captive_abandon_confirmation = false;
-    /* Guide modes belong to the previous session. A loaded waypoint is
-     * restored separately and must not inherit its passage/probe guide. */
+    /* Clear the previous session's guide before restoring any saved selection. */
     captive_map_guide = 0u;
     captive_waypoint_x = captive_waypoint_y = -1;
     ++captive_map_guide_generation;
@@ -7597,6 +7591,12 @@ static bool captive_resume_retained_dungeon(GameState *gs, Automap *map,
  * The same state is used by a loaded dungeon and a retained orbit. */
 static void captive_restore_saved_waypoint(GameState *gs) {
     captive_waypoint_x = captive_waypoint_y = -1;
+    captive_map_guide = 0u;
+    ++captive_map_guide_generation;
+    if (gs && gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+        (gs->mode == STATE_GAME || (gs->mode == STATE_ORBIT && gs->captive_navigation_snapshot.valid)) &&
+        gs->captive_saved_guide <= 3u)
+        captive_map_guide = gs->captive_saved_guide;
     if (gs && gs->game_type == GAME_CAPTIVE &&
         (gs->mode == STATE_GAME || (gs->mode == STATE_ORBIT && gs->captive_navigation_snapshot.valid)) &&
         gs->captive_runtime_active && gs->captive_waypoint_valid) {
@@ -7605,7 +7605,10 @@ static void captive_restore_saved_waypoint(GameState *gs) {
         captive_waypoint_session = captive_input_reset_generation;
         ++captive_map_guide_generation;
     }
-    if (gs) gs->captive_waypoint_valid = 0u;
+    if (gs) {
+        gs->captive_waypoint_valid = 0u;
+        gs->captive_saved_guide = 0u;
+    }
 }
 
 /* Exercise the explicit orbit recovery on a copy of a live dungeon. The
@@ -7636,6 +7639,7 @@ static bool captive_check_retained_orbit_recovery(const GameState *source,
     bool confirm = captive_abandon_confirmation;
     uint64_t generation = captive_input_reset_generation;
     uint64_t guide_generation = captive_map_guide_generation;
+    unsigned saved_guide = captive_map_guide;
     uint64_t waypoint_session = captive_waypoint_session;
     int waypoint_x = captive_waypoint_x, waypoint_y = captive_waypoint_y;
     uint64_t flight_ms = captive_native_flight_update_ms;
@@ -7657,6 +7661,7 @@ static bool captive_check_retained_orbit_recovery(const GameState *source,
         captive_native_flight.route_index == source->captive_route_index;
     if (ok) {
         probe->map_overlay = true;
+        captive_map_guide = 2u;
         captive_waypoint_x = source->party_x;
         captive_waypoint_y = source->party_y;
         captive_waypoint_session = captive_input_reset_generation;
@@ -7678,6 +7683,7 @@ static bool captive_check_retained_orbit_recovery(const GameState *source,
             probe->mode == STATE_ORBIT && probe->captive_runtime_active &&
             probe->captive_saved_orbit_valid &&
             probe->captive_waypoint_valid && probe->map_overlay &&
+            probe->captive_saved_guide == 2u &&
             probe->captive_waypoint_x == source->party_x &&
             probe->captive_waypoint_y == source->party_y &&
             probe->party_x == source->party_x && probe->party_y == source->party_y &&
@@ -7685,6 +7691,7 @@ static bool captive_check_retained_orbit_recovery(const GameState *source,
             loaded_puzzles->num_puzzles == level_puzzles->num_puzzles;
         if (ok) {
             captive_restore_saved_waypoint(probe);
+            ok = captive_map_guide == 2u;
             captive_restore_landing_recovery(probe, loaded_actors);
         }
         if (reserved) remove(path);
@@ -7719,6 +7726,7 @@ static bool captive_check_retained_orbit_recovery(const GameState *source,
     captive_abandon_confirmation = confirm;
     captive_input_reset_generation = generation;
     captive_map_guide_generation = guide_generation;
+    captive_map_guide = saved_guide;
     captive_waypoint_session = waypoint_session;
     captive_waypoint_x = waypoint_x; captive_waypoint_y = waypoint_y;
     captive_native_flight_update_ms = flight_ms;

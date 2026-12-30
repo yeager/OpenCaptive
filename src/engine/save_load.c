@@ -99,7 +99,8 @@ typedef struct {
 /* Captive runtime state was added as a self-describing trailer so the fixed
  * v5 header and droid records remain readable on older installations. */
 #define SAVE_STATE_MAGIC 0x3154534Fu /* "OST1" */
-#define SAVE_STATE_VERSION 26u
+#define SAVE_STATE_VERSION 27u
+#define SAVE_STATE_NAV_FRACTION_VERSION 26u
 #define SAVE_STATE_BANK_VIEW_VERSION 25u
 #define SAVE_STATE_PROBE_VIEW_VERSION 24u
 #define SAVE_STATE_MAP_VIEW_VERSION 23u
@@ -138,7 +139,8 @@ typedef struct {
 #define SAVE_STATE_V11_BLOCK_SIZE 268L
 #define SAVE_STATE_V12_BLOCK_SIZE 421L
 #define SAVE_STATE_FLAGS_BLOCK_SIZE 463L
-#define SAVE_STATE_BLOCK_SIZE 476L
+#define SAVE_STATE_BLOCK_SIZE 477L
+#define SAVE_STATE_NAV_FRACTION_BLOCK_SIZE 476L
 #define SAVE_STATE_BANK_VIEW_BLOCK_SIZE 475L
 #define SAVE_STATE_PROBE_VIEW_BLOCK_SIZE 474L
 #define SAVE_STATE_CURSOR_BLOCK_SIZE 471L
@@ -605,7 +607,12 @@ static bool write_save_state_extension(FILE *f, const GameState *gs,
         (!gs->captive_navigation_fraction_ms ||
          (gs->game_type == GAME_CAPTIVE &&
           (gs->captive_saved_orbit_valid || gs->captive_saved_reveal.active))) &&
-        fwrite(&gs->captive_navigation_fraction_ms, 1, 1, f) == 1;
+        fwrite(&gs->captive_navigation_fraction_ms, 1, 1, f) == 1 &&
+        gs->captive_saved_guide <= 3u &&
+        (!gs->captive_saved_guide ||
+         (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+          gs->num_levels == 1 && gs->current_level == 0)) &&
+        fwrite(&gs->captive_saved_guide, 1, 1, f) == 1;
 }
 
 static bool read_save_state_extension(FILE *f, GameState *gs,
@@ -640,6 +647,7 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
          (version != SAVE_STATE_MAP_VIEW_VERSION || size != SAVE_STATE_PROBE_VIEW_BLOCK_SIZE) &&
          (version != SAVE_STATE_PROBE_VIEW_VERSION || size != SAVE_STATE_PROBE_VIEW_BLOCK_SIZE) &&
          (version != SAVE_STATE_BANK_VIEW_VERSION || size != SAVE_STATE_BANK_VIEW_BLOCK_SIZE) &&
+         (version != SAVE_STATE_NAV_FRACTION_VERSION || size != SAVE_STATE_NAV_FRACTION_BLOCK_SIZE) &&
          (version != SAVE_STATE_VERSION || size != SAVE_STATE_BLOCK_SIZE)) ||
         !read_u32_le(f, &score) ||
         fread(&gs->secondary_obj_type, 1, 1, f) != 1 ||
@@ -817,13 +825,19 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
                 gs->captive_saved_probe_view = bank_probe_view;
             }
         }
-        if (version >= SAVE_STATE_VERSION &&
+        if (version >= SAVE_STATE_NAV_FRACTION_VERSION &&
             (fread(&gs->captive_navigation_fraction_ms, 1, 1, f) != 1 ||
              gs->captive_navigation_fraction_ms >= 74u ||
              (gs->captive_navigation_fraction_ms &&
               (gs->game_type != GAME_CAPTIVE ||
                (!gs->captive_saved_orbit_valid && !gs->captive_saved_reveal.active)))))
             return false;
+        if (version >= SAVE_STATE_VERSION &&
+            (fread(&gs->captive_saved_guide, 1, 1, f) != 1 ||
+             gs->captive_saved_guide > 3u ||
+             (gs->captive_saved_guide &&
+              (gs->game_type != GAME_CAPTIVE ||
+               gs->num_levels != 1 || gs->current_level != 0)))) return false;
     }
     return true;
 }
@@ -2421,15 +2435,26 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     /* Classify v15/v16 trailers using the v14 size; the extension reader
      * independently checks the version and its declared length. */
     long state_growth = 0;
+    /* Different state and runtime versions can have the same total length.
+     * Use the state header to disambiguate before classifying the trailer. */
+    uint32_t trailer_magic = 0;
+    uint16_t trailer_version = 0, trailer_state_size = 0;
+    if (fseek(f, payload_end, SEEK_SET) == 0) {
+        if (!read_u32_le(f, &trailer_magic) || !read_u16_le(f, &trailer_version) ||
+            !read_u16_le(f, &trailer_state_size) || trailer_magic != SAVE_STATE_MAGIC)
+            trailer_state_size = 0;
+        if (fseek(f, payload_end, SEEK_SET) != 0) LOAD_FAIL();
+    } else LOAD_FAIL();
     const long runtime_sizes[] = {0, SAVE_RUNTIME_BLOCK_SIZE,
         SAVE_RUNTIME_MARKERS_BLOCK_SIZE, SAVE_RUNTIME_BINDINGS_BLOCK_SIZE,
         SAVE_RUNTIME_CARVING_BLOCK_SIZE, SAVE_RUNTIME_LINKS_BLOCK_SIZE, SAVE_RUNTIME_RETURN_BLOCK_SIZE,
         SAVE_RUNTIME_DOORS_BLOCK_SIZE, SAVE_RUNTIME_PANELS_BLOCK_SIZE,
         SAVE_RUNTIME_PASSAGES_BLOCK_SIZE, SAVE_RUNTIME_COMBAT_BLOCK_SIZE,
         SAVE_RUNTIME_EFFECT_BLOCK_SIZE, SAVE_RUNTIME_FEEDBACK_BLOCK_SIZE, SAVE_RUNTIME_COMPACT_BLOCK_SIZE};
-    const long state_sizes[] = {SAVE_STATE_BLOCK_SIZE, SAVE_STATE_BANK_VIEW_BLOCK_SIZE, SAVE_STATE_PROBE_VIEW_BLOCK_SIZE, SAVE_STATE_CURSOR_BLOCK_SIZE, SAVE_STATE_RETAINED_ORBIT_BLOCK_SIZE, SAVE_STATE_FRACTION_BLOCK_SIZE, SAVE_STATE_FLAGS_BLOCK_SIZE, SAVE_STATE_MARKED_BLOCK_SIZE,
+    const long state_sizes[] = {SAVE_STATE_BLOCK_SIZE, SAVE_STATE_NAV_FRACTION_BLOCK_SIZE, SAVE_STATE_BANK_VIEW_BLOCK_SIZE, SAVE_STATE_PROBE_VIEW_BLOCK_SIZE, SAVE_STATE_CURSOR_BLOCK_SIZE, SAVE_STATE_RETAINED_ORBIT_BLOCK_SIZE, SAVE_STATE_FRACTION_BLOCK_SIZE, SAVE_STATE_FLAGS_BLOCK_SIZE, SAVE_STATE_MARKED_BLOCK_SIZE,
                                 SAVE_STATE_REVEAL_BLOCK_SIZE};
     for (size_t j = 0; j < sizeof(state_sizes) / sizeof(state_sizes[0]) && !state_growth; ++j) {
+        if (state_sizes[j] != trailer_state_size) continue;
         for (size_t i = 0; i < sizeof(runtime_sizes) / sizeof(runtime_sizes[0]); ++i) {
             long base = state_sizes[j] + runtime_sizes[i];
             if (trailing == base || trailing == base + SAVE_THUMB_BLOCK_SIZE) {
@@ -2565,6 +2590,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     if (extra_actor_size && !read_extra_actors(f, restored, &restored_creatures)) LOAD_FAIL();
     if (has_runtime)
         runtime_reconcile_actor_health(&restored->captive_runtime.schedule, &restored_creatures);
+    if (restored->captive_saved_guide && !restored->captive_runtime_active) LOAD_FAIL();
     for (int level = 0; level < restored->num_levels; ++level)
         for (int y = 0; y < MAP_HEIGHT; ++y)
             for (int x = 0; x < MAP_WIDTH; ++x)

@@ -32,6 +32,17 @@ static char save_path[80];
 
 /* Convert a new save with no selected bank probe to the v24 layout. */
 static void strip_bank_probe_view(unsigned char *bytes, size_t *length) {
+    for (size_t i = 0; i + 477u <= *length; ++i) {
+        if (!memcmp(bytes + i, "OST1", 4) && bytes[i + 4] == 27u &&
+            bytes[i + 5] == 0u && bytes[i + 6] == 0xddu && bytes[i + 7] == 1u) {
+            assert(bytes[i + 476u] == 0u);
+            bytes[i + 4] = 26u;
+            bytes[i + 6] = 0xdcu;
+            memmove(bytes + i + 476u, bytes + i + 477u, *length - i - 477u);
+            --*length;
+            break;
+        }
+    }
     for (size_t i = 0; i + 476u <= *length; ++i) {
         if (!memcmp(bytes + i, "OST1", 4) && bytes[i + 4] == 26u &&
             bytes[i + 5] == 0u && bytes[i + 6] == 0xdcu && bytes[i + 7] == 1u) {
@@ -3305,10 +3316,14 @@ static void test_dungeon_runtime_round_trip(void) {
     saved.captive_waypoint_valid = 1u;
     saved.captive_waypoint_x = 23u;
     saved.captive_waypoint_y = 18u;
+    saved.captive_saved_guide = 3u;
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_waypoint_valid && loaded.captive_waypoint_x == 23u &&
-           loaded.captive_waypoint_y == 18u);
+           loaded.captive_waypoint_y == 18u && loaded.captive_saved_guide == 3u);
+    saved.captive_saved_guide = 4u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    saved.captive_saved_guide = 0u;
     assert(!loaded.map_overlay);
     saved.map_overlay = true;
     assert(save_game(&saved, &creatures, &puzzles, save_path));
