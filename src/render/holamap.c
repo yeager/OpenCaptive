@@ -45,23 +45,44 @@ static uint16_t holamap_offset_cursor(uint16_t cursor, uint16_t center,
     return (uint16_t)(center + relative);
 }
 
-bool holamap_draw_navigation_icons(uint32_t *framebuffer, int width, int height,
-                                    const uint32_t *icons) {
+typedef struct { int dx, dy, sx, sy; } CaptiveIconCopy;
+
+static bool captive_copy_control_icons(uint32_t *framebuffer, int width, int height,
+                                       const uint32_t *icons,
+                                       const CaptiveIconCopy *buttons, size_t count) {
     if (!framebuffer || !icons || width != DOS_VGA_FRAME_WIDTH ||
         height != DOS_VGA_FRAME_HEIGHT) return false;
-    /* Source rectangles matched against the original CAPPO navigation
-     * screen. Copy complete buttons, including their dark outlines. */
-    static const struct { int dx, dy, sx, sy; } buttons[] = {
-        {193, 65, 161, 19}, {218, 65, 90, 0}, {242, 65, 154, 102},
-        {193, 85, 185, 0},                    {242, 85, 234, 0},
-        {193, 105, 137, 0}, {218, 105, 210, 0}, {242, 105, 258, 0},
-    };
-    for (size_t i = 0; i < sizeof(buttons) / sizeof(buttons[0]); ++i)
+    for (size_t i = 0; i < count; ++i)
         for (int row = 0; row < 18; ++row)
             memcpy(framebuffer + (buttons[i].dy + row) * width + buttons[i].dx,
                    icons + (buttons[i].sy + row) * width + buttons[i].sx,
                    18u * sizeof(*framebuffer));
     return true;
+}
+
+bool holamap_draw_navigation_icons(uint32_t *framebuffer, int width, int height,
+                                    const uint32_t *icons) {
+    /* Source rectangles matched against the original CAPPO navigation
+     * screen. Copy complete buttons, including their dark outlines. */
+    static const CaptiveIconCopy buttons[] = {
+        {193, 65, 161, 19}, {218, 65, 90, 0}, {242, 65, 154, 102},
+        {193, 85, 185, 0},                    {242, 85, 234, 0},
+        {193, 105, 137, 0}, {218, 105, 210, 0}, {242, 105, 258, 0},
+    };
+    return captive_copy_control_icons(framebuffer, width, height, icons, buttons,
+                                       sizeof(buttons) / sizeof(buttons[0]));
+}
+
+bool holamap_draw_dungeon_movement_icons(uint32_t *framebuffer, int width,
+                                          int height, const uint32_t *icons) {
+    /* The dungeon uses diagonal turn arrows in the top corners. The four
+     * cardinal arrows share their source rectangles with the holomap. */
+    static const CaptiveIconCopy buttons[] = {
+        {193, 65, 65, 0}, {218, 65, 90, 0}, {242, 65, 114, 0},
+        {193, 85, 185, 0}, {242, 85, 234, 0}, {218, 105, 210, 0}
+    };
+    return captive_copy_control_icons(framebuffer, width, height, icons, buttons,
+                                       sizeof(buttons) / sizeof(buttons[0]));
 }
 
 void holamap_set_shell(Holamap *hm, const uint32_t *pixels) {

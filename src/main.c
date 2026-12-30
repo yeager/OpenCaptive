@@ -20540,6 +20540,11 @@ static void captive_render_dungeon_view(const GameState *gs, const TextureAtlas 
     size_t count = CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT;
     if (hud) memcpy(pixels, hud, count * sizeof(*pixels));
     else memset(pixels, 0, count * sizeof(*pixels));
+    const Texture *icons = atlas ? gfx_get(&atlas->gfx, atlas->icon_sheet) : NULL;
+    if (icons && icons->width == CAPTIVE_ORIGINAL_WIDTH &&
+        icons->height == CAPTIVE_ORIGINAL_HEIGHT)
+        holamap_draw_dungeon_movement_icons(pixels, CAPTIVE_ORIGINAL_WIDTH,
+                                           CAPTIVE_ORIGINAL_HEIGHT, icons->pixels);
     int camera_x, camera_y;
     captive_view_display_origin(gs, &camera_x, &camera_y);
     CaptiveViewWindow view;
@@ -31970,6 +31975,21 @@ int main(int argc, char *argv[]) {
         if (gs.mode == STATE_GAME && !captive_disk_dialog.open)
             captive_computer_render(&gs, framebuffer, frame_width, frame_height);
         captive_disk_dialog_render(framebuffer, frame_width, frame_height);
+
+        /* Optional local-only capture of the first landed viewport during
+         * the real SDL flow. The capture is never included in build output. */
+        if (captive_native_flow_check_requested && captive_flow_check_stage == 8u &&
+            gs.mode == STATE_GAME) {
+            static bool flow_frame_written = false;
+            const char *flow_frame = getenv("OPEN_CAPTIVE_FLOW_FRAME");
+            if (!flow_frame_written && flow_frame && *flow_frame) {
+                if (!write_frame_ppm(flow_frame, framebuffer, frame_width, frame_height)) {
+                    fprintf(stderr, "Could not write local flow capture: %s\n", flow_frame);
+                    exit_status = 1;
+                    running = false;
+                } else flow_frame_written = true;
+            }
+        }
 
         if (capture_frame_path) {
             if (!write_frame_ppm(capture_frame_path, framebuffer, frame_width, frame_height)) {

@@ -190,3 +190,10 @@ pixels at the edge of the source sprite. Both viewport renderers use the same
 feedback and the descriptor foreground pass accounts for it. This highlight
 is a native accessibility aid whose pixel appearance has not been compared
 with CAPPO.
+
+The dungeon control bank copies the six movement and turn buttons from the
+verified ICONS.PL5 sheet. The arrow rectangles were compared with the local
+landed reference. Other control-bank graphics remain incomplete. To inspect
+the first landed frame locally, set `OPEN_CAPTIVE_FLOW_FRAME` to a temporary
+PPM path when running `--captive-flow-check`. Keep captures outside the
+repository and use an isolated `OPEN_CAPTIVE_SAVE_DIR`.

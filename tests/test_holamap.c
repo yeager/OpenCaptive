@@ -1016,6 +1016,21 @@ static void test_navigation_icons(void) {
                        icons[(rects[i][3] + y) * 320 + rects[i][2] + x]);
     assert(frame[85 * 320 + 218] == 0xffabcdefu);
     assert(frame[0] == 0xffabcdefu);
+    for (unsigned i = 0; i < 320u * 200u; ++i) frame[i] = 0xffabcdefu;
+    assert(!holamap_draw_dungeon_movement_icons(frame, 320, 199, icons));
+    assert(!holamap_draw_dungeon_movement_icons(frame, 320, 200, NULL));
+    assert(holamap_draw_dungeon_movement_icons(frame, 320, 200, icons));
+    static const int dungeon[][4] = {
+        {193,65,65,0}, {218,65,90,0}, {242,65,114,0},
+        {193,85,185,0}, {242,85,234,0}, {218,105,210,0}
+    };
+    for (size_t i = 0; i < sizeof(dungeon) / sizeof(dungeon[0]); ++i)
+        for (int y = 0; y < 18; ++y)
+            for (int x = 0; x < 18; ++x)
+                assert(frame[(dungeon[i][1] + y) * 320 + dungeon[i][0] + x] ==
+                       icons[(dungeon[i][3] + y) * 320 + dungeon[i][2] + x]);
+    assert(frame[85 * 320 + 218] == 0xffabcdefu);
+    assert(frame[105 * 320 + 193] == 0xffabcdefu);
 }
 
 static void test_navigation_shell(void) {
