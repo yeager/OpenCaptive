@@ -4982,3 +4982,16 @@ world-tick parity or natural reentry.
 The touch dungeon USE button is inactive while the map overlay hides the
 dungeon pad. The SDL flow check covers the visible button bounds and the
 hidden state so a map tap cannot trigger a dungeon interaction.
+
+### Sealed interior save checks
+
+The landing audit now saves and reloads the actual sealed interior before
+checking its pause exit. The report lists these checkpoints separately from
+sealed-entry waits. A missing save check is reported as a failure when
+save verification is requested.
+
+For navigation seed 0, routes 68, 108 and 136 matched the original setup
+handoff and its four initial movement checks. All three sealed interior
+checkpoints survived loading and exposed the pause exit. Their sustained
+interior walks still failed after the bounded wait. The original comparison
+does not establish later world-tick behavior or a natural return.

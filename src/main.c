@@ -10836,6 +10836,14 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
      * the actual pause recovery so a sealed map cannot hide a broken exit. */
     if (ok && check_interior && walk->captive_gm_cx == 0u &&
         !captive_native_landing_has_exit(walk, &creatures)) {
+        /* Verify Continue from this exact sealed interior before testing
+         * the pause exit. The round trip also checks the loaded exit. */
+        if (getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR")) {
+            ok = captive_route_check_save_roundtrip(walk, &creatures, &puzzles,
+                                                     gs->captive_route_index);
+            if (ok) printf("Native point %u sealed interior save verified\n",
+                           gs->captive_route_index);
+        }
         GameState *recovery = malloc(sizeof(*recovery));
         bool recovered = false;
         if (recovery) {
@@ -10870,7 +10878,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         }
         printf("Native point %u sealed interior pause recovery: %s\n",
                gs->captive_route_index, recovered ? "verified" : "failed");
-        ok = recovered;
+        ok = ok && recovered;
     }
     if (ok && check_interior &&
         walk->party_y == 0 && walk->party_x == walk->captive_return_target &&

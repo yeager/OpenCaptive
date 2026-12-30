@@ -18,6 +18,28 @@ ORACLE = runpy.run_path(str(SCRIPT.with_name('verify_captive_isolated_oracle.py'
 
 
 class LandingAuditTests(unittest.TestCase):
+    def test_sealed_interior_recovery_requires_its_own_save(self):
+        for saved in (False, True):
+            output = io.StringIO()
+            lines = [
+                'Native point 7 interior handoff verified',
+                'Native point 7 sealed interior pause recovery: verified',
+                'Native point 7 loaded sealed pause exit verified',
+                'Native point 7 interior walk failed',
+            ]
+            if saved:
+                lines.append('Native point 7 sealed interior save verified')
+            result = subprocess.CompletedProcess([], 1, '\n'.join(lines))
+            with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',
+                    '--check-interior', '--check-saves', '--json']), \
+                 patch('subprocess.run', return_value=result), \
+                 contextlib.redirect_stdout(output):
+                self.assertEqual(AUDIT(), 1)
+            report = json.loads(output.getvalue())['seeds'][0]
+            self.assertEqual(report['sealed_interior_save_checks'], [7] if saved else [])
+            if not saved:
+                self.assertEqual(report['outcomes'], {'sealed interior save not verified': [7]})
+
     def test_occupied_entry_match_does_not_count_as_handoff(self):
         output = io.StringIO()
         evidence = ('Native setup goal remains occupied after 4096 ticks: goal=(52,19) party=(51,19)\n'

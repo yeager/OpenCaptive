@@ -453,6 +453,7 @@ def audit_seed(args, seed):
     sealed_waits = {}
     sealed_pause_recoveries = {}
     sealed_wait_save_checks = []
+    sealed_interior_save_checks = []
     loaded_sealed_exits = []
     boundary_recoveries = []
     reentry_checkpoints = []
@@ -718,6 +719,8 @@ def audit_seed(args, seed):
                             ("ticks", "passage", "moved", "result"), map(int, match.groups())))
                     if line == f"Native point {index} sealed wait save verified":
                         sealed_wait_save_checks.append(index)
+                    if line == f"Native point {index} sealed interior save verified":
+                        sealed_interior_save_checks.append(index)
                     if (line == f"Native point {index} loaded sealed pause exit verified"
                             and index not in loaded_sealed_exits):
                         loaded_sealed_exits.append(index)
@@ -799,6 +802,10 @@ def audit_seed(args, seed):
                                  for line in lines)
             if run.returncode not in (0, 1) or (run.returncode == 0 and has_failure):
                 reason = "audit process failed"
+            elif (args.check_interior and args.check_saves and
+                  index in sealed_pause_recoveries and
+                  sealed_pause_recoveries[index] and index not in sealed_interior_save_checks):
+                reason = "sealed interior save not verified"
             elif args.check_natural_reentry and any(
                 line.startswith(f"Native point {index} no reachable checked return carving found")
                 for line in lines
@@ -987,6 +994,7 @@ def audit_seed(args, seed):
         summary["sealed_waits"] = sealed_waits
         summary["sealed_pause_recoveries"] = sealed_pause_recoveries
         summary["sealed_wait_save_checks"] = sealed_wait_save_checks
+        summary["sealed_interior_save_checks"] = sealed_interior_save_checks
         summary["loaded_sealed_exits"] = loaded_sealed_exits
     if args.explain_setup:
         summary["setup_waits"] = setup_waits
