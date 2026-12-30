@@ -3977,13 +3977,17 @@ static bool captive_live_guide_interaction_route(const GameState *gs, const bool
     uint8_t command, bool route[MAP_HEIGHT][MAP_WIDTH], int *x, int *y,
     Direction *facing, int *first_direction);
 
+static bool captive_return_needs_passage(const GameState *gs) {
+    return gs && gs->captive_gm_cx == 0u && gs->captive_route_index &&
+        gs->captive_runtime.return_clock.phase == 0u &&
+        !gs->captive_runtime.special_counter && !gs->captive_runtime.navigation_dirty;
+}
+
 /* An idle return clock cannot dispatch at the edge. Guide to a checked
  * passage first when one is already visible and reachable. */
 static bool captive_map_return_prerequisite_route(const GameState *gs, const bool *visible,
     bool route[MAP_HEIGHT][MAP_WIDTH], int *x, int *y, Direction *facing, int *first_direction) {
-    if (!gs || gs->captive_gm_cx != 0u || !gs->captive_route_index ||
-        gs->captive_runtime.return_clock.phase != 0u ||
-        gs->captive_runtime.special_counter || gs->captive_runtime.navigation_dirty)
+    if (!captive_return_needs_passage(gs))
         return false;
     int direction;
     return captive_live_guide_interaction_route(gs, visible, 0x28u, route, x, y,
@@ -4106,7 +4110,7 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         }
         /* Guide the setup or return destination in the dungeon as well as
          * on the map. A checked passage prerequisite takes priority. */
-        if (!cache.found && captive_map_guide == 1u) {
+        if (!cache.found && captive_map_guide == 1u && !captive_return_needs_passage(gs)) {
             cache.destination_kind = 1u;
             cache.found = captive_live_guide_walk_route(gs, visible,
                 CAPTIVE_GUIDE_DESTINATION, route, NULL, NULL, &cache.direction);
@@ -12813,8 +12817,21 @@ static bool captive_check_frontier_guide(const GameState *gs) {
         captive_native_guide_hint(probe, visible, &step, &obstacle, &interaction) &&
         step == DIR_EAST &&
         !captive_map_return_frontier_route(probe, NULL, trail, &fx, &fy, &first);
+    /* A fully explored component with no passage must not guide the player
+     * to an edge that cannot dispatch. A live clock still permits that route. */
+    memset(visible, 1, sizeof(visible));
+    for (int y = 0; y <= 10; ++y) {
+        probe->levels[0].cells[y][11].type = CELL_FLOOR;
+        probe->levels[0].cells[y][11].captive_code = 0x20u;
+    }
+    probe->captive_return_target = 11u;
+    ++captive_map_guide_generation;
+    const char *idle_hint = captive_native_guide_hint(probe, visible, &step, &obstacle, &interaction);
+    ok = ok && !idle_hint;
     probe->captive_runtime.return_clock.phase = 3u;
-    ok = ok && !captive_map_return_frontier_route(probe, visible, trail, &fx, &fy, &first);
+    ok = ok && !captive_map_return_frontier_route(probe, visible, trail, &fx, &fy, &first) &&
+        captive_native_guide_hint(probe, visible, &step, &obstacle, &interaction) &&
+        step == DIR_EAST;
     captive_map_guide = guide;
     captive_waypoint_x = wx; captive_waypoint_y = wy;
     ++captive_map_guide_generation;
@@ -32193,7 +32210,8 @@ int main(int argc, char *argv[]) {
                                 : captive_map_guide == 2u
                                 ? captive_live_guide_interaction_route(&gs, visited, 0x28u, route,
                                     &passage_x, &passage_y, &passage_facing, &first_direction)
-                                : captive_live_guide_walk_route(&gs, visited, CAPTIVE_GUIDE_DESTINATION,
+                                : !captive_return_needs_passage(&gs) &&
+                                  captive_live_guide_walk_route(&gs, visited, CAPTIVE_GUIDE_DESTINATION,
                                     route, NULL, NULL, &first_direction);
                             approach_found = false;
                             waypoint_approach = false;
@@ -32212,10 +32230,12 @@ int main(int argc, char *argv[]) {
                                 passage_x = captive_waypoint_x;
                                 passage_y = captive_waypoint_y;
                             }
-                            if (!waypoint && captive_map_guide == 1u && !route_found && visited)
+                            if (!waypoint && captive_map_guide == 1u && !route_found && visited &&
+                                !captive_return_needs_passage(&gs))
                                 approach_found = captive_live_guide_walk_route(&gs, visited,
                                     CAPTIVE_GUIDE_APPROACH, route, &passage_x, &passage_y, &first_direction);
-                            if (!waypoint && captive_map_guide == 1u && !route_found && !approach_found && visited)
+                            if (!waypoint && captive_map_guide == 1u && !route_found && !approach_found && visited &&
+                                !captive_return_needs_passage(&gs))
                                 frontier_found = captive_live_guide_walk_route(&gs, visited,
                                     CAPTIVE_GUIDE_EXPLORATION, route, &passage_x, &passage_y, &first_direction);
                             unsigned return_phase = gs.captive_runtime.return_clock.phase;
