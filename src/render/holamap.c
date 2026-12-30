@@ -1104,10 +1104,12 @@ static void holamap_native_background(const Holamap *hm, uint32_t *framebuffer,
                                       int width, int height) {
     if (hm->shell_pixels && width == DOS_VGA_FRAME_WIDTH && height == DOS_VGA_FRAME_HEIGHT) {
         memcpy(framebuffer, hm->shell_pixels, (size_t)width * (size_t)height * sizeof(*framebuffer));
-        /* GAMESCRN contains the opening credits in the viewport. The map
-         * replaces that area, while the surrounding original shell remains. */
-        for (int y = 28; y < 166; ++y)
-            for (int x = 32; x < 176; ++x)
+        /* GAMESCRN contains credits in the map window. Keep the console
+         * frames above it, including their lower rows at y=28..54. */
+        for (int y = CAPPO_NAVIGATION_WORK_TOP;
+             y < CAPPO_NAVIGATION_WORK_TOP + (int)CAPPO_NAVIGATION_WORK_HEIGHT; ++y)
+            for (int x = CAPPO_NAVIGATION_WORK_LEFT;
+                 x < CAPPO_NAVIGATION_WORK_LEFT + (int)CAPPO_NAVIGATION_WORK_WIDTH; ++x)
                 framebuffer[y * width + x] = 0xff000000u;
         return;
     }

@@ -1020,8 +1020,14 @@ static void test_navigation_shell(void) {
     holamap_render(&hm, frame, 320, 200);
     assert(frame[0] == shell[0]);
     assert(frame[190 * 320 + 300] == shell[190 * 320 + 300]);
-    assert(frame[30 * 320 + 40] == 0xff000000u);
+    assert(frame[30 * 320 + 40] == shell[30 * 320 + 40]);
+    assert(frame[54 * 320 + 120] == shell[54 * 320 + 120]);
+    assert(frame[55 * 320 + 40] == 0xff000000u);
     assert(frame[111 * 320 + 104] == 0xffaaaaaau);
+    for (int y = 0; y < 200; ++y)
+        for (int x = 0; x < 320; ++x)
+            if (x < 32 || x >= 176 || y < 55 || y >= 167)
+                assert(frame[y * 320 + x] == shell[y * 320 + x]);
     assert(shell[30 * 320 + 40] == 0xff123456u);
     holamap_set_shell(&hm, NULL);
     holamap_render(&hm, frame, 320, 200);

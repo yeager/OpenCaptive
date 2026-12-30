@@ -1688,3 +1688,9 @@ A linked passage can mark both its entrance and its exit on the trail
 while consuming one movement step. Counting highlighted cells can
 therefore select a longer approach. The route search now reports the
 number of parent transitions, including a terminal entrance step.
+
+### Navigation shell without a reference capture
+
+The native map clears only its 144×112 work window on GAMESCRN. This
+preserves the lower rows of the console frames above the map. A synthetic
+shell test checks that every pixel outside the work window remains unchanged.
