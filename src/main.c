@@ -730,6 +730,7 @@ static bool captive_touch_pause_enabled(void);
 static bool captive_orbit_resume_available(const GameState *gs);
 static SDL_Keycode captive_touch_navigation_key(GameStateMode mode, bool retained_orbit,
                                                 float x, float y);
+static SDL_Keycode captive_touch_probe_key(float x, float y);
 static bool captive_native_request_land(GameState *gs, Automap *automap_state,
                                         CreatureList *creatures, PuzzleList *puzzles);
 static bool captive_native_begin_land(GameState *gs, Automap *automap_state,
@@ -18864,6 +18865,16 @@ static const SDL_Keycode captive_touch_orbit_keys[] = {
 static const SDL_Keycode captive_touch_map_keys[] = {
     SDLK_O, SDLK_P, SDLK_TAB, SDLK_ESCAPE
 };
+static const SDL_Keycode captive_touch_probe_keys[] = {
+    SDLK_P, SDLK_TAB, SDLK_SPACE, SDLK_ESCAPE
+};
+
+static SDL_Keycode captive_touch_probe_key(float x, float y) {
+    if (y < 132 || y >= 152 || x < 184 || x >= 320) return SDLK_UNKNOWN;
+    for (int i = 0; i < 4; ++i)
+        if (x < captive_touch_navigation_edges[i + 1]) return captive_touch_probe_keys[i];
+    return SDLK_UNKNOWN;
+}
 
 static SDL_Keycode captive_touch_navigation_key(GameStateMode mode, bool retained_orbit,
                                                 float x, float y) {
@@ -18886,7 +18897,10 @@ static void captive_draw_touch_navigation(uint32_t *fb, GameStateMode mode,
     const char *orbit_labels[] = {"FIND",
         captive_orbit_other_route_selected() ? "FLY" : "LAND", "NEXT", "BACK"};
     static const char *const map_labels[] = {"ORBIT", "PROBE", "NEXT", "BACK"};
-    const char *const *labels = mode == STATE_ORBIT ? orbit_labels : map_labels;
+    const char *probe_labels[] = {captive_probe_droid >= 0 ? "CANCEL" : "PROBE",
+                                  "NEXT", "DROP", "BACK"};
+    const char *const *labels = captive_probe_dungeon_overlay && mode == STATE_HOLAMAP
+        ? probe_labels : mode == STATE_ORBIT ? orbit_labels : map_labels;
     const int *edges = captive_touch_navigation_edges;
     for (int i = 0; i < 4; ++i) {
         int width = edges[i + 1] - edges[i];
@@ -22161,6 +22175,11 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 320u &&
                        gs.mode == STATE_PAUSE) {
                 if (!gs.paused ||
+                    captive_touch_probe_key(184, 132) != SDLK_P ||
+                    captive_touch_probe_key(218, 140) != SDLK_TAB ||
+                    captive_touch_probe_key(252, 140) != SDLK_SPACE ||
+                    captive_touch_probe_key(286, 151) != SDLK_ESCAPE ||
+                    captive_touch_probe_key(300, 152) != SDLK_UNKNOWN ||
                     captive_touch_navigation_key(STATE_ORBIT, false, 200, 140) != SDLK_L ||
                     captive_touch_navigation_key(STATE_ORBIT, false, 218, 140) != SDLK_RETURN ||
                     captive_touch_navigation_key(STATE_ORBIT, false, 252, 140) != SDLK_TAB ||
@@ -24439,7 +24458,9 @@ int main(int argc, char *argv[]) {
                 captive_flow_saved_probe_extra = gs.droids[captive_flow_dungeon_probe_record].items[5];
                 gs.droids[captive_flow_dungeon_probe_record].items[5] = ITEM_ID_PLANET_PROBE;
                 const SDL_Keycode keys[] = {SDLK_TAB};
-                pushed = captive_flow_push_keys(keys, 1u);
+                pushed = captive_touch_pause_enabled()
+                    ? captive_flow_push_canvas_click(&renderer, 235.0f, 142.0f)
+                    : captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 527u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 527u && gs.mode == STATE_HOLAMAP) {
@@ -24475,7 +24496,9 @@ int main(int argc, char *argv[]) {
                     running = false; exit_status = 1; break;
                 }
                 const SDL_Keycode keys[] = {SDLK_ESCAPE};
-                pushed = captive_flow_push_keys(keys, 1u);
+                pushed = captive_touch_pause_enabled()
+                    ? captive_flow_push_canvas_click(&renderer, 300.0f, 142.0f)
+                    : captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 5171u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 5171u && gs.mode == STATE_GAME) {
@@ -27627,6 +27650,18 @@ int main(int argc, char *argv[]) {
                     continue;
                 }
                 if (captive_native_reveal.active) continue;
+                if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                    event.button.button == SDL_BUTTON_LEFT && captive_touch_pause_enabled()) {
+                    float x, y;
+                    if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y)) {
+                        SDL_Keycode key = captive_touch_probe_key(x, y);
+                        if (key != SDLK_UNKNOWN) {
+                            memset(&event, 0, sizeof(event));
+                            event.type = SDL_EVENT_KEY_DOWN;
+                            event.key.key = key;
+                        }
+                    }
+                }
                 bool close = event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
                              event.key.key == SDLK_ESCAPE;
                 close |= event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&

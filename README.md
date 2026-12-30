@@ -71,6 +71,8 @@ details. The arrow keys and Enter also select and open it.
 Touch controls provide Orbit, Probe, Next and Back on the holomap, and Find,
 Land, Next and Back in orbit. The buttons move upward while a dungeon is
 retained, leaving the Resume Dungeon button accessible.
+On the dungeon probe map, touch controls offer Probe, Next, Drop and Back.
+Tap a map position to drop a selected probe there. Drop uses the map center.
 The native dungeon pauses when the game window loses focus or is minimized.
 This also applies while browsing the dungeon's probe map. An in-progress
 probe reveal is completed before pausing, preserving its discovery.
