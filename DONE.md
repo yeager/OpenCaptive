@@ -5868,3 +5868,7 @@ simulation and replans from the actual position. Seed 512, point 64 now
 reaches the return edge with the full 4096-tick wait budget. This is a
 verifier improvement and does not establish a natural campaign reentry.
 The occupied setup goals on seed 65535, points 59 and 113 remain unresolved.
+
+Repeated LAND clicks now preserve the replacement confirmation for both the
+navigation panel and the touch orbit controls. Unrelated input still cancels
+the confirmation. The local flow checks the LAND click target in both modes.

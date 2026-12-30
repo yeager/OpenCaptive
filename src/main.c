@@ -726,6 +726,10 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
                                 PuzzleList *puzzles, const char **failure);
 static bool captive_request_holamap_orbit(GameState *gs);
 static SDL_Keycode captive_navigation_host_button(float x, float y);
+static bool captive_touch_pause_enabled(void);
+static bool captive_orbit_resume_available(const GameState *gs);
+static SDL_Keycode captive_touch_navigation_key(GameStateMode mode, bool retained_orbit,
+                                                float x, float y);
 static bool captive_native_request_land(GameState *gs, Automap *automap_state,
                                         CreatureList *creatures, PuzzleList *puzzles);
 static bool captive_native_begin_land(GameState *gs, Automap *automap_state,
@@ -8759,7 +8763,7 @@ static bool captive_new_landing_confirmation_active(const GameState *gs, uint16_
 /* A confirmation belongs to the current orbit interaction. Any intervening
  * action cancels it, including focus loss and opening a modal view. */
 static void captive_cancel_landing_confirmation_on_event(
-    const OpenCaptiveRenderer *renderer, const SDL_Event *event) {
+    const OpenCaptiveRenderer *renderer, const GameState *gs, const SDL_Event *event) {
     if (!captive_new_landing_confirm_until || !event) return;
     if (event->type == SDL_EVENT_KEY_DOWN) {
         SDL_Keycode key = event->key.key;
@@ -8767,9 +8771,18 @@ static void captive_cancel_landing_confirmation_on_event(
     } else if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
         float x, y;
         if (renderer && event->button.button == SDL_BUTTON_LEFT &&
-            window_to_canvas(renderer, event->button.x, event->button.y, &x, &y) &&
-            x >= 32.0f && x < 176.0f && y >= 188.0f && y < CAPTIVE_ORIGINAL_HEIGHT)
-            return;
+            window_to_canvas(renderer, event->button.x, event->button.y, &x, &y)) {
+            if (x >= 32.0f && x < 176.0f && y >= 188.0f && y < CAPTIVE_ORIGINAL_HEIGHT)
+                return;
+            if (gs && gs->mode == STATE_ORBIT) {
+                CaptiveNavigationAction action;
+                if (captive_navigation_mouse_action(renderer, &event->button, &action) &&
+                    action == CAPTIVE_NAV_ACTION_LAND) return;
+                if (captive_touch_pause_enabled() && captive_touch_navigation_key(
+                        STATE_ORBIT, captive_orbit_resume_available(gs), x, y) == SDLK_RETURN)
+                    return;
+            }
+        }
     } else if (event->type != SDL_EVENT_MOUSE_WHEEL &&
                event->type != SDL_EVENT_WINDOW_FOCUS_LOST &&
                event->type != SDL_EVENT_WINDOW_MINIMIZED) return;
@@ -16319,20 +16332,20 @@ static bool captive_native_additional_route_check(
                 SDL_Event interrupt = {0};
                 interrupt.type = SDL_EVENT_KEY_DOWN;
                 interrupt.key.key = SDLK_F5;
-                captive_cancel_landing_confirmation_on_event(NULL, &interrupt);
+                captive_cancel_landing_confirmation_on_event(NULL, NULL, &interrupt);
                 ok = ok && !captive_new_landing_confirmation_active(abandoned, index) &&
                     !captive_native_request_land(abandoned, &relanded_map,
                         &relanded_actors, &relanded_puzzles) &&
                     captive_new_landing_confirmation_active(abandoned, index);
                 interrupt.type = SDL_EVENT_WINDOW_FOCUS_LOST;
-                captive_cancel_landing_confirmation_on_event(NULL, &interrupt);
+                captive_cancel_landing_confirmation_on_event(NULL, NULL, &interrupt);
                 ok = ok && !captive_new_landing_confirmation_active(abandoned, index) &&
                     !captive_native_request_land(abandoned, &relanded_map,
                         &relanded_actors, &relanded_puzzles) &&
                     memcmp(before_land, abandoned, sizeof(*before_land)) == 0;
                 interrupt.type = SDL_EVENT_KEY_DOWN;
                 interrupt.key.key = SDLK_RETURN;
-                captive_cancel_landing_confirmation_on_event(NULL, &interrupt);
+                captive_cancel_landing_confirmation_on_event(NULL, NULL, &interrupt);
                 ok = ok && captive_new_landing_confirmation_active(abandoned, index);
                 /* An expired confirmation must require another request. */
                 captive_new_landing_confirm_until = 0u;
@@ -26427,6 +26440,21 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Returned orbit did not focus its landing\n");
                     running = false; exit_status = 1; break;
                 }
+                /* Both LAND targets must preserve the first confirmation.
+                 * The touch strip is present only in touch mode. */
+                SDL_Event land_click;
+                captive_new_landing_confirm_until = SDL_GetTicks() + 3000u;
+                bool click_ok = captive_flow_canvas_button_event(&renderer,
+                    captive_touch_pause_enabled() ? 235.0f : 250.0f,
+                    captive_touch_pause_enabled() ? 130.0f : 74.0f,
+                    SDL_BUTTON_LEFT, &land_click);
+                if (click_ok)
+                    captive_cancel_landing_confirmation_on_event(&renderer, &gs, &land_click);
+                if (!click_ok || !captive_new_landing_confirm_until) {
+                    fprintf(stderr, "LAND click cancelled retained-dungeon confirmation\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_new_landing_confirm_until = 0u;
                 const SDL_Keycode keys[] = {SDLK_TAB};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 303u;
@@ -27025,7 +27053,7 @@ int main(int argc, char *argv[]) {
                  event.type == SDL_EVENT_TEXT_INPUT || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
                  event.type == SDL_EVENT_MOUSE_BUTTON_UP || event.type == SDL_EVENT_MOUSE_WHEEL))
                 continue;
-            captive_cancel_landing_confirmation_on_event(&renderer, &event);
+            captive_cancel_landing_confirmation_on_event(&renderer, &gs, &event);
             captive_cancel_orbit_departure_on_event(&renderer, &event);
             /* Mouse interactions may change a door or iris directly, without
              * passing through game_handle_input or advancing the world tick. */
