@@ -45,6 +45,10 @@ static uint16_t holamap_offset_cursor(uint16_t cursor, uint16_t center,
     return (uint16_t)(center + relative);
 }
 
+void holamap_set_shell(Holamap *hm, const uint32_t *pixels) {
+    if (hm) hm->shell_pixels = pixels;
+}
+
 void holamap_init(Holamap *hm, uint32_t mission_seed) {
     if (!hm) return;
     memset(hm, 0, sizeof(*hm));
@@ -1013,7 +1017,17 @@ void holamap_render_flight_markers(const Holamap *hm,
             flight->target_y, color, framebuffer, width, height);
 }
 
-static void holamap_native_background(uint32_t *framebuffer, int width, int height) {
+static void holamap_native_background(const Holamap *hm, uint32_t *framebuffer,
+                                      int width, int height) {
+    if (hm->shell_pixels && width == DOS_VGA_FRAME_WIDTH && height == DOS_VGA_FRAME_HEIGHT) {
+        memcpy(framebuffer, hm->shell_pixels, (size_t)width * (size_t)height * sizeof(*framebuffer));
+        /* GAMESCRN contains the opening credits in the viewport. The map
+         * replaces that area, while the surrounding original shell remains. */
+        for (int y = 28; y < 166; ++y)
+            for (int x = 32; x < 176; ++x)
+                framebuffer[y * width + x] = 0xff000000u;
+        return;
+    }
     for (size_t i = 0; i < (size_t)width * (size_t)height; ++i)
         framebuffer[i] = 0xff000000u;
     const uint32_t border = 0xff405060u;
@@ -1401,7 +1415,7 @@ bool holamap_render_navigation_points(const Holamap *hm,
                                        fb_width, fb_height);
     } else {
         /* Native navigation remains usable without an optional capture. */
-        holamap_native_background(framebuffer, fb_width, fb_height);
+        holamap_native_background(hm, framebuffer, fb_width, fb_height);
     }
 
     /* Opening point callbacks plot at the projected origins. Clear their
@@ -1649,7 +1663,7 @@ bool holamap_render_navigation_points(const Holamap *hm,
 static void holamap_render_native_points(const Holamap *hm, uint32_t *fb,
                                         int width, int height, bool preserve_frame) {
     if (width != DOS_VGA_FRAME_WIDTH || height != DOS_VGA_FRAME_HEIGHT) return;
-    if (!preserve_frame) holamap_native_background(fb, width, height);
+    if (!preserve_frame) holamap_native_background(hm, fb, width, height);
     if (preserve_frame) {
         CaptiveDosNavigationMapPoint original[CAPTIVE_NAVIGATION_POINT_A_COUNT];
         CaptiveDosNavigationScreenPoint projected[CAPTIVE_NAVIGATION_POINT_A_COUNT];

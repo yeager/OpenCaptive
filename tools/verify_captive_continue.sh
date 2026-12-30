@@ -20,13 +20,15 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 
-echo "Running the native menu-to-save flow with an isolated home directory"
-HOME="$test_home" OPEN_CAPTIVE_SAVE_DIR="$test_home" \
+# The probe restart scenario deliberately leaves a resumable dungeon save.
+# The comprehensive verifier also covers transit and other save locations.
+echo "Running the native probe save flow with an isolated home directory"
+HOME="$test_home" OPEN_CAPTIVE_SAVE_DIR="$test_home" OPEN_CAPTIVE_ISOLATED_FLOW_CHECK=1 OPEN_CAPTIVE_PROBE_RESTART_CHECK=1 \
 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
     "$app" --data "$data_dir" --captive-flow-check
 
 echo "Starting a fresh process and selecting Continue from that save"
-HOME="$test_home" OPEN_CAPTIVE_SAVE_DIR="$test_home" \
+HOME="$test_home" OPEN_CAPTIVE_SAVE_DIR="$test_home" OPEN_CAPTIVE_ISOLATED_FLOW_CHECK=1 OPEN_CAPTIVE_PROBE_RESTART_CHECK=1 \
 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
     "$app" --data "$data_dir" --captive-continue-check
 

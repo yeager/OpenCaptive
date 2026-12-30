@@ -1635,6 +1635,16 @@ click handler and verifies movement on a copy before declaring a landing
 isolated. Its save/load and setup checks pass. Pending runtime events remain
 open for seed 22 route 23 and seed 30 route 8.
 
+### Navigation shell without reference captures
+
+When no navigation capture is available, the native map uses the verified
+GAMESCRN.PL5 screen from the texture atlas as its surrounding shell. The
+opening credits are cleared from the map viewport before the grid and points
+are drawn. The atlas owns the pixels, and the map releases its borrowed pointer
+before an atlas reload. A valid reference capture still takes precedence.
+The remaining navigation controls and full original-frame parity require
+separate verification.
+
 ### Flight seed range audit
 
 The local flight sweep accepts an inclusive seed range, for example

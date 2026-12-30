@@ -26,7 +26,7 @@ def main():
             if entry.name != "reference-frames":
                 (data / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
         return subprocess.run(
-            ["sh", "tools/verify_captive_continue.sh", str(data), str(build_dir)],
+            ["python3", "tools/verify_captive_local_flow.py", str(data), str(build_dir)],
             cwd=root, check=False).returncode
 
 

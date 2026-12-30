@@ -126,6 +126,8 @@ static GameStateMode post_story_mode = STATE_DROID_CONFIG;
  * previous mission after shopping from the Holomap. */
 static GameStateMode shop_return_mode = STATE_GAME;
 static Holamap captive_holamap;
+/* Borrowed from the current texture atlas. */
+static const uint32_t *captive_navigation_shell;
 static unsigned captive_map_guide;
 static unsigned captive_map_guide_generation;
 static int captive_waypoint_x = -1, captive_waypoint_y = -1;
@@ -1349,6 +1351,7 @@ static void captive_holamap_prepare(const GameState *gs) {
     uint32_t mission_seed = gs->mission_seed;
     uint16_t discovery_mask = gs->captive_discovery_mask;
     holamap_init(&captive_holamap, mission_seed);
+    holamap_set_shell(&captive_holamap, captive_navigation_shell);
     if ((gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT ||
          gs->mode == STATE_ORBIT) && gs->num_levels == 0 &&
         gs->captive_view_valid && gs->captive_view_scale <= 8u) {
@@ -2390,13 +2393,20 @@ static bool load_intro_anm(const DataVFS *vfs, ANMAnimation *anim) {
 
 static bool reload_captive_assets(TextureAtlas *atlas, const DataVFS *vfs,
                                   uint32_t **hud_bg, uint32_t **shop_bg) {
+    holamap_set_shell(&captive_holamap, NULL);
+    captive_navigation_shell = NULL;
     texture_atlas_free(atlas);
     *hud_bg = NULL;
     *shop_bg = NULL;
     if (!texture_atlas_load(atlas, vfs)) return false;
 
     const Texture *screen = gfx_get(&atlas->gfx, atlas->gamescrn_sheet);
-    if (screen) *hud_bg = screen->pixels;
+    if (screen && screen->width == CAPTIVE_ORIGINAL_WIDTH &&
+        screen->height == CAPTIVE_ORIGINAL_HEIGHT) {
+        *hud_bg = screen->pixels;
+        captive_navigation_shell = screen->pixels;
+        holamap_set_shell(&captive_holamap, captive_navigation_shell);
+    }
     const Texture *shop1 = gfx_get(&atlas->gfx, atlas->shop1_sheet);
     if (shop1) *shop_bg = shop1->pixels;
     printf("Loaded texture atlas\n");

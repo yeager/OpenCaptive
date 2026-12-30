@@ -60,11 +60,16 @@ typedef struct {
     uint16_t discovery_mask;
     /* A probe-focused marker follows zoom until the player pans manually. */
     uint8_t focused_discovery;
+    /* Borrowed, verified GAMESCRN.PL5 pixels. The atlas owns this buffer. */
+    const uint32_t *shell_pixels;
     /* Verified DOSBox-X frame captured from the original CAPPO holomap. */
     const uint8_t *reference_rgba;
     int reference_width, reference_height;
 } Holamap;
 
+/* Set the optional 320x200 original game-screen shell. The caller retains
+ * ownership and must clear it before freeing the atlas. */
+void holamap_set_shell(Holamap *hm, const uint32_t *pixels);
 void holamap_init(Holamap *hm, uint32_t mission_seed);
 /* Center a pixel in the native 320x200 map work area using the same
  * four-pixel pan lattice as the keyboard controls. */
