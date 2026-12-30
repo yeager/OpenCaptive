@@ -368,6 +368,18 @@ static const MapCell *visible_cell_at(const CaptiveViewWindow *window,
     return NULL;
 }
 
+static void front_ornament_bounds(int forward, int lateral, int *x, int *y,
+                                   int *width, int *height) {
+    const RangeParams *rp = &range_params[forward];
+    int columns = forward >= 3 ? 5 : 3;
+    int cell_w = (rp->right_x - rp->left_x + 1) / columns;
+    int cell_left = rp->left_x + (lateral + columns / 2) * cell_w;
+    *width = cell_w / 3;
+    *height = rp->wall_height / 4;
+    *x = cell_left + (cell_w - *width) / 2;
+    *y = rp->top_y + (rp->wall_height - *height) / 2;
+}
+
 /* Controls are stored on the floor cell facing the wall. Draw them during
  * the wall's depth pass so nearer panels can cover them. */
 static void render_front_ornament(const CaptiveViewWindow *window,
@@ -379,15 +391,9 @@ static void render_front_ornament(const CaptiveViewWindow *window,
     if (!source) return;
     OrnamentType ornament = source->ornament[window->facing];
     if (ornament == ORNAMENT_NONE) return;
-    const RangeParams *rp = &range_params[forward];
-    int columns = forward >= 3 ? 5 : 3;
-    int cell_w = (rp->right_x - rp->left_x + 1) / columns;
-    int cell_left = rp->left_x + (lateral + columns / 2) * cell_w;
-    int w = cell_w / 3, h = rp->wall_height / 4;
-    draw_ornament(fb, fb_w, fb_h, atlas,
-                  cell_left + (cell_w - w) / 2,
-                  rp->top_y + (rp->wall_height - h) / 2,
-                  w, h, origin_x, origin_y, ornament);
+    int x, y, w, h;
+    front_ornament_bounds(forward, lateral, &x, &y, &w, &h);
+    draw_ornament(fb, fb_w, fb_h, atlas, x, y, w, h, origin_x, origin_y, ornament);
 }
 
 /* The current cell's forward ornament is drawn on the floor when
@@ -1198,7 +1204,7 @@ typedef struct {
     unsigned iris_pressed;
 } ForegroundSprite;
 
-#define CAPTIVE_FOREGROUND_SPRITE_COUNT (CAPTIVE_VISIBLE_CELL_COUNT * 4 + 8)
+#define CAPTIVE_FOREGROUND_SPRITE_COUNT (CAPTIVE_VISIBLE_CELL_COUNT * 4 + 10)
 
 /* Side ornaments are drawn after their wall panel and can extend beyond
  * its descriptor. Include their opaque pixels in the same foreground pass. */
@@ -1226,6 +1232,7 @@ static int foreground_sprites(const CaptiveViewWindow *window, const TextureAtla
     if (!atlas) return 0;
     const Texture *doors = gfx_get(&atlas->gfx, atlas->door_sheet);
     const Texture *objects = gfx_get(&atlas->gfx, atlas->object_sheet);
+    const Texture *icons = gfx_get(&atlas->gfx, atlas->icon_sheet);
     int count = 0;
     for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
         int forward = captive_visible_cell_positions[i].forward;
@@ -1233,6 +1240,22 @@ static int foreground_sprites(const CaptiveViewWindow *window, const TextureAtla
         if (window->hidden[i] || forward < 1) continue;
         const MapCell *cell = &window->visible[i];
         CellType type = cell->type;
+        /* Front controls are drawn over their wall panel. Their opaque
+         * pixels must also cover any more distant creature sprite. */
+        if ((type == CELL_WALL || captive_iris_is_locked(type)) &&
+            icons && icons->indices && icons->pixels) {
+            const MapCell *source = visible_cell_at(window, forward - 1, lateral);
+            unsigned ornament = source ? source->ornament[window->facing] : ORNAMENT_NONE;
+            if (ornament > ORNAMENT_NONE && ornament <= ORNAMENT_PANEL &&
+                count < CAPTIVE_FOREGROUND_SPRITE_COUNT) {
+                ForegroundSprite sprite = {.texture = icons, .forward = forward,
+                    .source_x = ((int)ornament - 1) * 32, .source_y = 0,
+                    .source_width = 32, .source_height = 32};
+                front_ornament_bounds(forward, lateral, &sprite.x, &sprite.y,
+                                      &sprite.width, &sprite.height);
+                sprites[count++] = sprite;
+            }
+        }
         bool iris_open = captive_iris_is_open(type);
         bool iris = iris_open || captive_iris_is_locked(type);
         if ((iris || type == CELL_DOOR || type == CELL_DOOR_LOCKED) &&

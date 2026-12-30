@@ -4013,6 +4013,10 @@ cell is not included in this sprite pass.
 
 The viewport test checks visible and hidden sprites with a synthetic sheet.
 
+Front wall controls now mask distant creature pixels using the same projected
+rectangle and transparency as their viewport drawing. The viewport test covers
+a left-hand control overlapping a distant sprite and a transparent control.
+
 ### Camera preview and turning
 
 Turning the party clears a return-camera preview immediately in the
