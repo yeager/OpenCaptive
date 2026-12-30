@@ -1952,6 +1952,7 @@ static bool captive_holamap_orbit(GameState *gs) {
 }
 
 static bool captive_native_retarget_orbit(GameState *gs);
+static bool captive_orbit_other_route_selected(void);
 
 static bool captive_holamap_center_click(const OpenCaptiveRenderer *r,
                                         const SDL_MouseButtonEvent *button) {
@@ -5613,6 +5614,11 @@ static void captive_cancel_orbit_departure_on_event(const OpenCaptiveRenderer *r
                 window_to_canvas(renderer, event->button.x, event->button.y, &x, &y) &&
                 x >= 32 && x < 176 && y >= 188 && y < CAPTIVE_ORIGINAL_HEIGHT)
                 same = true;
+            if (event->button.button == SDL_BUTTON_LEFT && captive_touch_pause_enabled() &&
+                window_to_canvas(renderer, event->button.x, event->button.y, &x, &y) &&
+                captive_touch_navigation_key(STATE_ORBIT, true, x, y) == SDLK_RETURN &&
+                captive_orbit_other_route_selected())
+                same = true;
         }
         if (!same && (event->type == SDL_EVENT_KEY_DOWN ||
             event->type == SDL_EVENT_MOUSE_BUTTON_DOWN || event->type == SDL_EVENT_MOUSE_WHEEL ||
@@ -8995,6 +9001,13 @@ static void captive_native_orbit_browse(bool reverse) {
 static void captive_native_orbit_find(void) {
     if (!holamap_focus_landing_route(&captive_holamap, captive_native_flight.route_index))
         captive_show_notice(_("Landing point cannot be focused"), 0xFFFFAA44);
+}
+
+static bool captive_orbit_other_route_selected(void) {
+    uint16_t route;
+    return captive_orbit_arrived && !captive_live_session_active &&
+        holamap_route_point_under_cursor(&captive_holamap, &route) &&
+        route != captive_native_flight.route_index;
 }
 
 /* The native orbit status line is also a mouse control. */
@@ -18870,7 +18883,8 @@ static void captive_draw_touch_navigation(uint32_t *fb, GameStateMode mode,
                                           bool retained_orbit) {
     int top = captive_touch_navigation_top(retained_orbit);
     int height = retained_orbit ? 16 : 20;
-    static const char *const orbit_labels[] = {"FIND", "LAND", "NEXT", "BACK"};
+    const char *orbit_labels[] = {"FIND",
+        captive_orbit_other_route_selected() ? "FLY" : "LAND", "NEXT", "BACK"};
     static const char *const map_labels[] = {"ORBIT", "PROBE", "NEXT", "BACK"};
     const char *const *labels = mode == STATE_ORBIT ? orbit_labels : map_labels;
     const int *edges = captive_touch_navigation_edges;
@@ -26528,7 +26542,10 @@ int main(int argc, char *argv[]) {
                 /* Retargeting discards the retained dungeon only after the
                  * second explicit ORBIT confirmation. */
                 const SDL_Keycode keys[] = {SDLK_O, SDLK_O};
-                pushed = captive_flow_push_keys(keys, 2u);
+                pushed = captive_touch_pause_enabled()
+                    ? captive_flow_push_canvas_click(&renderer, 235.0f, 132.0f) &&
+                      captive_flow_push_canvas_click(&renderer, 235.0f, 132.0f)
+                    : captive_flow_push_keys(keys, 2u);
                 if (pushed) captive_flow_check_stage = 306u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 306u && gs.mode == STATE_SPACE_FLIGHT) {
@@ -28268,6 +28285,9 @@ int main(int argc, char *argv[]) {
                 if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y)) {
                     SDL_Keycode key = captive_touch_navigation_key(gs.mode,
                         captive_orbit_resume_available(&gs), x, y);
+                    if (gs.mode == STATE_ORBIT && key == SDLK_RETURN &&
+                        captive_orbit_other_route_selected())
+                        key = SDLK_O;
                     if (key != SDLK_UNKNOWN) {
                         memset(&event, 0, sizeof(event));
                         event.type = SDL_EVENT_KEY_DOWN;

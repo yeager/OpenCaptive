@@ -88,6 +88,8 @@ During flight, click CANCEL FLIGHT or press Escape to return to the holomap.
 From an orbit retaining a dungeon, press R to resume it. Escape requires a
 second press within three seconds before discarding the retained dungeon.
 The touch Back button uses the same confirmation.
+When another route is selected in orbit, the touch LAND button becomes FLY.
+Tap FLY again to confirm if the current dungeon will be discarded.
 The dungeon waypoint and map visibility are retained when resuming from orbit,
 including after saving and loading that orbit. The local flow check exercises
 both map visibility states with a selected waypoint across this round trip.
