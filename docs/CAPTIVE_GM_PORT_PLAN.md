@@ -4671,3 +4671,8 @@ Run `python3 tools/verify_captive_route_points.py LOCAL_CAPPO` with Unicorn
 to compare D7CC coordinates and metadata against local CAPPO execution.
 The comparison uses synthetic displacement tables and covers 20 seeds.
 It does not verify the other state changes performed by D7CC.
+
+If a dungeon probe is animating during a point-table rebuild, the native
+flow commits the consumed probe's discovery and closes the overlay.
+The old reveal trajectory and orbit checkpoint are discarded. The SDL
+flow check exercises this transition with a local synthetic reset.

@@ -719,6 +719,8 @@ static uint16_t captive_dos_source_bank_segment = 0x0824;
 static uint64_t captive_dos_dump_mtime_ns;
 
 static bool captive_sync_probe_map_seed(const GameState *gs);
+static void captive_native_skip_reveal(GameState *gs);
+static void captive_close_probe_view(GameState *gs);
 static bool captive_native_land(GameState *gs, Automap *automap_state,
                                 CreatureList *creatures,
                                 PuzzleList *puzzles, const char **failure);
@@ -6728,6 +6730,12 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
         gs->captive_runtime.camera_preview = false;
         captive_holamap.navigation_points = points;
         captive_holamap.seed = state.seed;
+        if (rebuild_points && captive_probe_dungeon_overlay && captive_native_reveal.active) {
+            /* The consumed probe belongs to the old layout. Publish its
+             * discovery without applying the obsolete camera trajectory. */
+            captive_native_skip_reveal(gs);
+            captive_close_probe_view(gs);
+        }
         return true;
     }
     if (boundary != CAPTIVE_RETURN_REENTER ||
@@ -8408,6 +8416,53 @@ static bool captive_check_probe_overlay_world_close(const GameState *source) {
         ok = captive_holamap.seed == probe->mission_seed &&
             probe->captive_discovery_mask == discovery &&
             captive_holamap.discovery_mask == discovery;
+    }
+    if (ok) {
+        /* A reset can replace the layout while a consumed probe is still
+         * animating. Finish the discovery and return to the dungeon. */
+        CaptiveNavigationFlight flight = captive_native_flight;
+        bool flight_active = captive_native_flight_active, arrived = captive_orbit_arrived;
+        bool path_set = captive_flight_path_set, requested = captive_landing_requested;
+        uint64_t flight_ms = captive_native_flight_update_ms;
+        uint64_t failure_ms = captive_landing_failure_until_ms;
+        uint64_t generation = captive_input_reset_generation;
+        uint64_t waypoint_session = captive_waypoint_session;
+        GameNativeTickClock tick_clock = captive_native_tick_clock;
+        GameMoveCooldownClock move_clock = captive_native_move_clock;
+        captive_holamap = saved_map;
+        captive_reveal_destination = saved_destination;
+        captive_native_reveal = saved_reveal;
+        captive_probe_dungeon_overlay = true;
+        *probe = *source;
+        probe->mode = STATE_HOLAMAP;
+        probe->captive_gm_cx = 1u;
+        probe->captive_route_index = 0u;
+        probe->captive_runtime.return_context = 0u;
+        probe->captive_runtime.navigation_dirty = 0xffu;
+        probe->captive_runtime.special_counter = 40u;
+        bool reentered = false;
+        CaptiveNavigationPointSets rebuilt;
+        uint16_t seed = (uint16_t)(probe->mission_seed + 1u);
+        ok = captive_navigation_points_generate(seed, captive_navigation_displacements, &rebuilt) &&
+            captive_native_dispatch_special(probe, NULL, NULL, NULL, &reentered) &&
+            !reentered && probe->mission_seed == seed && probe->mode == STATE_GAME &&
+            !captive_probe_dungeon_overlay && !captive_native_reveal.active &&
+            !probe->captive_saved_orbit_valid && probe->captive_discovery_mask == discovery &&
+            captive_holamap.discovery_mask == discovery &&
+            captive_navigation_points_same_state(&captive_holamap.navigation_points, &rebuilt) &&
+            captive_capture_navigation_map(probe, &captive_holamap, &captured) &&
+            captured.map_seed == seed;
+        captive_native_flight = flight;
+        captive_native_flight_active = flight_active;
+        captive_orbit_arrived = arrived;
+        captive_flight_path_set = path_set;
+        captive_landing_requested = requested;
+        captive_native_flight_update_ms = flight_ms;
+        captive_landing_failure_until_ms = failure_ms;
+        captive_input_reset_generation = generation;
+        captive_waypoint_session = waypoint_session;
+        captive_native_tick_clock = tick_clock;
+        captive_native_move_clock = move_clock;
     }
     captive_holamap = saved_map;
     captive_reveal_destination = saved_destination;
