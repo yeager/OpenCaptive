@@ -1726,3 +1726,15 @@ handoff remains visible in `live_setup` even when the subsequent interior
 walk fails. The overall route still fails in that case. Point 68 with seed 0
 also matched the original handoff and the four checked entry steps. Its
 bounded wait did not expose a passage from the generated entry position.
+
+### Occupied setup goals, seed 65535
+
+Routes 59 and 113 reach a live setup goal occupied by a moving group.
+The marker remained in place for 4,096 ticks in each checked run. The
+original landing/setup comparison matched for both routes, including four
+entry steps per route. This does not establish a successful setup handoff
+or interior walk.
+
+With `--compare-handoff-original`, the audit records these comparisons in
+`occupied_entry_comparisons` separately from completed handoffs. An occupied
+goal remains a failed walk even when its entry comparison matches.

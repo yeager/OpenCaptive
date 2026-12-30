@@ -18,6 +18,23 @@ ORACLE = runpy.run_path(str(SCRIPT.with_name('verify_captive_isolated_oracle.py'
 
 
 class LandingAuditTests(unittest.TestCase):
+    def test_occupied_entry_match_does_not_count_as_handoff(self):
+        output = io.StringIO()
+        evidence = ('Native setup goal remains occupied after 4096 ticks: goal=(52,19) party=(51,19)\n'
+                    'Native point 59 route audit: setup walk failed\n')
+        result = subprocess.CompletedProcess([], 1, evidence)
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '59',
+                '--check-setup', '--check-interior', '--compare-handoff-original',
+                'gm', 'cappo', 'helper', '--json']), \
+             patch('subprocess.run', return_value=result), \
+             patch.dict(AUDIT.__globals__, compare_handoff_original=lambda paths, text: True), \
+             contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        summary = json.loads(output.getvalue())['seeds'][0]
+        self.assertEqual(summary['occupied_entry_comparisons'], {'59': True})
+        self.assertEqual(summary['handoff_comparisons'], {})
+        self.assertEqual(summary['live_setup'], [])
+
     def test_isolated_oracle_uses_verified_entry_position(self):
         outputs = [
             'Landing parameters ax=0001 bx=0002 cx=0002 dx=0003\nNative LAND entered point 68 ',

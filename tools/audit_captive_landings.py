@@ -477,6 +477,7 @@ def audit_seed(args, seed):
     setup_waits = {}
     static_comparisons = {}
     handoff_comparisons = {}
+    occupied_entry_comparisons = {}
     walk_diagnostics = {}
     timed_out = False
     with tempfile.TemporaryDirectory(prefix="opencaptive-route-audit-") as save_dir:
@@ -742,6 +743,14 @@ def audit_seed(args, seed):
                 handoff_match = compare_handoff_original(args.compare_handoff_original, run.stdout)
                 handoff_comparisons[index] = handoff_match
                 emit(f"Route {index} handoff comparison: " + ("matched" if handoff_match else "failed"))
+            elif args.compare_handoff_original and any(
+                    line.startswith("Native setup goal remains occupied after ") for line in lines):
+                # The landing entry exists even if the subsequent setup walk
+                # never reaches its waypoint. Keep these results separate.
+                entry_match = compare_handoff_original(args.compare_handoff_original, run.stdout)
+                occupied_entry_comparisons[index] = entry_match
+                emit(f"Route {index} occupied-goal entry comparison: " +
+                     ("matched" if entry_match else "failed"))
             failure_prefix = f"Native point {index} route audit: "
             has_failure = any(line.startswith(failure_prefix) for line in lines)
             step_saves_valid = False
@@ -991,6 +1000,7 @@ def audit_seed(args, seed):
         summary["static_comparisons"] = static_comparisons
     if args.compare_handoff_original:
         summary["handoff_comparisons"] = handoff_comparisons
+        summary["occupied_entry_comparisons"] = occupied_entry_comparisons
     if args.check_return:
         summary["live_return"] = return_walks
         summary["direct_return"] = direct_returns
