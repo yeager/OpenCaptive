@@ -8758,8 +8758,8 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     }
     *candidate = *gs;
     if (getenv("OPEN_CAPTIVE_LANDING_PARAMETERS"))
-        fprintf(stderr, "Landing parameters ax=%04x bx=%04x cx=%04x dx=%04x\n",
-                handoff.ax, handoff.bx, handoff.cx, handoff.dx);
+        fprintf(stderr, "Landing parameters ax=%04x bx=%04x cx=%04x dx=%04x route=%u\n",
+                handoff.ax, handoff.bx, handoff.cx, handoff.dx, (unsigned)landing_index);
     CreatureList candidate_creatures;
     combat_init(&candidate_creatures);
     /* Selector one enters the generated boundary directly. It has no

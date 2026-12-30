@@ -4946,3 +4946,12 @@ whose destination is unexplored. The planned trail ends at the entrance and
 does not display the hidden destination. The live movement consumes the link;
 the next guide search uses the newly revealed map. Route tests check both
 frontier modes and confirm that planning leaves the link intact.
+
+### Route-specific original comparisons
+
+The local landing audit tags each diagnostic handoff with its selected route.
+Original comparisons use only the requested route, excluding additional
+landings made by the native flow checks in the same process. Older untagged
+output still requires a unique handoff. The comparison checks the original
+setup and four initial movement directions. It does not establish subsequent
+world-tick parity or natural reentry.

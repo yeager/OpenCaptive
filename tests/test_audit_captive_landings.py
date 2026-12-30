@@ -591,6 +591,15 @@ class LandingAuditTests(unittest.TestCase):
             AUDIT()
         self.assertEqual(error.exception.code, 2)
 
+    def test_route_parameters_exclude_diagnostic_landings(self):
+        select = AUDIT.__globals__['landing_parameters_for_route']
+        actual = 'Landing parameters ax=0002 bx=002a cx=0002 dx=0000 route=43'
+        fixture = 'Landing parameters ax=0000 bx=0000 cx=0002 dx=0000 route=1'
+        self.assertEqual(select(actual + '\n' + fixture, 43), actual)
+        self.assertEqual(select(actual + '\n' + fixture, 4), '')
+        self.assertEqual(select('Landing parameters ax=0001', 43),
+                         'Landing parameters ax=0001')
+
     def test_handoff_comparison_requires_original_execution(self):
         compare = AUDIT.__globals__['compare_handoff_original']
         paths = ['gm', 'cappo', 'helper']

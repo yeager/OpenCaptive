@@ -734,20 +734,23 @@ def audit_seed(args, seed):
                 for line in lines)
             static_comparison = None
             if no_setup_path and args.compare_static_original:
-                static_comparison = compare_static_original(args.compare_static_original, run.stdout)
+                static_comparison = compare_static_original(args.compare_static_original,
+                    landing_parameters_for_route(run.stdout, index))
                 static_comparisons[index] = static_comparison
                 emit(f"Route {index} static comparison: " + static_comparison)
             handoff_match = None
             if (args.compare_handoff_original and
                     f"Native point {index} interior handoff verified" in lines):
-                handoff_match = compare_handoff_original(args.compare_handoff_original, run.stdout)
+                handoff_match = compare_handoff_original(args.compare_handoff_original,
+                    landing_parameters_for_route(run.stdout, index))
                 handoff_comparisons[index] = handoff_match
                 emit(f"Route {index} handoff comparison: " + ("matched" if handoff_match else "failed"))
             elif args.compare_handoff_original and any(
                     line.startswith("Native setup goal remains occupied after ") for line in lines):
                 # The landing entry exists even if the subsequent setup walk
                 # never reaches its waypoint. Keep these results separate.
-                entry_match = compare_handoff_original(args.compare_handoff_original, run.stdout)
+                entry_match = compare_handoff_original(args.compare_handoff_original,
+                    landing_parameters_for_route(run.stdout, index))
                 occupied_entry_comparisons[index] = entry_match
                 emit(f"Route {index} occupied-goal entry comparison: " +
                      ("matched" if entry_match else "failed"))
@@ -1023,6 +1026,17 @@ def audit_seed(args, seed):
             summary["continuous_reentry"] = sorted(continuous & (set(return_walks) | set(direct_returns)) &
                 set(boundary_recoveries) & set(reentry_checkpoints) - set(return_recoveries) - set(return_adjustments))
     return status, report, summary
+
+
+def landing_parameters_for_route(output, route):
+    """Exclude diagnostic fixture landings performed in the same process."""
+    tagged = re.findall(r"^Landing parameters [^\n]* route=(\d+)$", output, re.MULTILINE)
+    if not tagged:
+        # Older executables emit untagged parameters. Their comparison still
+        # requires a unique handoff.
+        return output
+    return "\n".join(line for line in output.splitlines()
+                     if re.fullmatch(r"Landing parameters .+ route=" + str(route), line))
 
 
 def compare_static_original(paths, output):
