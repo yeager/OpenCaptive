@@ -7061,6 +7061,7 @@ static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *c
         if (!active) {
             powered->droids[0].hp_max = 0;
             powered->droids[0].chip_installed = true;
+            powered->droids[0].captive_disabled = false;
             powered->droids[0].energy_max = 1;
             powered->droids[0].energy = 1;
         }
@@ -7442,6 +7443,18 @@ static bool captive_check_linked_landing_exit(const GameState *source) {
     Droid unpowered = probe->droids[0];
     ok = ok && captive_native_landing_has_exit(probe, actors) &&
         memcmp(&unpowered, &probe->droids[0], sizeof(unpowered)) == 0;
+    /* A disabled first record must not block the temporary terrain probe. */
+    Droid saved_droids[4];
+    memcpy(saved_droids, probe->droids, sizeof(saved_droids));
+    for (unsigned i = 0u; i < 4u; ++i) {
+        probe->droids[i].captive_components_valid = true;
+        probe->droids[i].captive_disabled = true;
+    }
+    Droid disabled_droids[4];
+    memcpy(disabled_droids, probe->droids, sizeof(disabled_droids));
+    ok = ok && captive_native_landing_has_exit(probe, actors) &&
+        !memcmp(disabled_droids, probe->droids, sizeof(disabled_droids));
+    memcpy(probe->droids, saved_droids, sizeof(saved_droids));
     actors->num_creatures = 1;
     actors->creatures[0].active = true;
     actors->creatures[0].level = 0;

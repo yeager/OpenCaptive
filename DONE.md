@@ -5872,3 +5872,7 @@ The occupied setup goals on seed 65535, points 59 and 113 remain unresolved.
 Repeated LAND clicks now preserve the replacement confirmation for both the
 navigation panel and the touch orbit controls. Unrelated input still cancels
 the confirmation. The local flow checks the LAND click target in both modes.
+
+Landing terrain checks now use a temporarily enabled record when all droids
+are disabled. The live roster is unchanged. The linked-exit flow check covers
+this case alongside unpowered and blocked terrain.
