@@ -80,6 +80,7 @@ bool holamap_draw_dungeon_control_icons(uint32_t *framebuffer, int width,
     static const CaptiveIconCopy buttons[] = {
         {193, 65, 65, 0}, {218, 65, 90, 0}, {242, 65, 114, 0},
         {193, 85, 185, 0}, {242, 85, 234, 0}, {218, 105, 210, 0},
+        {218, 85, 170, 156}, /* center interaction */
         {265, 105, 161, 0} /* save/load disk */
     };
     return captive_copy_control_icons(framebuffer, width, height, icons, buttons,

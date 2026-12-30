@@ -18738,6 +18738,10 @@ static bool captive_touch_interact_at(float x, float y) {
     return x >= 213.0f && x < 240.0f && y >= 85.0f && y < 103.0f;
 }
 
+static bool captive_dungeon_center_at(float x, float y) {
+    return x >= 218.0f && x < 236.0f && y >= 85.0f && y < 103.0f;
+}
+
 /* The map provides a pointer-accessible alternative to the sleep key. */
 static bool captive_sleep_button_at(float x, float y) {
     return x >= 216.0f && x < 312.0f && y >= 180.0f && y < 198.0f;
@@ -21655,7 +21659,7 @@ int main(int argc, char *argv[]) {
     unsigned captive_flow_check_stage = 0;
     bool captive_flow_touch_checked = false;
     bool captive_flow_touch_panel_checked = false;
-    bool captive_flow_touch_use_checked = false;
+    bool captive_flow_center_use_checked = false;
     static Droid captive_flow_saved_droids[4];
     int captive_flow_saved_selected = 0, captive_flow_item_x = 0, captive_flow_item_y = 0;
     uint8_t captive_flow_saved_item = 0u;
@@ -21911,8 +21915,8 @@ int main(int argc, char *argv[]) {
                 break;
             }
             bool pushed = true;
-            if (!captive_continue_check_requested && captive_touch_pause_enabled() &&
-                !captive_flow_touch_use_checked && captive_flow_check_stage == 3u &&
+            if (!captive_continue_check_requested &&
+                !captive_flow_center_use_checked && captive_flow_check_stage == 3u &&
                 gs.mode == STATE_GAME && captive_native_dungeon_present(&gs)) {
                 memcpy(captive_flow_saved_droids, gs.droids, sizeof(gs.droids));
                 captive_flow_saved_selected = gs.selected_droid;
@@ -21936,9 +21940,9 @@ int main(int argc, char *argv[]) {
                 memcpy(gs.droids, captive_flow_saved_droids, sizeof(gs.droids));
                 gs.selected_droid = captive_flow_saved_selected;
                 if (!used) { running = false; exit_status = 1; break; }
-                captive_flow_touch_use_checked = true;
+                captive_flow_center_use_checked = true;
                 captive_flow_check_stage = 3u;
-                printf("Native touch interaction and pickup verified\n");
+                printf("Native center-button interaction and pickup verified\n");
             } else if (!captive_continue_check_requested && captive_touch_pause_enabled() &&
                 !captive_flow_touch_panel_checked && captive_flow_check_stage == 3u &&
                 gs.mode == STATE_GAME && captive_native_dungeon_present(&gs)) {
@@ -27918,7 +27922,7 @@ int main(int argc, char *argv[]) {
                 continue;
             }
 
-            if (captive_touch_pause_enabled() && captive_native_dungeon_present(&gs) &&
+            if (captive_native_dungeon_present(&gs) &&
                 gs.mode == STATE_GAME && !gs.paused && !runtime_popup.open &&
                 captive_password_dialog.result != CAPTIVE_DIALOG_OPEN &&
                 !captive_disk_dialog.open && !captive_probe_dungeon_overlay &&
@@ -27926,11 +27930,15 @@ int main(int argc, char *argv[]) {
                 event.button.button == SDL_BUTTON_LEFT) {
                 float x, y;
                 if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y) &&
-                    (captive_touch_pause_at(x, y) || captive_touch_map_at(x, y) ||
-                     captive_touch_droids_at(x, y) || captive_touch_interact_at(x, y))) {
-                    SDL_Keycode key = captive_touch_pause_at(x, y) ? SDLK_ESCAPE :
-                        captive_touch_map_at(x, y) ? SDLK_M :
-                        captive_touch_interact_at(x, y) ? SDLK_RETURN : SDLK_I;
+                    ((!gs.map_overlay && captive_dungeon_center_at(x, y)) ||
+                     (captive_touch_pause_enabled() &&
+                      (captive_touch_pause_at(x, y) || captive_touch_map_at(x, y) ||
+                       captive_touch_droids_at(x, y) || captive_touch_interact_at(x, y))))) {
+                    bool touch = captive_touch_pause_enabled();
+                    SDL_Keycode key = touch && captive_touch_pause_at(x, y) ? SDLK_ESCAPE :
+                        touch && captive_touch_map_at(x, y) ? SDLK_M :
+                        captive_dungeon_center_at(x, y) ||
+                        (touch && captive_touch_interact_at(x, y)) ? SDLK_RETURN : SDLK_I;
                     memset(&event, 0, sizeof(event));
                     event.type = SDL_EVENT_KEY_DOWN;
                     event.key.key = key;

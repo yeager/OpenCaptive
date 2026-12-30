@@ -448,8 +448,8 @@ def main():
                     print("Native landing password records were not verified")
                     return 1
                 if (name == "native flow" and option == "--captive-flow-check" and
-                        "Native touch interaction and pickup verified" not in result.stdout):
-                    print("Native touch interaction was not verified")
+                        "Native center-button interaction and pickup verified" not in result.stdout):
+                    print("Native center-button interaction was not verified")
                     return 1
                 if (name == "native flow" and option == "--captive-flow-check" and
                         "Native touch droid panel and return verified" not in result.stdout):

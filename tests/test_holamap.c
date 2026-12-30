@@ -1022,14 +1022,15 @@ static void test_navigation_icons(void) {
     assert(holamap_draw_dungeon_control_icons(frame, 320, 200, icons));
     static const int dungeon[][4] = {
         {193,65,65,0}, {218,65,90,0}, {242,65,114,0},
-        {193,85,185,0}, {242,85,234,0}, {218,105,210,0}, {265,105,161,0}
+        {193,85,185,0}, {242,85,234,0}, {218,105,210,0},
+        {218,85,170,156}, {265,105,161,0}
     };
     for (size_t i = 0; i < sizeof(dungeon) / sizeof(dungeon[0]); ++i)
         for (int y = 0; y < 18; ++y)
             for (int x = 0; x < 18; ++x)
                 assert(frame[(dungeon[i][1] + y) * 320 + dungeon[i][0] + x] ==
                        icons[(dungeon[i][3] + y) * 320 + dungeon[i][2] + x]);
-    assert(frame[85 * 320 + 218] == 0xffabcdefu);
+    assert(frame[85 * 320 + 217] == 0xffabcdefu);
     assert(frame[105 * 320 + 193] == 0xffabcdefu);
 }
 

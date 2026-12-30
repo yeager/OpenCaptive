@@ -191,9 +191,12 @@ feedback and the descriptor foreground pass accounts for it. This highlight
 is a native accessibility aid whose pixel appearance has not been compared
 with CAPPO.
 
-The dungeon control bank copies the six movement and turn buttons and the
-save/load disk from the verified ICONS.PL5 sheet. The rectangles were compared
-with the local landed reference. Other control-bank graphics remain incomplete. To inspect
+The dungeon control bank copies the movement and turn buttons, center button
+and save/load disk from the verified ICONS.PL5 sheet. The rectangles were
+compared with the local landed reference. The native center button invokes
+the same interaction as Enter on desktop and touch. Its action remains a
+native mapping pending verification against CAPPO. Other control-bank
+graphics remain incomplete. To inspect
 the first landed frame locally, set `OPEN_CAPTIVE_FLOW_FRAME` to a temporary
 PPM path when running `--captive-flow-check`. Keep captures outside the
 repository and use an isolated `OPEN_CAPTIVE_SAVE_DIR`.
