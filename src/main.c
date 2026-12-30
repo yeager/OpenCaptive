@@ -2733,6 +2733,7 @@ static struct {
     SDL_DateTime modified;
     bool fingerprint_present;
     bool fingerprint_digest_valid;
+    bool selection_changed;
     Uint64 fingerprint_size;
     SDL_Time fingerprint_modified;
     uint8_t fingerprint_digest[32];
@@ -19128,6 +19129,7 @@ static void captive_disk_open(bool saving) {
             ? captive_navigation_tick_fraction(captive_native_flight_update_ms, now) : -1;
     captive_disk_dialog.open = true;
     captive_disk_dialog.saving = saving;
+    captive_disk_dialog.selection_changed = false;
     for (int slot = -1; slot < 10; ++slot)
         captive_disk_dialog.occupied[slot + 1] = captive_disk_slot_exists(slot);
     captive_disk_select_slot(quicksave_slot);
@@ -19149,7 +19151,10 @@ static void captive_disk_feedback(void) {
 static void captive_disk_choose_slot(int slot) {
     int previous = captive_disk_dialog.slot;
     captive_disk_select_slot(slot);
-    if (captive_disk_dialog.slot != previous) captive_disk_feedback();
+    if (captive_disk_dialog.slot != previous) {
+        captive_disk_dialog.selection_changed = false;
+        captive_disk_feedback();
+    }
 }
 
 static void captive_disk_step_slot(int step) {
@@ -19243,8 +19248,13 @@ static void captive_disk_dialog_render(uint32_t *fb, int w, int h) {
                      captive_disk_dialog.saving || captive_disk_dialog.has_save
                         ? 0xFFFFFF44 : 0xFF666666, 1);
     draw_simple_text(fb, w, h, 169, 136, captive_touch_pause_enabled() ? _("CANCEL") : _("ESC: CANCEL"), 0xFFBBBBBB, 1);
-    draw_simple_text(fb, w, h, 169, 158, captive_touch_pause_enabled() ? _("SELECT SLOT") : _("0-9: SLOT"), 0xFFBBBBBB, 1);
-    draw_simple_text(fb, w, h, 169, 170, _("X: EXISTS"), 0xFF88CC99u, 1);
+    if (captive_disk_dialog.selection_changed) {
+        draw_simple_text(fb, w, h, 169, 158, _("SAVE CHANGED"), 0xFFFFFF44, 1);
+        draw_simple_text(fb, w, h, 169, 170, _("REVIEW SLOT"), 0xFFFFFF44, 1);
+    } else {
+        draw_simple_text(fb, w, h, 169, 158, captive_touch_pause_enabled() ? _("SELECT SLOT") : _("0-9: SLOT"), 0xFFBBBBBB, 1);
+        draw_simple_text(fb, w, h, 169, 170, _("X: EXISTS"), 0xFF88CC99u, 1);
+    }
 }
 
 static const char *popup_toggle(bool value) {
@@ -24471,6 +24481,10 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 549u && captive_disk_dialog.open &&
                        !captive_disk_dialog.confirm_overwrite) {
+                if (!captive_disk_dialog.selection_changed) {
+                    fprintf(stderr, "Changed save was not reported in the slot dialog\n");
+                    running = false; exit_status = 1; break;
+                }
                 const SDL_Keycode keys[] = {SDLK_RETURN};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 550u;
@@ -27952,7 +27966,7 @@ int main(int argc, char *argv[]) {
                 if (confirm && (overwrite_approved || recovery_approved ||
                     !captive_disk_dialog.saving) && !captive_disk_selection_unchanged()) {
                     captive_disk_select_slot(captive_disk_dialog.slot);
-                    captive_show_notice(_("Save changed. Review the slot again."), 0xFFFFFF44);
+                    captive_disk_dialog.selection_changed = true;
                     continue;
                 }
                 /* A file may have appeared since the slot was selected.
