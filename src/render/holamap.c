@@ -1125,6 +1125,15 @@ static void holamap_native_background(const Holamap *hm, uint32_t *framebuffer,
     }
 }
 
+/* Changed views replace the map window while retaining the surrounding
+ * console. Use the same clearing for both symbol renderers. */
+static void holamap_clear_navigation_window(uint32_t *framebuffer, int width) {
+    for (unsigned y = 0; y < CAPPO_NAVIGATION_WORK_HEIGHT; ++y)
+        for (unsigned x = 0; x < CAPPO_NAVIGATION_WORK_WIDTH; ++x)
+            framebuffer[(y + CAPPO_NAVIGATION_WORK_TOP) * width +
+                        x + CAPPO_NAVIGATION_WORK_LEFT] = pl5_default_palette[16];
+}
+
 static void holamap_native_cursor(uint32_t *framebuffer, int width) {
     /* D01D draws the eight pixels of C512 around the fixed map cursor. */
     static const int cursor[][2] = {
@@ -1508,10 +1517,7 @@ bool holamap_render_navigation_points(const Holamap *hm,
                         hm->seed == 0u && hm->discovery_mask == 1u;
         if (hm->navigation.scale != 6u && hm->navigation.scale != 7u &&
             !(centered && hm->navigation.scale == 8u)) {
-            for (unsigned y = 0; y < CAPPO_NAVIGATION_WORK_HEIGHT; ++y)
-                for (unsigned x = 0; x < CAPPO_NAVIGATION_WORK_WIDTH; ++x)
-                    framebuffer[(y + CAPPO_NAVIGATION_WORK_TOP) * fb_width +
-                                x + CAPPO_NAVIGATION_WORK_LEFT] = pl5_default_palette[16];
+            holamap_clear_navigation_window(framebuffer, fb_width);
         }
     } else {
         /* Native navigation remains usable without an optional capture. */
@@ -1873,6 +1879,14 @@ void holamap_render(const Holamap *hm, uint32_t *framebuffer,
                                    hm->reference_width,
                                    hm->reference_height,
                                    framebuffer, fb_width, fb_height);
+    bool centered = hm->navigation.x == 72u && hm->navigation.y == 56u &&
+        hm->discovery_mask == 1u && (!hm->reference_navigation_points_valid ||
+        memcmp(&hm->navigation_points, &hm->reference_navigation_points,
+               sizeof(hm->navigation_points)) == 0);
+    if (fb_width == DOS_VGA_FRAME_WIDTH && fb_height == DOS_VGA_FRAME_HEIGHT &&
+        hm->navigation.scale != 6u && hm->navigation.scale != 7u &&
+        !(centered && hm->navigation.scale == 8u))
+        holamap_clear_navigation_window(framebuffer, fb_width);
     /* Unsupported symbol styles still need to follow the live projection.
      * Keep the authentic opening frame unchanged at its original view. */
     bool opening_view = hm->discovery_mask == 1u && hm->navigation.scale == 8u &&

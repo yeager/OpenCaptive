@@ -1131,6 +1131,11 @@ window between keyboard lattice positions. Desktop clicks center individual
 map pixels, so the position can also be reached through repeated clicks.
 Keyboard and drag panning retain four-pixel steps.
 
+When a zoom's symbol tables are unavailable, the fallback renderer clears the
+map work window for changed views before drawing the current grid and points.
+The surrounding console remains visible. Scales 6 and 7 retain the opening
+pixels used by the existing reference comparison.
+
 ### Return reentry continuation
 
 CAPPO 6500 sets phase 1 before calling 54FD. After that external setup

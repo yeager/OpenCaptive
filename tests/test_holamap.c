@@ -1235,10 +1235,12 @@ static void test_opening_coordinate_label_is_removed_on_zoom(void) {
     hm.navigation.scale = 5u;
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
     assert(framebuffer[label] == 0xff000000u);
-    assert(framebuffer[outside] == 0xffffffffu);
+    /* At scale 5 the map window is replaced, even without symbol tables. */
+    assert(framebuffer[outside] == pl5_default_palette[16]);
     hm.navigation.scale = 6u;
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
     assert(framebuffer[label] == 0xff000000u);
+    assert(framebuffer[outside] == 0xffffffffu);
 }
 
 static void test_map_clears_old_pixels_on_pan(void) {
@@ -1618,12 +1620,14 @@ static void test_reference_fallback_tracks_navigation(void) {
     hm.navigation.scale = 3u; /* No symbol patterns supplied. */
     holamap_render(&hm, frame, 320, 200);
     assert(frame[111 * 320 + 116] != 0xff000000u);
-    assert(frame[100 * 320 + 129] == 0xff102030u);
+    /* Unsupported symbol styles still replace the old map window. */
+    assert(frame[100 * 320 + 129] == pl5_default_palette[16]);
     assert(frame[50 * 320 + 200] == 0xff102030u);
     hm.navigation.x += 12u;
     holamap_render(&hm, frame, 320, 200);
     assert(frame[111 * 320 + 116] != pl5_default_palette[31]);
     assert(frame[111 * 320 + 128] != 0xff000000u);
+    assert(frame[100 * 320 + 129] == pl5_default_palette[16]);
     assert(frame[50 * 320 + 200] == 0xff102030u);
 
     for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
