@@ -6688,9 +6688,21 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
      * reach it without advancing the seed or entering a new map. */
     if (boundary == CAPTIVE_RETURN_RESET || boundary == CAPTIVE_RETURN_WAIT) {
         CaptiveNavigationPointSnapshot snapshot;
+        /* 5500 calls D7CC when the reset context is empty. D7CC builds
+         * the point tables from the new seed and 55BE marks the context
+         * initialized. Otherwise the existing layout and flags survive. */
+        bool rebuild_points = boundary == CAPTIVE_RETURN_RESET && !state.context;
+        uint16_t map_seed = gs->captive_navigation_snapshot.valid
+            ? gs->captive_navigation_snapshot.map_seed : (uint16_t)gs->mission_seed;
+        if (rebuild_points) {
+            if (!captive_navigation_points_generate(state.seed,
+                    captive_navigation_displacements, &points)) return false;
+            map_seed = state.seed;
+            state.context = UINT16_MAX;
+        }
         if (!captive_capture_navigation_map(gs, &captive_holamap, &snapshot) ||
-            !captive_navigation_points_same_layout(&points, &captive_holamap.navigation_points) ||
-            !captive_navigation_points_capture(&snapshot, snapshot.map_seed, &points)) return false;
+            (!rebuild_points && !captive_navigation_points_same_layout(&points, &captive_holamap.navigation_points)) ||
+            !captive_navigation_points_capture(&snapshot, map_seed, &points)) return false;
         gs->captive_navigation_snapshot = snapshot;
         gs->captive_runtime.return_context = state.context;
         gs->captive_runtime.return_result = state.result;
@@ -6700,6 +6712,13 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
         gs->captive_runtime.navigation_dirty = state.dirty;
         gs->captive_runtime.special_counter = state.special_counter;
         gs->captive_runtime.return_clock.phase = state.return_phase;
+        if (rebuild_points) {
+            /* An orbit belongs to the old coordinates. A new flight must
+             * establish a route against the regenerated point table. */
+            gs->captive_saved_orbit_valid = 0u;
+            memset(&gs->captive_saved_orbit, 0, sizeof(gs->captive_saved_orbit));
+            captive_native_clear_flight();
+        }
         if (boundary == CAPTIVE_RETURN_RESET) {
             /* This dispatcher is entered with the native dungeon state.
              * 64F1 sets the gate before 5500 reads the same segment. */
@@ -11051,6 +11070,9 @@ static bool captive_native_route_check(GameState *gs,
                      * recovery token, even though its route index is zero. */
                     reserved_ok = captive_native_landing_orbit_available(&check->game);
                     uint16_t old_seed = (uint16_t)check->game.mission_seed;
+                    /* Exercise the retained-layout branch with an initialized
+                     * reset context. The empty-context branch rebuilds it. */
+                    check->game.captive_runtime.return_context = UINT16_MAX;
                     check->game.captive_runtime.navigation_dirty = 0xffu;
                     check->game.captive_runtime.special_counter = 40u;
                     bool reentered = false;
@@ -13330,6 +13352,44 @@ static bool captive_check_native_carving(const GameState *gs,
                                                                 special->captive_navigation_snapshot.map_seed == map_seed &&
                                                                 captive_route_check_save_roundtrip(special,
                                                                     &seed_actors, &seed_puzzles, 1u);
+                                                        }
+                                                        if (ok) {
+                                                            /* An empty context invokes D7CC and
+                                                             * replaces the point layout. */
+                                                            CaptiveNavigationFlight saved_flight = captive_native_flight;
+                                                            bool saved_active = captive_native_flight_active;
+                                                            bool saved_arrived = captive_orbit_arrived;
+                                                            bool saved_path = captive_flight_path_set;
+                                                            bool saved_request = captive_landing_requested;
+                                                            uint64_t saved_ms = captive_native_flight_update_ms;
+                                                            uint64_t saved_failure = captive_landing_failure_until_ms;
+                                                            uint16_t saved_target = captive_holamap.flight_target_index;
+                                                            special->captive_route_index = 0u;
+                                                            special->captive_runtime.return_context = 0u;
+                                                            special->captive_runtime.navigation_dirty = 0xffu;
+                                                            special->captive_runtime.special_counter = 40u;
+                                                            uint16_t rebuilt_seed =
+                                                                (uint16_t)(special->mission_seed + 1u);
+                                                            CaptiveNavigationPointSets rebuilt;
+                                                            ok = captive_navigation_points_generate(
+                                                                rebuilt_seed, captive_navigation_displacements,
+                                                                &rebuilt) &&
+                                                                captive_native_dispatch_special(special,
+                                                                    &seed_actors, &seed_puzzles, NULL, &entered) &&
+                                                                !entered && special->mission_seed == rebuilt_seed &&
+                                                                special->captive_runtime.return_context == UINT16_MAX &&
+                                                                special->captive_navigation_snapshot.valid &&
+                                                                special->captive_navigation_snapshot.map_seed == rebuilt_seed &&
+                                                                captive_navigation_points_same_state(
+                                                                    &captive_holamap.navigation_points, &rebuilt);
+                                                            captive_native_flight = saved_flight;
+                                                            captive_native_flight_active = saved_active;
+                                                            captive_orbit_arrived = saved_arrived;
+                                                            captive_flight_path_set = saved_path;
+                                                            captive_landing_requested = saved_request;
+                                                            captive_native_flight_update_ms = saved_ms;
+                                                            captive_landing_failure_until_ms = saved_failure;
+                                                            captive_holamap.flight_target_index = saved_target;
                                                         }
                                                         if (ok) puts("Native ten-cycle navigation reset and save continuity verified");
                                                     }

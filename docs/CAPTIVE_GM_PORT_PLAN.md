@@ -4659,3 +4659,15 @@ The map includes the ship marker and outline. When a local orbit capture is
 absent, the surrounding screen uses the loaded game screen if available.
 The orbit-specific planet presentation still requires comparison with the
 original runtime.
+### Navigation reset with an empty context
+
+The native return dispatcher rebuilds the point coordinates and metadata
+when the reset reaches CAPPO's D7CC branch with an empty context. An
+initialized context retains the existing point layout. A rebuilt layout
+invalidates the old orbit checkpoint, so a new flight must establish the
+route. The native flow checks both branches.
+
+Run `python3 tools/verify_captive_route_points.py LOCAL_CAPPO` with Unicorn
+to compare D7CC coordinates and metadata against local CAPPO execution.
+The comparison uses synthetic displacement tables and covers 20 seeds.
+It does not verify the other state changes performed by D7CC.

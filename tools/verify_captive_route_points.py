@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare all CAPPO A points with local 16-bit execution. Requires Unicorn."""
+"""Compare CAPPO point generation and reset with local execution. Requires Unicorn."""
 import argparse
 import ctypes as c
 from pathlib import Path
@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
-from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CS, UC_X86_REG_DS,
+from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_ES,
                                UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_IP)
 from verify_captive_gm_map import unpack_lzexe
 
@@ -50,6 +50,7 @@ def main():
         cpu.mem_map(0, 0x200000)
         cpu.mem_write(0x10000, image)
         for reg, value in ((UC_X86_REG_CS, 0x1000), (UC_X86_REG_DS, 0x3000),
+                           (UC_X86_REG_ES, 0x3000),
                            (UC_X86_REG_SS, 0x9000)):
             cpu.reg_write(reg, value)
         cpu.mem_write(0x3c4a0, bytes(i + i // 4 for i in range(32)))
@@ -70,7 +71,33 @@ def main():
             if not result.valid or any((p.x, p.y) != actual[i*2:i*2+2]
                                        for i, p in enumerate(expected)):
                 raise ValueError(f"point mismatch for seed {seed}")
+        # D7CC is called by the reset path when its context is empty.
+        # Use synthetic displacements in both implementations.
+        offsets = (Point * 8)(*(Point(i * 37 - 120, 91 - i * 23) for i in range(8)))
+        data = 0x30000
+        cpu.mem_write(data + 0xC4A0, bytes(i + i // 4 for i in range(32)))
+        cpu.mem_write(data + 0xC80A, bytes(offsets))
+        for seed in seeds[:20]:
+            result = Points()
+            if not native(seed, offsets, c.byref(result)):
+                raise ValueError("native reset generation failed")
+            cpu.mem_write(data + 0x92E0, struct.pack("<H", seed))
+            cpu.mem_write(0x9FFFC, b"\x00\x70")
+            cpu.reg_write(UC_X86_REG_SP, 0xFFFC)
+            cpu.emu_start(0x1D7CC, 0x17000, count=3000000)
+            if cpu.reg_read(UC_X86_REG_IP) != 0x7000:
+                raise ValueError("CAPPO reset generation did not return")
+            for offset, expected in ((0x93F4, [result.reserved, *result.a]),
+                                     (0x94C0, result.b)):
+                raw = struct.unpack(f"<{2 * len(expected)}h",
+                                    cpu.mem_read(data + offset, 4 * len(expected)))
+                if tuple(raw) != tuple(v for p in expected for v in (p.x, p.y)):
+                    raise ValueError(f"reset coordinates differ for seed {seed}")
+            metadata = b"".join(bytes(m) for m in [*result.ma, *result.mb])
+            if bytes(cpu.mem_read(data + 0x9650, len(metadata))) != metadata:
+                raise ValueError(f"reset metadata differs for seed {seed}")
     print(f"CAPPO A points matched for {len(seeds)} seeds, including index zero")
+    print("CAPPO reset coordinates and metadata matched for 20 seeds")
 
 
 if __name__ == "__main__":
