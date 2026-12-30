@@ -39,6 +39,12 @@ static void test_flight_markers(void) {
     holamap_render_flight_markers(&hm, &style, &flight, frame, 320, 200);
     assert(frame[110 * 320 + 105] == pl5_default_palette[2]);
     assert(frame[114 * 320 + 107] == 0);
+    memset(frame, 0, sizeof(frame));
+    style.outline_valid = true;
+    flight.phase = 2;
+    holamap_render_flight_markers(&hm, &style, &flight, frame, 320, 200);
+    assert(frame[110 * 320 + 105] == pl5_default_palette[10]);
+    assert(frame[114 * 320 + 107] == pl5_default_palette[10]);
 }
 
 static void test_probe_reveal_overlay(void) {

@@ -111,10 +111,10 @@ check_scale() {
             "$build_dir/captive_holamap_pan_check" --callback-frame \
                 "$data_dir/CAPPO.EXE" "$tmp_dir/out/MEMDUMP.BIN"
             ;;
-        5|6|7)
+        2|5|6|7)
             check_native_frame
             ;;
-        2|8)
+        8)
             echo "CAPPO callback-frame parity remains open at scale $actual_scale"
             if [ "${CAPTIVE_NATIVE_STYLE_DIAGNOSTICS:-0}" = 1 ]; then
                 # Differences are expected here and are reported for investigation.
@@ -145,4 +145,4 @@ for scale in 1 2 3 4 5 6 7 8; do
 done
 
 echo "Original CAPPO glyph parity verified at every centered-cursor zoom value 0-8"
-echo "Callback checks passed at scales 0, 1, 3, 4, 5, 6 and 7; retained artwork is reported separately"
+echo "Callback checks passed at scales 0 through 7; retained artwork is reported separately"

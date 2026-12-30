@@ -1660,6 +1660,11 @@ A separate local scale-8 pan capture
 also matched. Scale-8 transitions can retain pixels from preceding frames,
 so history-dependent composition remains unverified.
 
+The ship and active target now use the original center and target marker
+palette before the outline pass. This resolves the center pixel at scale 2.
+The style sweep checks scales 0 through 7 and reports retained opening artwork
+separately when it prevents a strict full-frame comparison.
+
 Run `python3 tools/verify_captive_ship_outline.py LOCAL_CAPPO_EXE BUILD_DIR`
 with Unicorn to compare the native outline against isolated original drawing
 in 105 scale, heading and position combinations. The executable stays local.

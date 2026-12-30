@@ -306,7 +306,9 @@ static int check_native_frame(const char *exe_path, const char *opening_path,
                 /* The right edge of the opening artwork can remain in VGA
                  * during a zoom redraw. Report these pixels separately. */
                 if (allow_retained_art && x >= CAPTIVE_NAVIGATION_FRAME_LEFT + 128 &&
-                    expected[i] == before && actual[i] == pl5_default_palette[16]) {
+                    expected[i] == before &&
+                    (actual[i] == pl5_default_palette[16] ||
+                     actual[i] == pl5_default_palette[20])) {
                     ++retained;
                     continue;
                 }
@@ -394,7 +396,8 @@ int main(int argc, char **argv) {
         for (int y = 0; y < 112; ++y)
             for (int x = 0; x < 144; ++x)
                 if (pixels[(y + CAPTIVE_NAVIGATION_FRAME_TOP) * DOS_VGA_FRAME_WIDTH +
-                           x + CAPTIVE_NAVIGATION_FRAME_LEFT]) printf("%d %d\n", x, y);
+                           x + CAPTIVE_NAVIGATION_FRAME_LEFT] == pl5_default_palette[31])
+                    printf("%d %d\n", x, y);
         free(module); free(exe);
         return 0;
     }

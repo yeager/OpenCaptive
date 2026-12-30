@@ -1067,15 +1067,22 @@ void holamap_render_flight_markers(const Holamap *hm,
         !framebuffer || width != DOS_VGA_FRAME_WIDTH || height != DOS_VGA_FRAME_HEIGHT ||
         hm->navigation.scale > 8u) return;
     uint32_t color = pl5_default_palette[style->palette_index];
-    if (style->outline_valid)
-        holamap_draw_ship_outline(hm, style, framebuffer, width, height);
-    else
+    if (style->outline_valid) {
+        /* CFDE plots the ship's center with D009 before DCA8 draws its outline. */
+        holamap_draw_flight_shape(hm, &style->ship, 1u,
+            (int16_t)(hm->ship_world_x_16_16 >> 16u),
+            (int16_t)(hm->ship_world_y_16_16 >> 16u),
+            pl5_default_palette[10], framebuffer, width, height);
+    } else
         holamap_draw_flight_shape(hm, &style->ship, 1u,
             (int16_t)(hm->ship_world_x_16_16 >> 16u),
             (int16_t)(hm->ship_world_y_16_16 >> 16u), color, framebuffer, width, height);
     if (flight && flight->active && (flight->phase == 1u || flight->phase == 2u))
         holamap_draw_flight_shape(hm, style->target, 8u, flight->target_x,
-            flight->target_y, color, framebuffer, width, height);
+            flight->target_y, style->outline_valid ? pl5_default_palette[10] : color,
+            framebuffer, width, height);
+    if (style->outline_valid)
+        holamap_draw_ship_outline(hm, style, framebuffer, width, height);
 }
 
 static void holamap_native_background(const Holamap *hm, uint32_t *framebuffer,
