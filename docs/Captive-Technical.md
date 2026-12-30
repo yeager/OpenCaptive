@@ -4938,3 +4938,11 @@ POSIX systems. Windows also rejects directories and reparse points. Existing
 checkpoints remain in place when replacement is rejected. Legacy reads without
 a profile directory reject nonregular paths. The save tests exercise a pipe
 and a symbolic link on POSIX.
+
+### Exploration through linked passages
+
+The exploration guide can direct the party onto a visible linked entrance
+whose destination is unexplored. The planned trail ends at the entrance and
+does not display the hidden destination. The live movement consumes the link;
+the next guide search uses the newly revealed map. Route tests check both
+frontier modes and confirm that planning leaves the link intact.

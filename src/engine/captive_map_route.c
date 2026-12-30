@@ -217,6 +217,16 @@ static bool map_route_search(const GameState *gs, const bool *visible,
                     break;
                 }
             }
+        /* A visible link can lead beyond the explored region even when its
+         * entrance has no unexplored cardinal neighbor. */
+        for (unsigned i = 0u; i < 16u; ++i) {
+            const uint8_t *link = gs->captive_runtime.links + i * 6u;
+            unsigned x = link[0], y = link[1], ex = link[2], ey = link[3];
+            if (x >= MAP_WIDTH || y >= MAP_HEIGHT || ex >= MAP_WIDTH || ey >= MAP_HEIGHT ||
+                !visible[y * MAP_WIDTH + x] || visible[ey * MAP_WIDTH + ex]) continue;
+            int distance = abs((int)x - gx) + abs((int)y - gy);
+            if (distance < frontier_lower_bound) frontier_lower_bound = distance;
+        }
         if (frontier_lower_bound == INT_MAX) return false;
     }
     GameState *probe = malloc(sizeof(*probe));
@@ -227,6 +237,7 @@ static bool map_route_search(const GameState *gs, const bool *visible,
     int start = gs->party_y * MAP_WIDTH + gs->party_x;
     int goal = -1;
     int terminal_entry_from = -1;
+    int frontier_link_entry = -1;
     int best_distance = INT_MAX;
     if (!map_route_add(&search, (MapRouteNode){
             .position = start, .parent = -1, .entry = start, .opened_cell = -1})) {
@@ -341,6 +352,7 @@ static bool map_route_search(const GameState *gs, const bool *visible,
             if (head != 0u && unexplored_neighbor && distance < best_distance) {
                 best_distance = distance;
                 goal = (int)head;
+                frontier_link_entry = -1;
                 /* The queue is breadth-first. For the nearest-frontier mode
                  * the first match already has the shortest known walk. */
                 /* BFS already gives the shortest walk among equally close
@@ -391,6 +403,19 @@ static bool map_route_search(const GameState *gs, const bool *visible,
             int ex, ey;
             game_state_captive_step_endpoint(probe, x, y, &ex, &ey);
             int next = ey * MAP_WIDTH + ex;
+            /* Entering a known link can reveal an unknown destination. Treat
+             * the entrance as a frontier without exploring the destination
+             * in the planner or displaying its hidden coordinates. */
+            if (frontier && visible && !visible[next] && next != y * MAP_WIDTH + x) {
+                int distance = frontier == 2u ? 0 : abs(x - gx) + abs(y - gy);
+                if (distance < best_distance) {
+                    best_distance = distance;
+                    goal = (int)head;
+                    frontier_link_entry = y * MAP_WIDTH + x;
+                    if (frontier == 2u || distance == frontier_lower_bound) break;
+                }
+                continue;
+            }
             /* A native linked step clears the arrival cell's marker as part
              * of the transition. The entry still has to be unoccupied.
              * Legacy movement checks both endpoints. */
@@ -458,6 +483,15 @@ static bool map_route_search(const GameState *gs, const bool *visible,
     if (retry) *retry = saw_plain_door && saw_transition;
     if (found) {
         int end = terminal_entry_from >= 0 ? terminal_entry_from : goal;
+        if (frontier_link_entry >= 0) {
+            route[frontier_link_entry / MAP_WIDTH][frontier_link_entry % MAP_WIDTH] = true;
+            if (steps) ++*steps;
+            if (first_direction && end == 0)
+                for (int d = 0; d < 4; ++d)
+                    if (dx[d] == frontier_link_entry % MAP_WIDTH - gs->party_x &&
+                        dy[d] == frontier_link_entry / MAP_WIDTH - gs->party_y)
+                        *first_direction = d;
+        }
         if (steps && terminal_entry_from >= 0) ++*steps;
         if (terminal_entry_from >= 0) {
             route[gy][gx] = true;
@@ -481,8 +515,9 @@ static bool map_route_search(const GameState *gs, const bool *visible,
             }
         }
         if (frontier || approach) {
-            *target_x = search.nodes[goal].position % MAP_WIDTH;
-            *target_y = search.nodes[goal].position / MAP_WIDTH;
+            int position = frontier_link_entry >= 0 ? frontier_link_entry : search.nodes[goal].position;
+            *target_x = position % MAP_WIDTH;
+            *target_y = position / MAP_WIDTH;
         } else if (!passage) route[gy][gx] = true;
     }
     free(history);

@@ -57,7 +57,8 @@ bool captive_map_approach_route(const GameState *gs, const bool *visible,
 bool captive_map_exploration_route(const GameState *gs, const bool *visible,
     bool route[MAP_HEIGHT][MAP_WIDTH], int *frontier_x, int *frontier_y);
 
-/* Find the nearest reachable cell that can reveal unknown map cells. */
+/* Find the nearest reachable frontier, including a known link entrance whose
+ * destination is unexplored. The route never marks the hidden destination. */
 bool captive_map_nearest_frontier(const GameState *gs, const bool *visible,
     bool route[MAP_HEIGHT][MAP_WIDTH], int *frontier_x, int *frontier_y);
 

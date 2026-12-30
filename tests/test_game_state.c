@@ -5360,6 +5360,18 @@ static void test_captive_map_route(void) {
     gs->captive_runtime.links[3] = 2u;
     assert(captive_map_route_step(gs, visible, route, &first_direction));
     assert(first_direction == DIR_EAST && route[2][3] && route[2][4]);
+    /* A known link into an unseen area is an exploration frontier. Only the
+     * entrance is marked, and planning must not consume the live link. */
+    visible[2 * MAP_WIDTH + 4] = false;
+    int link_frontier_x, link_frontier_y;
+    assert(captive_map_nearest_frontier_step(gs, visible, route,
+        &link_frontier_x, &link_frontier_y, &first_direction));
+    assert(first_direction == DIR_EAST && link_frontier_x == 3 && link_frontier_y == 2);
+    assert(route[2][3] && !route[2][4] && gs->captive_runtime.links[0] == 3u);
+    assert(captive_map_exploration_route_step(gs, visible, route,
+        &link_frontier_x, &link_frontier_y, &first_direction));
+    assert(first_direction == DIR_EAST && link_frontier_x == 3 && !route[2][4]);
+    visible[2 * MAP_WIDTH + 4] = true;
     /* A setup target is reached only when the party actually stands there.
      * The first step through the link lands at (4,2), consuming the link.
      * Reaching (3,2) then requires stepping back onto the entrance. */
