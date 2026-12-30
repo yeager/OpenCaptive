@@ -40,7 +40,10 @@ bool captive_cappo_reveal_style_from_module(const uint8_t *module, size_t size,
 typedef struct {
     CaptiveNavigationPoint ship;
     CaptiveNavigationPoint target[8];
+    CaptiveNavigationPoint ship_outline[11];
+    uint16_t rotation[CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT];
     uint8_t palette_index;
+    bool outline_valid;
     bool valid;
 } CaptiveCappoFlightStyle;
 
@@ -90,9 +93,10 @@ typedef struct {
 typedef struct {
     CaptiveNavigationLabelTables tables;
     CaptiveCappoNavigationGlyph glyphs[CAPTIVE_CAPPO_NAV_GLYPH_COUNT];
-    /* D21E coordinate labels use styles 2, 4 and 6. Style 4 is above. */
+    /* D21E uses styles 0, 2 and 4. Style 4 is in glyphs above. */
     CaptiveCappoNavigationGlyph coordinate_glyphs[2][CAPTIVE_CAPPO_NAV_GLYPH_COUNT];
     uint32_t coordinate_advance[3];
+    char mission_title[32];
     bool coordinate_valid;
     uint32_t advance[2];
     uint16_t center_scale[2];

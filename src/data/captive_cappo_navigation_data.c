@@ -53,6 +53,20 @@ bool captive_cappo_flight_style_from_module(const uint8_t *module, size_t size,
         result.target[i] = (CaptiveNavigationPoint){(int16_t)read_u16(p),
             (int16_t)read_u16(p + 2u)};
     }
+    const size_t outline = (size_t)CAPPO_NAVIGATION_DGROUP * 16u + 0xC732u;
+    const size_t rotation = (size_t)CAPPO_NAVIGATION_DGROUP * 16u + 0xC672u;
+    if (outline <= size && size - outline >= 2u + 11u * 4u &&
+        rotation <= size && size - rotation >= sizeof(result.rotation) &&
+        read_u16(module + outline) == 9u) {
+        for (size_t i = 0; i < 11u; ++i) {
+            const uint8_t *p = module + outline + 2u + i * 4u;
+            result.ship_outline[i] = (CaptiveNavigationPoint){
+                (int16_t)read_u16(p), (int16_t)read_u16(p + 2u)};
+        }
+        for (size_t i = 0; i < CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT; ++i)
+            result.rotation[i] = read_u16(module + rotation + 2u * i);
+        result.outline_valid = true;
+    }
     result.palette_index = (uint8_t)(16u + (module[0x10ADu + 0x0Au] >> 4u));
     result.valid = true;
     *style = result;
@@ -572,7 +586,7 @@ bool captive_cappo_navigation_labels_from_exe(
     if (!captive_cappo_load_module_from_exe(packed_exe, packed_size,
                                            &module, &size)) return false;
     const size_t base = (size_t)CAPPO_NAVIGATION_DGROUP * 16u;
-    bool ok = base + 0xC848u <= size && base + 0xC4DEu <= size &&
+    bool ok = base + 0xC940u <= size && base + 0xC848u <= size && base + 0xC4DEu <= size &&
               0x10ADu + 0x18u < size;
     if (ok) {
         /* D710 subtracts two from the callback's BX in symbol mode.
@@ -592,7 +606,7 @@ bool captive_cappo_navigation_labels_from_exe(
                 packed_exe, packed_size, 4u, labels->glyphs)) ok = false;
         labels->coordinate_valid = true;
         for (size_t i = 0; i < 3u; ++i) {
-            size_t style = 2u + 2u * i;
+            size_t style = 2u * i;
             size_t at = base + 0xC832u + 2u * style;
             if (at + 4u > size) {
                 labels->coordinate_valid = false;
@@ -602,10 +616,16 @@ bool captive_cappo_navigation_labels_from_exe(
                 ((uint32_t)read_u16(module + at + 2u) << 16u);
             if (!labels->coordinate_advance[i]) labels->coordinate_valid = false;
         }
+        const uint8_t *title = module + base + 0xC920u;
+        const uint8_t *end = memchr(title, 0, sizeof(labels->mission_title));
+        if (!end || (size_t)(end - title) < 20u)
+            labels->coordinate_valid = false;
+        else
+            memcpy(labels->mission_title, title, (size_t)(end - title));
         if (!captive_cappo_navigation_glyphs_from_exe(
-                packed_exe, packed_size, 2u, labels->coordinate_glyphs[0]) ||
+                packed_exe, packed_size, 0u, labels->coordinate_glyphs[0]) ||
             !captive_cappo_navigation_glyphs_from_exe(
-                packed_exe, packed_size, 6u, labels->coordinate_glyphs[1]))
+                packed_exe, packed_size, 2u, labels->coordinate_glyphs[1]))
             labels->coordinate_valid = false;
         labels->palette_index = captive_cappo_label_palette(module);
         /* CF18 and CF08 select colors 0x11 and 0x14. The planar

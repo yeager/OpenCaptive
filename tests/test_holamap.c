@@ -1007,13 +1007,13 @@ static void test_navigation_without_reference_frame(void) {
     holamap_set_navigation_points(&hm, &points);
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
     assert(framebuffer[111u * DOS_VGA_FRAME_WIDTH + 104u] == 0xffaaaaaau);
-    assert(framebuffer[111u * DOS_VGA_FRAME_WIDTH + 101u] == 0xffffff44u);
-    assert(framebuffer[108u * DOS_VGA_FRAME_WIDTH + 104u] == 0xffffff44u);
+    assert(framebuffer[111u * DOS_VGA_FRAME_WIDTH + 102u] == pl5_default_palette[14]);
+    assert(framebuffer[109u * DOS_VGA_FRAME_WIDTH + 104u] == pl5_default_palette[14]);
     assert(framebuffer[54u * DOS_VGA_FRAME_WIDTH + 31u] == 0xff405060u);
     holamap_apply_navigation_action(&hm, CAPTIVE_NAV_ACTION_LEFT);
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
     assert(framebuffer[111u * DOS_VGA_FRAME_WIDTH + 108u] == 0xffaaaaaau);
-    assert(framebuffer[111u * DOS_VGA_FRAME_WIDTH + 101u] == 0xffffff44u);
+    assert(framebuffer[111u * DOS_VGA_FRAME_WIDTH + 102u] == pl5_default_palette[14]);
     assert(framebuffer[111u * DOS_VGA_FRAME_WIDTH + 104u] == pl5_default_palette[20]);
     /* A missing zoom symbol pattern still leaves the projected points usable. */
     hm.navigation.scale = 0u;
@@ -1023,7 +1023,7 @@ static void test_navigation_without_reference_frame(void) {
     holamap_set_navigation_points(&hm, &points);
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
     assert(framebuffer[111u * DOS_VGA_FRAME_WIDTH + 104u] == pl5_default_palette[31]);
-    assert(framebuffer[111u * DOS_VGA_FRAME_WIDTH + 101u] == 0xffffff44u);
+    assert(framebuffer[111u * DOS_VGA_FRAME_WIDTH + 102u] == pl5_default_palette[14]);
     /* CAPPO gates marker overlays independently from discovery. */
     hm.reference_width = 320;
     hm.reference_height = 200;
@@ -1135,14 +1135,15 @@ static void test_coordinate_label_follows_pan_and_seed(void) {
     for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i)
         points.set_b[i] = (CaptiveNavigationPoint){32767, 32767};
     labels.valid = labels.coordinate_valid = true;
+    strcpy(labels.mission_title, "00000000000000000000");
     labels.point_palette[0] = 17u;
     labels.coordinate_advance[2] = 2u << 16u;
-    labels.coordinate_glyphs[1][26].glyph = '0';
-    labels.coordinate_glyphs[1][26].valid = true;
-    labels.coordinate_glyphs[1][26].point_count = 1u;
-    labels.coordinate_glyphs[1][28].glyph = '2';
-    labels.coordinate_glyphs[1][28].valid = true;
-    labels.coordinate_glyphs[1][28].point_count = 1u;
+    labels.glyphs[26].glyph = '0';
+    labels.glyphs[26].valid = true;
+    labels.glyphs[26].point_count = 1u;
+    labels.glyphs[28].glyph = '2';
+    labels.glyphs[28].valid = true;
+    labels.glyphs[28].point_count = 1u;
     holamap_init(&hm, 1u);
     holamap_set_reference_frame(&hm, reference, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
     holamap_set_navigation_points(&hm, &points);
@@ -1210,7 +1211,7 @@ static void test_map_clears_old_pixels_on_pan(void) {
     holamap_apply_navigation_action(&hm, CAPTIVE_NAV_ACTION_LEFT);
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
     assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 104U] == pl5_default_palette[20]);
-    assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 105U] == pl5_default_palette[20]);
+    assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 105U] == pl5_default_palette[14]);
     assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 108U] == 0xFF4488CCU);
     assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 109U] == 0xFF4488CCU);
     /* The work window is cleared on redraw, including old colored pixels. */
@@ -1244,7 +1245,7 @@ static void test_reference_points_are_independent_of_current_seed(void) {
     holamap_set_navigation_points(&hm, &current);
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
     assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 104U] == pl5_default_palette[20]);
-    assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 105U] == 0xFF4488CCU);
+    assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 105U] == pl5_default_palette[14]);
     free(framebuffer);
     free(rgba);
 }
@@ -1261,14 +1262,14 @@ static void test_authentic_scale7_points_follow_zoom(void) {
         rgba[i * 4U + 2U] = 0;
         rgba[i * 4U + 3U] = 0xFF;
     }
-    /* At scale 8, world x=256 is one work pixel from the fixed cursor. The
+    /* At scale 8, world x=512 is two work pixels from the fixed cursor. The
      * authentic scale-7 callback keeps a single pixel and doubles that
      * displacement, while the reference frame supplies the source color. */
-    size_t source_pixel = (111U * DOS_VGA_FRAME_WIDTH + 105U) * 4U;
+    size_t source_pixel = (111U * DOS_VGA_FRAME_WIDTH + 106U) * 4U;
     rgba[source_pixel + 0U] = 0x44;
     rgba[source_pixel + 1U] = 0x88;
     rgba[source_pixel + 2U] = 0xCC;
-    points.set_a[0] = (CaptiveNavigationPoint){256, 0};
+    points.set_a[0] = (CaptiveNavigationPoint){512, 0};
 
     holamap_init(&hm, 1);
     holamap_set_reference_frame(&hm, rgba, DOS_VGA_FRAME_WIDTH,
@@ -1278,8 +1279,8 @@ static void test_authentic_scale7_points_follow_zoom(void) {
     assert(hm.navigation.scale == 7);
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH,
                    DOS_VGA_FRAME_HEIGHT);
-    assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 105U] != 0xFF4488CCU);
-    assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 106U] == 0xFF4488CCU);
+    assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 106U] != 0xFF4488CCU);
+    assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 108U] == 0xFF4488CCU);
 
     free(framebuffer);
     free(rgba);
@@ -1403,8 +1404,8 @@ static void test_authentic_scale3_symbol_and_eight_point_callbacks(void) {
     rgba[source_pixel + 0U] = 0x44;
     rgba[source_pixel + 1U] = 0x88;
     rgba[source_pixel + 2U] = 0xCC;
-    points.set_a[0] = (CaptiveNavigationPoint){0, 0};
-    points.set_b[0] = (CaptiveNavigationPoint){0, 0};
+    points.set_a[0] = (CaptiveNavigationPoint){48, 0};
+    points.set_b[0] = (CaptiveNavigationPoint){48, 0};
     eight_pattern[0] = (CaptiveDosNavigationRelativePoint){1, 2};
     six_pattern[0] = 2;
 
@@ -1422,20 +1423,20 @@ static void test_authentic_scale3_symbol_and_eight_point_callbacks(void) {
                    DOS_VGA_FRAME_HEIGHT);
     /* D46E's first C5C6 value=2 plots symmetric A points; D3C7's first
      * C556 vector=(1,2) plots the corresponding B point. */
-    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 104U] == 0xFF4488CCU);
-    assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 102U] == 0xFF4488CCU);
-    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 105U] == 0xFF4488CCU);
+    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 110U] == 0xFF4488CCU);
+    assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 111U] == 0xFF4488CCU);
+    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 111U] == 0xFF4488CCU);
 
     /* Each set retains its decoded callback when the other table is absent. */
     hm.eight_point_pattern_valid = false;
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
-    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 104U] == 0xFF4488CCU);
-    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 105U] != 0xFF4488CCU);
+    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 110U] == 0xFF4488CCU);
+    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 111U] != 0xFF4488CCU);
     hm.eight_point_pattern_valid = true;
     hm.six_point_pattern_valid = false;
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
-    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 104U] != 0xFF4488CCU);
-    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 105U] == 0xFF4488CCU);
+    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 110U] != 0xFF4488CCU);
+    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 111U] == 0xFF4488CCU);
 
     free(framebuffer);
     free(rgba);
@@ -1461,8 +1462,8 @@ static void test_authentic_scale0124_symmetric_callbacks(void) {
     rgba[source_pixel + 0U] = 0x44;
     rgba[source_pixel + 1U] = 0x88;
     rgba[source_pixel + 2U] = 0xCC;
-    points.set_a[0] = (CaptiveNavigationPoint){0, 0};
-    points.set_b[0] = (CaptiveNavigationPoint){0, 0};
+    points.set_a[0] = (CaptiveNavigationPoint){64, 0};
+    points.set_b[0] = (CaptiveNavigationPoint){64, 0};
     symmetric_patterns[0][0] = 2;
     symmetric_patterns[1][0] = 2;
     symmetric_patterns[3][0] = 2;
@@ -1486,7 +1487,7 @@ static void test_authentic_scale0124_symmetric_callbacks(void) {
            hm.navigation_symbol_limit == 0x97);
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH,
                    DOS_VGA_FRAME_HEIGHT);
-    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 104U] == 0xFF4488CCU);
+    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 168U] == 0xFF4488CCU);
 
     holamap_zoom_out(&hm);
     assert(hm.navigation.scale == 1);
@@ -1494,7 +1495,7 @@ static void test_authentic_scale0124_symmetric_callbacks(void) {
            hm.navigation_symbol_limit == 0x97);
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH,
                    DOS_VGA_FRAME_HEIGHT);
-    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 104U] == 0xFF4488CCU);
+    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 136U] == 0xFF4488CCU);
 
     holamap_zoom_out(&hm);
     assert(hm.navigation.scale == 2);
@@ -1502,8 +1503,8 @@ static void test_authentic_scale0124_symmetric_callbacks(void) {
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH,
                    DOS_VGA_FRAME_HEIGHT);
     /* The symbol remains available without the optional label table. */
-    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 104U] == 0xFF4488CCU);
-    assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 104U] == 0xFF4488CCU);
+    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 120U] == 0xFF4488CCU);
+    assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 120U] == 0xFF4488CCU);
 
     holamap_zoom_out(&hm);
     holamap_zoom_out(&hm);
@@ -1513,13 +1514,13 @@ static void test_authentic_scale0124_symmetric_callbacks(void) {
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH,
                    DOS_VGA_FRAME_HEIGHT);
     /* Scale 4 uses (dx,dy) pairs, and set B remains a three-pixel callback. */
-    assert(framebuffer[114U * DOS_VGA_FRAME_WIDTH + 106U] == 0xFF4488CCU);
-    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 104U] != 0xFF4488CCU);
-    assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 104U] == 0xFF4488CCU);
-    assert(framebuffer[115U * DOS_VGA_FRAME_WIDTH + 108U] == pl5_default_palette[8]);
-    assert(framebuffer[115U * DOS_VGA_FRAME_WIDTH + 107U] == pl5_default_palette[8]);
-    assert(framebuffer[114U * DOS_VGA_FRAME_WIDTH + 108U] == pl5_default_palette[8]);
-    assert(framebuffer[114U * DOS_VGA_FRAME_WIDTH + 107U] == pl5_default_palette[8]);
+    assert(framebuffer[114U * DOS_VGA_FRAME_WIDTH + 110U] == 0xFF4488CCU);
+    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 108U] != 0xFF4488CCU);
+    assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 108U] == 0xFF4488CCU);
+    assert(framebuffer[115U * DOS_VGA_FRAME_WIDTH + 112U] == pl5_default_palette[8]);
+    assert(framebuffer[115U * DOS_VGA_FRAME_WIDTH + 111U] == pl5_default_palette[8]);
+    assert(framebuffer[114U * DOS_VGA_FRAME_WIDTH + 112U] == pl5_default_palette[8]);
+    assert(framebuffer[114U * DOS_VGA_FRAME_WIDTH + 111U] == pl5_default_palette[8]);
 
     free(framebuffer);
     free(rgba);

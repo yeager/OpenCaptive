@@ -1014,6 +1014,52 @@ static void holamap_draw_flight_shape(const Holamap *hm,
             (uint16_t)(x + shape[i].x), (uint16_t)(y + shape[i].y), color);
 }
 
+typedef struct {
+    uint32_t *pixels;
+    int width, height;
+} HolamapShipSurface;
+
+static void holamap_ship_pixel(uint16_t x, uint16_t y, void *context) {
+    HolamapShipSurface *surface = context;
+    holamap_draw_work_point(surface->pixels, surface->width, surface->height,
+                            x, y, pl5_default_palette[31]);
+}
+
+static int32_t holamap_rotation_component(const CaptiveCappoFlightStyle *style,
+                                           uint16_t heading) {
+    int32_t value = (int16_t)style->rotation[(heading & 0x7Eu) / 2u];
+    return heading & 0x80u ? -value : value;
+}
+
+static int16_t holamap_rotated_word(int64_t value) {
+    /* DE71/DF04 shift the signed product twice and take its high word. */
+    uint32_t bits = (uint32_t)value << 2u;
+    return (int16_t)(bits >> 16u);
+}
+
+static void holamap_draw_ship_outline(const Holamap *hm,
+    const CaptiveCappoFlightStyle *style, uint32_t *pixels, int width, int height) {
+    int32_t sine = holamap_rotation_component(style, hm->ship_heading);
+    int32_t cosine = holamap_rotation_component(style, (uint16_t)(hm->ship_heading + 0x40u));
+    uint16_t last_x = 0u, last_y = 0u;
+    HolamapShipSurface surface = {pixels, width, height};
+    for (size_t i = 0; i < 11u; ++i) {
+        int32_t x = style->ship_outline[i].x, y = style->ship_outline[i].y;
+        uint16_t world_x = (uint16_t)((hm->ship_world_x_16_16 >> 16u) +
+            holamap_rotated_word((int64_t)cosine * y - (int64_t)sine * x));
+        uint16_t world_y = (uint16_t)((hm->ship_world_y_16_16 >> 16u) +
+            holamap_rotated_word((int64_t)sine * y + (int64_t)cosine * x));
+        uint16_t px = (uint16_t)(holamap_arithmetic_shift((int16_t)world_x,
+            hm->navigation.scale) + hm->navigation.x);
+        uint16_t py = (uint16_t)(holamap_arithmetic_shift((int16_t)world_y,
+            hm->navigation.scale) + hm->navigation.y);
+        if (i) captive_navigation_reveal_line(last_x, last_y, px, py,
+                                               holamap_ship_pixel, &surface);
+        last_x = px;
+        last_y = py;
+    }
+}
+
 void holamap_render_flight_markers(const Holamap *hm,
     const CaptiveCappoFlightStyle *style, const CaptiveNavigationFlight *flight,
     uint32_t *framebuffer, int width, int height) {
@@ -1021,9 +1067,12 @@ void holamap_render_flight_markers(const Holamap *hm,
         !framebuffer || width != DOS_VGA_FRAME_WIDTH || height != DOS_VGA_FRAME_HEIGHT ||
         hm->navigation.scale > 8u) return;
     uint32_t color = pl5_default_palette[style->palette_index];
-    holamap_draw_flight_shape(hm, &style->ship, 1u,
-        (int16_t)(hm->ship_world_x_16_16 >> 16u),
-        (int16_t)(hm->ship_world_y_16_16 >> 16u), color, framebuffer, width, height);
+    if (style->outline_valid)
+        holamap_draw_ship_outline(hm, style, framebuffer, width, height);
+    else
+        holamap_draw_flight_shape(hm, &style->ship, 1u,
+            (int16_t)(hm->ship_world_x_16_16 >> 16u),
+            (int16_t)(hm->ship_world_y_16_16 >> 16u), color, framebuffer, width, height);
     if (flight && flight->active && (flight->phase == 1u || flight->phase == 2u))
         holamap_draw_flight_shape(hm, style->target, 8u, flight->target_x,
             flight->target_y, color, framebuffer, width, height);
@@ -1054,15 +1103,14 @@ static void holamap_native_background(const Holamap *hm, uint32_t *framebuffer,
 }
 
 static void holamap_native_cursor(uint32_t *framebuffer, int width) {
-    const uint32_t cursor = 0xffffff44u;
-    for (int d = 3; d <= 6; ++d) {
-        const int positions[4] = {(CAPPO_NAVIGATION_WORK_TOP + 56) * width + CAPPO_NAVIGATION_WORK_LEFT + 72 - d, (CAPPO_NAVIGATION_WORK_TOP + 56) * width + CAPPO_NAVIGATION_WORK_LEFT + 72 + d,
-            (CAPPO_NAVIGATION_WORK_TOP + 56 - d) * width + CAPPO_NAVIGATION_WORK_LEFT + 72, (CAPPO_NAVIGATION_WORK_TOP + 56 + d) * width + CAPPO_NAVIGATION_WORK_LEFT + 72};
-        for (unsigned i = 0u; i < 4u; ++i)
-            if (framebuffer[positions[i]] == 0xff000000u ||
-                framebuffer[positions[i]] == pl5_default_palette[20])
-                framebuffer[positions[i]] = cursor;
-    }
+    /* D01D draws the eight pixels of C512 around the fixed map cursor. */
+    static const int cursor[][2] = {
+        {0,-2}, {0,-1}, {-2,0}, {-1,0}, {1,0}, {2,0}, {0,1}, {0,2}
+    };
+    for (size_t i = 0; i < sizeof(cursor) / sizeof(cursor[0]); ++i)
+        holamap_draw_work_point(framebuffer, width, DOS_VGA_FRAME_HEIGHT,
+            (uint16_t)(72 + cursor[i][0]), (uint16_t)(56 + cursor[i][1]),
+            pl5_default_palette[14]);
 }
 
 typedef struct {
@@ -1213,7 +1261,7 @@ static bool holamap_grid_color(uint32_t color) {
            b >= 15u && b <= 65u && r > g && g > b;
 }
 
-/* D21E/D293 draw the four-digit navigation seed in the upper margin. */
+/* D21E updates the mission number in the C920 title and draws the title. */
 static void holamap_draw_coordinate_label(const Holamap *hm,
     uint32_t *framebuffer, int width, int height) {
     const CaptiveCappoNavigationLabels *labels = hm->navigation_labels;
@@ -1227,19 +1275,25 @@ static void holamap_draw_coordinate_label(const Holamap *hm,
     int32_t shift = holamap_arithmetic_shift(-0x2e00, hm->navigation.scale);
     uint16_t x = (uint16_t)(hm->navigation.x + shift);
     uint16_t y = (uint16_t)(hm->navigation.y + shift);
+    if ((int16_t)y < -15 || (int16_t)y > 137) return;
     uint32_t position = (uint32_t)x << 16u;
     uint16_t value = (uint16_t)(hm->seed + 1u);
     static const unsigned divisors[4] = {1000u, 100u, 10u, 1u};
-    const CaptiveCappoNavigationGlyph *glyphs = style == 0u
-        ? labels->coordinate_glyphs[0] : style == 1u
-        ? labels->glyphs : labels->coordinate_glyphs[1];
+    const CaptiveCappoNavigationGlyph *glyphs = style < 2u
+        ? labels->coordinate_glyphs[style] : labels->glyphs;
+    char title[sizeof(labels->mission_title)];
+    memcpy(title, labels->mission_title, sizeof(title));
+    title[sizeof(title) - 1u] = '\0';
     for (unsigned digit = 0; digit < 4u; ++digit) {
         unsigned count = 0;
         while (value < 0x8000u && value >= divisors[digit]) {
             value = (uint16_t)(value - divisors[digit]);
             ++count;
         }
-        char ch = (char)(0x30u + count);
+        title[16u + digit] = (char)(0x30u + count);
+    }
+    for (size_t letter = 0; title[letter]; ++letter) {
+        char ch = title[letter];
         for (size_t i = 0; i < CAPTIVE_CAPPO_NAV_GLYPH_COUNT; ++i) {
             const CaptiveCappoNavigationGlyph *glyph = &glyphs[i];
             if (!glyph->valid || glyph->glyph != ch) continue;
@@ -1425,11 +1479,12 @@ bool holamap_render_navigation_points(const Holamap *hm,
         holamap_render_reference_frame(hm->reference_rgba, hm->reference_width,
                                        hm->reference_height, framebuffer,
                                        fb_width, fb_height);
-        /* Scale 6 retains underlying opening pixels in the live comparison.
+        /* Scales 6 and 7 retain underlying opening pixels in live comparisons.
          * Other changed views replace the map work window. */
         bool centered = hm->navigation.x == 72u && hm->navigation.y == 56u &&
                         hm->seed == 0u && hm->discovery_mask == 1u;
-        if (hm->navigation.scale != 6u && !(centered && hm->navigation.scale == 8u)) {
+        if (hm->navigation.scale != 6u && hm->navigation.scale != 7u &&
+            !(centered && hm->navigation.scale == 8u)) {
             for (unsigned y = 0; y < CAPPO_NAVIGATION_WORK_HEIGHT; ++y)
                 for (unsigned x = 0; x < CAPPO_NAVIGATION_WORK_WIDTH; ++x)
                     framebuffer[(y + CAPPO_NAVIGATION_WORK_TOP) * fb_width +
@@ -1453,6 +1508,14 @@ bool holamap_render_navigation_points(const Holamap *hm,
                     pl5_default_palette[16];
         }
     }
+    if (hm->reference_rgba && hm->navigation.scale >= 6u)
+        for (int y = 109; y <= 113; ++y)
+            for (int x = 102; x <= 106; ++x) {
+                size_t at = (size_t)y * (size_t)fb_width + (size_t)x;
+                if (framebuffer[at] == pl5_default_palette[14] ||
+                    framebuffer[at] == pl5_default_palette[31])
+                    framebuffer[at] = pl5_default_palette[16];
+            }
     holamap_render_navigation_grid(hm, framebuffer, fb_width);
     holamap_draw_coordinate_label(hm, framebuffer, fb_width, fb_height);
 
@@ -1574,8 +1637,7 @@ bool holamap_render_navigation_points(const Holamap *hm,
                                    current[i].x, current[i].y,
                                    pl5_default_palette[0x1Fu]);
     }
-    if (scale0124 || scale3 || scale5 ||
-        hm->navigation.scale == 6u) {
+    if (scale0124 || scale3 || scale5 || hm->navigation.scale >= 6u) {
         uint32_t set_b_color = source_palette
             ? pl5_default_palette[hm->navigation_labels->point_palette[1]]
             : fallback_color;
@@ -1635,7 +1697,14 @@ bool holamap_render_navigation_points(const Holamap *hm,
                     }
                     continue;
                 }
-                if (scale5) {
+                if (hm->navigation.scale >= 7u) {
+                    /* Set B's callback returns immediately at these scales.
+                     * CF26 still runs the independent discovery overlay. */
+                    if (hm->navigation.marker_enabled && captive_navigation_marker_discovered(
+                            hm->navigation.marker_mask, hm->navigation_points.metadata_b[i].type))
+                        holamap_draw_work_point(framebuffer, fb_width, fb_height,
+                            projected_b[i].x, projected_b[i].y, pl5_default_palette[31]);
+                } else if (scale5) {
                     /* At scale 5 set B selects D34C, the single-pixel
                      * callback. Only set A uses D3C7's eight-point pattern. */
                     holamap_draw_work_point(framebuffer, fb_width, fb_height,
@@ -1674,21 +1743,7 @@ bool holamap_render_navigation_points(const Holamap *hm,
                 }
         }
     }
-    if (!hm->reference_rgba) {
-        /* The native view keeps CAPPO's cursor at a fixed map position.
-         * Leave the center clear so the selected point remains visible. */
-        holamap_native_cursor(framebuffer, fb_width);
-    } else if (hm->navigation.scale != 8u || hm->navigation.x != 72u ||
-               hm->navigation.y != 56u || hm->seed != 0u || hm->discovery_mask != 1u) {
-        /* The cursor is a screen overlay, independent of the map transform.
-         * Restore its original colors after composing the work window. */
-        for (int y = 109; y <= 113; ++y)
-            for (int x = 102; x <= 106; ++x) {
-                uint32_t color = holamap_reference_pixel(hm, x, y);
-                if (color == pl5_default_palette[14] || color == pl5_default_palette[31])
-                    framebuffer[y * fb_width + x] = color;
-            }
-    }
+    holamap_native_cursor(framebuffer, fb_width);
     return true;
 }
 

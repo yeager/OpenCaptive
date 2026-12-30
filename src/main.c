@@ -25358,10 +25358,26 @@ int main(int argc, char *argv[]) {
                     printf("Flow check: iris opened; attempting passage and save/load\n");
                 }
             } else if (!captive_continue_check_requested &&
-                       captive_flow_check_stage == 9u && gs.move_cooldown == 0u) {
+                       captive_flow_check_stage == 9u && gs.move_cooldown == 0u &&
+                       !native_wait_for_key_release && !native_navigation_focus_lost &&
+                       !native_navigation_minimized) {
                 const SDL_Keycode keys[] = {SDLK_KP_8};
                 pushed = captive_flow_push_keys(keys, 1u);
-                if (pushed) captive_flow_check_stage = 12u;
+                if (pushed) {
+                    captive_flow_move_attempt_ms = SDL_GetTicks();
+                    captive_flow_check_stage = 12u;
+                }
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 12u &&
+                       gs.party_x == 22 && gs.party_y == 20 &&
+                       gs.move_cooldown == 0u && !native_wait_for_key_release &&
+                       !native_navigation_focus_lost && !native_navigation_minimized &&
+                       SDL_GetTicks() - captive_flow_move_attempt_ms > 500u) {
+                /* A focus reset can discard a queued key. Retry only while
+                 * the party remains at the approach cell. */
+                const SDL_Keycode keys[] = {SDLK_KP_8};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_move_attempt_ms = SDL_GetTicks();
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 12u &&
                        gs.party_x == 22 && gs.party_y == 21 &&

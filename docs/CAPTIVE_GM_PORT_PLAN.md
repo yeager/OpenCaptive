@@ -1650,6 +1650,20 @@ The centered scale-6 capture retains underlying opening pixels and now matches
 in both zoom directions. Other positions and the full campaign remain separate
 verification requirements.
 
+At scale 7, set B's callback draws no symbol, while the independent discovery
+overlay still runs. The native map now also draws the complete mission title
+and the original eight-pixel cursor after the point passes. The ship outline
+uses the local executable's vertices and rotation table. The style sweep
+checks scale 7 and reports retained opening artwork at the right edge
+separately. Use `--native-frame` for a strict comparison including that artwork.
+A separate local scale-8 pan capture
+also matched. Scale-8 transitions can retain pixels from preceding frames,
+so history-dependent composition remains unverified.
+
+Run `python3 tools/verify_captive_ship_outline.py LOCAL_CAPPO_EXE BUILD_DIR`
+with Unicorn to compare the native outline against isolated original drawing
+in 105 scale, heading and position combinations. The executable stays local.
+
 ### Navigation button graphics
 
 Eight 18×18 navigation button rectangles from the verified ICONS.PL5 atlas

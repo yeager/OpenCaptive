@@ -131,7 +131,7 @@ static unsigned nearest_projected_origin(
  * indexed frame as the reference so screenshot scaling and RGB conversion
  * cannot introduce unrelated differences. All captures remain caller-owned. */
 static int check_native_frame(const char *exe_path, const char *opening_path,
-                              const char *dump_path) {
+                              const char *dump_path, bool allow_retained_art) {
     size_t exe_size = 0, opening_size = 0, dump_size = 0;
     uint8_t *exe = read_file(exe_path, &exe_size);
     uint8_t *opening = read_file(opening_path, &opening_size);
@@ -236,13 +236,39 @@ static int check_native_frame(const char *exe_path, const char *opening_path,
         if (getenv("CAPTIVE_NATIVE_STYLE_DIAGNOSTICS"))
             printf("Native set %c metadata match=%zu/%zu\n", set ? 'B' : 'A', metadata_matches, count);
     }
-    memset(actual, 0, sizeof(actual));
-    bool composed = holamap_render_navigation_points(
-        &hm, actual, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+    uint8_t *module = NULL;
+    size_t module_size = 0u;
+    CaptiveCappoFlightStyle flight_style;
+    bool ship_ready = captive_cappo_load_module_from_exe(exe, exe_size, &module, &module_size) &&
+        captive_cappo_flight_style_from_module(module, module_size, &flight_style);
+    free(module);
+    /* The counter can advance after the VGA redraw. Compare both possible
+     * marker phases, retaining the one that matches the captured frame best. */
+    bool composed = false;
+    size_t best_score = SIZE_MAX;
+    for (unsigned phase = 0; phase < 2u; ++phase) {
+        uint32_t candidate[DOS_VGA_FRAME_SIZE] = {0};
+        hm.navigation.marker_enabled = phase != 0u;
+        bool rendered = holamap_render_navigation_points(
+            &hm, candidate, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+        if (!rendered) holamap_render(&hm, candidate, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+        if (ship_ready)
+            holamap_render_flight_markers(&hm, &flight_style, NULL, candidate,
+                                          DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+        size_t score = 0u;
+        for (int y = CAPTIVE_NAVIGATION_FRAME_TOP; y < CAPTIVE_NAVIGATION_FRAME_TOP + 112; ++y)
+            for (int x = CAPTIVE_NAVIGATION_FRAME_LEFT; x < CAPTIVE_NAVIGATION_FRAME_LEFT + 144; ++x) {
+                size_t at = (size_t)y * DOS_VGA_FRAME_WIDTH + (size_t)x;
+                if (candidate[at] != expected[at]) ++score;
+            }
+        if (score < best_score) {
+            best_score = score;
+            composed = rendered;
+            memcpy(actual, candidate, sizeof(actual));
+        }
+    }
     printf("Native point composition=%s\n", composed ? "active" : "unsupported");
-    if (!composed)
-        holamap_render(&hm, actual, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
-    size_t differences = 0, original_changes = 0, native_changes = 0;
+    size_t differences = 0, original_changes = 0, native_changes = 0, retained = 0;
     size_t missed = 0, extra = 0;
     size_t mismatch_colors[33][33] = {{0}};
     int white_min_x = 320, white_min_y = 200, white_max_x = -1, white_max_y = -1;
@@ -277,6 +303,13 @@ static int check_native_frame(const char *exe_path, const char *opening_path,
             }
             if (actual[i] != before) ++native_changes;
             if (actual[i] != expected[i]) {
+                /* The right edge of the opening artwork can remain in VGA
+                 * during a zoom redraw. Report these pixels separately. */
+                if (allow_retained_art && x >= CAPTIVE_NAVIGATION_FRAME_LEFT + 128 &&
+                    expected[i] == before && actual[i] == pl5_default_palette[16]) {
+                    ++retained;
+                    continue;
+                }
                 unsigned expected_index = dump[DOS_VGA_FRAME_OFFSET + i] & 31u;
                 unsigned actual_index = 32u;
                 for (unsigned c = 0; c < 32u; ++c)
@@ -301,6 +334,7 @@ static int check_native_frame(const char *exe_path, const char *opening_path,
         }
     printf("Native scale-%u differences=%zu original changes=%zu native changes=%zu missed=%zu extra=%zu\n",
            state.scale, differences, original_changes, native_changes, missed, extra);
+    if (retained) printf("Retained opening artwork pixels=%zu (full-frame parity unverified)\n", retained);
     printf("Changed VGA palette indices:");
     for (unsigned index = 0; index < 32; ++index)
         if (original_palette[index]) printf(" %u=%zu", index, original_palette[index]);
@@ -339,6 +373,31 @@ done:
 }
 
 int main(int argc, char **argv) {
+    if (argc == 7 && strcmp(argv[1], "--ship-outline") == 0) {
+        size_t size = 0u, module_size = 0u;
+        uint8_t *exe = read_file(argv[2], &size), *module = NULL;
+        CaptiveCappoFlightStyle style;
+        bool ok = exe && captive_cappo_load_module_from_exe(exe, size, &module, &module_size) &&
+                  captive_cappo_flight_style_from_module(module, module_size, &style) &&
+                  style.outline_valid;
+        unsigned long scale = strtoul(argv[3], NULL, 0);
+        if (!ok || scale > 8u) { free(module); free(exe); return 1; }
+        Holamap hm;
+        holamap_init(&hm, 0u);
+        hm.navigation.scale = (uint16_t)scale;
+        hm.ship_world_x_16_16 = (uint32_t)(uint16_t)strtol(argv[4], NULL, 0) << 16u;
+        hm.ship_world_y_16_16 = (uint32_t)(uint16_t)strtol(argv[5], NULL, 0) << 16u;
+        hm.ship_heading = (uint16_t)strtoul(argv[6], NULL, 0);
+        static uint32_t pixels[DOS_VGA_FRAME_SIZE];
+        holamap_render_flight_markers(&hm, &style, NULL, pixels,
+                                      DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+        for (int y = 0; y < 112; ++y)
+            for (int x = 0; x < 144; ++x)
+                if (pixels[(y + CAPTIVE_NAVIGATION_FRAME_TOP) * DOS_VGA_FRAME_WIDTH +
+                           x + CAPTIVE_NAVIGATION_FRAME_LEFT]) printf("%d %d\n", x, y);
+        free(module); free(exe);
+        return 0;
+    }
     if (argc == 3 && strcmp(argv[1], "--label-info") == 0) {
         size_t size = 0u;
         uint8_t *exe = read_file(argv[2], &size);
@@ -357,8 +416,10 @@ int main(int argc, char **argv) {
         }
         return 0;
     }
-    if (argc == 5 && strcmp(argv[1], "--native-frame") == 0)
-        return check_native_frame(argv[2], argv[3], argv[4]);
+    if (argc == 5 && (strcmp(argv[1], "--native-frame") == 0 ||
+                      strcmp(argv[1], "--native-frame-retained") == 0))
+        return check_native_frame(argv[2], argv[3], argv[4],
+                                  strcmp(argv[1], "--native-frame-retained") == 0);
     if (argc == 4 &&
         (strcmp(argv[1], "--callback-frame") == 0 ||
          strcmp(argv[1], "--scale3-frame") == 0)) {
