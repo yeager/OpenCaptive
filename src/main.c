@@ -4083,6 +4083,28 @@ static bool captive_live_guide_walk_route(const GameState *gs, const bool *visib
     return captive_map_guide_route_avoiding(gs, visible, occupied, guide, route, x, y, direction);
 }
 
+/* A guide can change within one simulation tick, for example when power
+ * is restored or a return passage starts. Both map and first-person hints
+ * must discard the previous route at that boundary. */
+typedef struct {
+    bool powered;
+    unsigned phase, dirty, special, selector, route_index;
+    int setup_x, setup_y, return_target;
+} CaptiveGuideState;
+
+static CaptiveGuideState captive_guide_state(const GameState *gs) {
+    return (CaptiveGuideState){game_state_captive_party_has_power(gs),
+        gs->captive_runtime.return_clock.phase, gs->captive_runtime.navigation_dirty,
+        gs->captive_runtime.special_counter, gs->captive_gm_cx, gs->captive_route_index,
+        gs->captive_setup_x, gs->captive_setup_y, gs->captive_return_target};
+}
+
+static bool captive_guide_state_equal(CaptiveGuideState a, CaptiveGuideState b) {
+    return a.powered == b.powered && a.phase == b.phase && a.dirty == b.dirty &&
+        a.special == b.special && a.selector == b.selector && a.route_index == b.route_index &&
+        a.setup_x == b.setup_x && a.setup_y == b.setup_y && a.return_target == b.return_target;
+}
+
 /* Keep a checked passage or probe guide visible after closing the map. */
 static const char *captive_native_guide_hint(const GameState *gs, const bool *visible,
     int *step_direction, int *obstacle_direction, int *interaction_direction) {
@@ -4098,12 +4120,11 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         uint32_t tick;
         uint32_t blocked_retry_tick;
         unsigned generation, guide;
-        unsigned phase, dirty, special, selector, route_index;
-        int setup_x, setup_y, return_target;
+        CaptiveGuideState guide_state;
         int x, y, direction;
         Direction facing;
         unsigned destination_kind;
-        bool found, blocked_retry, powered;
+        bool found, blocked_retry;
     } cache;
     /* A live passage or occupant can invalidate the next step before the
      * periodic refresh. Replan immediately when the cached step is blocked. */
@@ -4111,15 +4132,12 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         (captive_map_step(gs, cache.direction) == CAPTIVE_MAP_STEP_BLOCKED ||
          captive_waypoint_actor_blocks(gs, cache.direction)) &&
         (!cache.blocked_retry || cache.blocked_retry_tick != gs->tick);
-    bool powered = game_state_captive_party_has_power(gs);
-    if (blocked_step || cache.state != gs || cache.visible != visible || cache.powered != powered ||
+    CaptiveGuideState guide_state = captive_guide_state(gs);
+    if (blocked_step || cache.state != gs || cache.visible != visible ||
+        !captive_guide_state_equal(cache.guide_state, guide_state) ||
         cache.guide != captive_map_guide ||
         cache.generation != captive_map_guide_generation || cache.x != gs->party_x ||
-        cache.y != gs->party_y || cache.phase != gs->captive_runtime.return_clock.phase ||
-        cache.dirty != gs->captive_runtime.navigation_dirty ||
-        cache.special != gs->captive_runtime.special_counter || cache.selector != gs->captive_gm_cx ||
-        cache.route_index != gs->captive_route_index || cache.setup_x != gs->captive_setup_x ||
-        cache.setup_y != gs->captive_setup_y || cache.return_target != gs->captive_return_target ||
+        cache.y != gs->party_y ||
         (uint32_t)(gs->tick - cache.tick) >= 8u) {
         bool route[MAP_HEIGHT][MAP_WIDTH];
         int x, y;
@@ -4170,14 +4188,8 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         }
         cache.state = gs; cache.visible = visible; cache.tick = gs->tick;
         cache.generation = captive_map_guide_generation; cache.guide = captive_map_guide;
-        cache.powered = powered;
+        cache.guide_state = guide_state;
         cache.x = gs->party_x; cache.y = gs->party_y;
-        cache.phase = gs->captive_runtime.return_clock.phase;
-        cache.dirty = gs->captive_runtime.navigation_dirty;
-        cache.special = gs->captive_runtime.special_counter;
-        cache.selector = gs->captive_gm_cx; cache.route_index = gs->captive_route_index;
-        cache.setup_x = gs->captive_setup_x; cache.setup_y = gs->captive_setup_y;
-        cache.return_target = gs->captive_return_target;
         cache.blocked_retry = blocked_step;
         cache.blocked_retry_tick = gs->tick;
     }
@@ -12856,6 +12868,32 @@ static bool captive_check_frontier_guide(const GameState *gs) {
     probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){0};
     probe->party_x = probe->party_y = 10;
     probe->party_dir = DIR_EAST;
+    /* A map left open across an interaction must refresh even if the
+     * simulation tick and party position have not changed. */
+    CaptiveGuideState before = captive_guide_state(probe);
+    CaptiveGuideState changed = before;
+    changed.powered = !before.powered;
+    bool state_ok = !captive_guide_state_equal(before, changed);
+    changed = before; ++changed.phase;
+    state_ok = state_ok && !captive_guide_state_equal(before, changed);
+    changed = before; ++changed.dirty;
+    state_ok = state_ok && !captive_guide_state_equal(before, changed);
+    changed = before; ++changed.special;
+    state_ok = state_ok && !captive_guide_state_equal(before, changed);
+    changed = before; ++changed.selector;
+    state_ok = state_ok && !captive_guide_state_equal(before, changed);
+    changed = before; ++changed.route_index;
+    state_ok = state_ok && !captive_guide_state_equal(before, changed);
+    changed = before; ++changed.setup_x;
+    state_ok = state_ok && !captive_guide_state_equal(before, changed);
+    changed = before; ++changed.setup_y;
+    state_ok = state_ok && !captive_guide_state_equal(before, changed);
+    changed = before; ++changed.return_target;
+    if (!state_ok || captive_guide_state_equal(before, changed) ||
+        !captive_guide_state_equal(before, captive_guide_state(probe))) {
+        free(probe);
+        return false;
+    }
     for (int y = 0; y < MAP_HEIGHT; ++y) for (int x = 0; x < MAP_WIDTH; ++x) {
         MapCell *cell = &probe->levels[0].cells[y][x];
         memset(cell, 0, sizeof(*cell));
@@ -32343,16 +32381,22 @@ int main(int argc, char *argv[]) {
                         static bool waypoint_probe;
                         static bool waypoint_computer;
                         static bool return_prerequisite;
+                        static CaptiveGuideState route_state;
+                        static bool route_cached;
                         static int first_direction = -1;
                         static int passage_x = -1, passage_y = -1;
                         static Direction passage_facing;
                         unsigned refresh_ticks = captive_map_guide >= 2u || frontier_found ||
                             (captive_map_guide == 1u && gs.captive_gm_cx == 0u &&
                              gs.captive_runtime.return_clock.phase == 0u) ? 8u : 1u;
-                        if (route_generation != captive_map_guide_generation ||
+                        CaptiveGuideState guide_state = captive_guide_state(&gs);
+                        if (!route_cached || !captive_guide_state_equal(route_state, guide_state) ||
+                            route_generation != captive_map_guide_generation ||
                             (uint32_t)(gs.tick - route_tick) >= refresh_ticks ||
                             route_x != gs.party_x || route_y != gs.party_y ||
-                            (first_direction >= 0 && captive_waypoint_actor_blocks(&gs, first_direction))) {
+                            (first_direction >= 0 && gs.tick != route_tick &&
+                             (captive_map_step(&gs, first_direction) == CAPTIVE_MAP_STEP_BLOCKED ||
+                              captive_waypoint_actor_blocks(&gs, first_direction)))) {
                             passage_x = passage_y = -1;
                             first_direction = -1;
                             return_prerequisite = !waypoint && captive_map_guide == 1u &&
@@ -32406,6 +32450,8 @@ int main(int argc, char *argv[]) {
                                 frontier_found = captive_live_guide_walk_route(&gs, visited,
                                     CAPTIVE_GUIDE_NEAREST_FRONTIER, route, &passage_x, &passage_y, &first_direction);
                             route_generation = captive_map_guide_generation;
+                            route_state = guide_state;
+                            route_cached = true;
                             route_tick = gs.tick;
                             route_x = gs.party_x;
                             route_y = gs.party_y;

@@ -4992,6 +4992,10 @@ after the depth passes when the front cell is open. The sprite depth check
 uses the same bounds and sheet indices to preserve its opaque pixels.
 Viewport tests cover both transparent and opaque ornament pixels.
 
+The map and first-person route guides now share the state used to invalidate
+cached routes. Power, return-clock state and destination changes refresh the
+guide within the current tick. The local flow check exercises each field.
+
 ### Sealed interior save checks
 
 The landing audit now saves and reloads the actual sealed interior before
