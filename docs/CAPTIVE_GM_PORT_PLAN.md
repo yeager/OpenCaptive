@@ -4650,3 +4650,12 @@ when an actor blocks the next step.
 Setup, return and frontier guidance now avoid visible occupied cells in both
 the map overlay and first-person view. The map refreshes when an actor blocks
 the next step. Search continues to account for linked passage endpoints.
+
+### Orbit map placement
+
+The native orbit view now copies the navigation work window at its canvas
+coordinates. The left control bank and the lower status area remain intact.
+The map includes the ship marker and outline. When a local orbit capture is
+absent, the surrounding screen uses the loaded game screen if available.
+The orbit-specific planet presentation still requires comparison with the
+original runtime.

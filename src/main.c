@@ -1157,6 +1157,11 @@ static bool captive_render_orbit_reference(uint32_t *pixels, int width, int heig
 
 /* Draw a native surround when the optional orbit frame is unavailable. */
 static void captive_render_orbit_surround(uint32_t *pixels, int width, int height) {
+    if (captive_navigation_shell && width == CAPTIVE_ORIGINAL_WIDTH &&
+        height == CAPTIVE_ORIGINAL_HEIGHT) {
+        memcpy(pixels, captive_navigation_shell, (size_t)width * height * sizeof(*pixels));
+        return;
+    }
     const uint32_t background = 0xff080c10u, border = 0xff405060u;
     for (int i = 0; i < width * height; ++i) pixels[i] = background;
     for (int x = 1; x < width - 1; ++x) {
@@ -1200,9 +1205,16 @@ static bool captive_render_native_orbit(uint32_t *pixels, int width, int height)
         holamap_render(&map, map_pixels, width, height);
     } else if (!holamap_render_navigation_points(&map, map_pixels, width, height))
         holamap_render(&map, map_pixels, width, height);
-    for (int y = 35; y < 147; ++y)
-        memcpy(pixels + y * width + 3, map_pixels + y * width + 3,
-               144u * sizeof(*pixels));
+    if (map.navigation_points_valid)
+        holamap_render_flight_markers(&map, &captive_flight_style, NULL,
+                                     map_pixels, width, height);
+    /* The navigation renderer uses canvas coordinates. Copy its actual work
+     * window without shifting it into the left-hand control bank. */
+    for (int y = CAPTIVE_NAVIGATION_FRAME_TOP;
+         y < CAPTIVE_NAVIGATION_FRAME_TOP + (int)CAPTIVE_NAVIGATION_GRID_HEIGHT; ++y)
+        memcpy(pixels + y * width + CAPTIVE_NAVIGATION_FRAME_LEFT,
+               map_pixels + y * width + CAPTIVE_NAVIGATION_FRAME_LEFT,
+               CAPTIVE_NAVIGATION_GRID_WIDTH * sizeof(*pixels));
     return true;
 }
 
@@ -23377,13 +23389,19 @@ int main(int argc, char *argv[]) {
                     panel_map.reference_height = CAPTIVE_ORIGINAL_HEIGHT;
                 }
                 bool panel_ok = holamap_render_navigation_points(&panel_map, map_panel,
-                        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT) &&
-                    captive_render_native_orbit(composed, CAPTIVE_ORIGINAL_WIDTH,
-                                                CAPTIVE_ORIGINAL_HEIGHT);
+                        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                holamap_render_flight_markers(&panel_map, &captive_flight_style, NULL,
+                    map_panel, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                panel_ok = panel_ok && captive_render_native_orbit(composed,
+                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                 for (int y = 0; panel_ok && y < CAPTIVE_ORIGINAL_HEIGHT; ++y)
                     for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x) {
                         int at = y * CAPTIVE_ORIGINAL_WIDTH + x;
-                        uint32_t expected = (x >= 3 && x < 147 && y >= 35 && y < 147)
+                        uint32_t expected =
+                            (x >= CAPTIVE_NAVIGATION_FRAME_LEFT &&
+                             x < CAPTIVE_NAVIGATION_FRAME_LEFT + (int)CAPTIVE_NAVIGATION_GRID_WIDTH &&
+                             y >= CAPTIVE_NAVIGATION_FRAME_TOP &&
+                             y < CAPTIVE_NAVIGATION_FRAME_TOP + (int)CAPTIVE_NAVIGATION_GRID_HEIGHT)
                             ? map_panel[at] : orbit_pixels[at];
                         if (composed[at] != expected) { panel_ok = false; break; }
                     }
@@ -23392,8 +23410,10 @@ int main(int argc, char *argv[]) {
                 captive_holamap.navigation_points_valid = false;
                 panel_ok = panel_ok && captive_render_native_orbit(composed,
                     CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
-                for (int y = 35; panel_ok && y < 147; ++y)
-                    for (int x = 3; x < 147; ++x)
+                for (int y = CAPTIVE_NAVIGATION_FRAME_TOP; panel_ok &&
+                     y < CAPTIVE_NAVIGATION_FRAME_TOP + (int)CAPTIVE_NAVIGATION_GRID_HEIGHT; ++y)
+                    for (int x = CAPTIVE_NAVIGATION_FRAME_LEFT;
+                         x < CAPTIVE_NAVIGATION_FRAME_LEFT + (int)CAPTIVE_NAVIGATION_GRID_WIDTH; ++x)
                         if (composed[y * CAPTIVE_ORIGINAL_WIDTH + x] != 0xff000000u) {
                             panel_ok = false;
                             break;
