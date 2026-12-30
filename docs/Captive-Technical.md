@@ -4916,8 +4916,10 @@ renders the local C760 outline over the orbit view. Input is suspended during
 the transition and the clock stops when the window is unfocused or minimized.
 The native route check exercises the clock, suspension and arrival.
 
-The presentation uses a fixed 14 ms update interval and retains the ship
-position during the transition. Original frame timing, continued orbital
-movement during the first leg and full VGA composition still need comparison
-with a successful original landing. The dungeon is committed before the
+The presentation uses a fixed 14 ms update interval. The native orbit advances
+on its 74 ms clock through states 1–3, and the final leg targets the current
+ship position. The retained orbit and ship coordinates are updated together.
+The route check compares an orbit step with the normal flight update.
+Original frame timing and full VGA composition still need comparison with a
+successful original landing. The dungeon is committed before the
 presentation begins so a failed generation cannot replace the retained dungeon.

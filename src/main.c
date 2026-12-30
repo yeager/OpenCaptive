@@ -509,7 +509,8 @@ static struct {
     bool active;
     CaptiveNavigationLandingMotion motion;
     uint16_t ship_x, ship_y, heading;
-    uint64_t last_ms;
+    uint64_t last_ms, flight_last_ms;
+    bool flight_running;
 } captive_landing_animation;
 static Holamap captive_reveal_destination;
 static uint64_t captive_reveal_update_ms;
@@ -8747,6 +8748,8 @@ static bool captive_native_begin_land(GameState *gs, Automap *automap_state,
     captive_landing_animation.ship_y = ship_y;
     captive_landing_animation.heading = 0x40u;
     captive_landing_animation.last_ms = SDL_GetTicks();
+    captive_landing_animation.flight_last_ms = captive_native_flight_update_ms;
+    captive_landing_animation.flight_running = true;
     gs->mode = STATE_LANDING;
     return true;
 }
@@ -8760,6 +8763,10 @@ static void captive_native_landing_step(GameState *gs) {
         m->state = 3u;
     } else if (m->state == 3u) {
         uint32_t x = m->x, y = m->y;
+        /* DF98 keeps advancing the orbit through state 3. CD90 takes
+         * the ship's current position when it starts the final leg. */
+        captive_landing_animation.ship_x = (uint16_t)(captive_native_flight.ship_x_16_16 >> 16u);
+        captive_landing_animation.ship_y = (uint16_t)(captive_native_flight.ship_y_16_16 >> 16u);
         captive_landing_animation.heading = captive_navigation_direction_code(
             (int16_t)(x >> 16u), (int16_t)(y >> 16u),
             (int16_t)captive_landing_animation.ship_x,
@@ -8776,10 +8783,34 @@ static void captive_native_landing_step(GameState *gs) {
     }
 }
 
+static void captive_native_landing_orbit_tick(GameState *gs, uint64_t now) {
+    if (!captive_landing_animation.flight_running ||
+        captive_landing_animation.motion.state == 4u) return;
+    unsigned ticks = captive_navigation_flight_ticks_due(
+        &captive_landing_animation.flight_last_ms, now);
+    while (ticks-- > 0u) {
+        CaptiveNavigationFlight next = captive_native_flight;
+        if (!captive_navigation_flight_update(&next,
+                captive_transit_tables.direction_thresholds,
+                captive_transit_tables.step_thresholds,
+                captive_transit_tables.orbit_table) || next.phase != 6u ||
+            !captive_native_flight_checkpoint_valid(&next)) {
+            /* Keep the last valid checkpoint if the orbit cannot advance. */
+            captive_landing_animation.flight_running = false;
+            fprintf(stderr, "Native landing orbit stopped at its last valid checkpoint\n");
+            break;
+        }
+        captive_native_flight = next;
+        captive_native_publish_flight_position(gs);
+        if (gs->captive_saved_orbit_valid) gs->captive_saved_orbit = next;
+    }
+}
+
 static void captive_native_landing_frame(GameState *gs, uint64_t now, bool suspended) {
     if (!captive_landing_animation.active) return;
     if (suspended || now < captive_landing_animation.last_ms) {
         captive_landing_animation.last_ms = now;
+        captive_landing_animation.flight_last_ms = now;
         return;
     }
     /* E1ED runs per display update. Use a fixed 70 Hz presentation clock so
@@ -8789,7 +8820,11 @@ static void captive_native_landing_frame(GameState *gs, uint64_t now, bool suspe
         captive_landing_animation.last_ms = now - (now - captive_landing_animation.last_ms) % 14u;
         due = 8u;
     } else captive_landing_animation.last_ms += due * 14u;
-    while (due-- && captive_landing_animation.active) captive_native_landing_step(gs);
+    while (due > 0u && captive_landing_animation.active) {
+        uint64_t step_ms = captive_landing_animation.last_ms - (--due * 14u);
+        captive_native_landing_orbit_tick(gs, step_ms);
+        captive_native_landing_step(gs);
+    }
 }
 /* A retained dungeon can be resumed without starting a new LAND. */
 static bool captive_orbit_resume_available(const GameState *gs) {
@@ -11198,8 +11233,20 @@ static bool captive_native_route_check(GameState *gs,
     captive_native_landing_frame(gs, 1000u, true);
     if (memcmp(&initial_motion, &captive_landing_animation.motion, sizeof(initial_motion)) != 0)
         return false;
+    CaptiveNavigationFlight expected_orbit = captive_native_flight;
+    if (!captive_navigation_flight_update(&expected_orbit,
+            captive_transit_tables.direction_thresholds,
+            captive_transit_tables.step_thresholds,
+            captive_transit_tables.orbit_table)) return false;
+    captive_native_landing_orbit_tick(gs, 1074u);
+    if (captive_native_flight.orbit_angle != expected_orbit.orbit_angle ||
+        gs->captive_ship_x_16_16 != expected_orbit.ship_x_16_16 ||
+        gs->captive_ship_y_16_16 != expected_orbit.ship_y_16_16 ||
+        !gs->captive_saved_orbit_valid ||
+        gs->captive_saved_orbit.orbit_angle != expected_orbit.orbit_angle)
+        return false;
     bool saw_second_leg = false;
-    uint64_t animation_ms = 1000u;
+    uint64_t animation_ms = 1074u;
     for (unsigned step = 0u; step < 70000u && captive_landing_animation.active; ++step) {
         if (captive_landing_animation.motion.state == 4u) saw_second_leg = true;
         animation_ms += 14u;
