@@ -8,6 +8,8 @@
 
 /* A route can revisit a cell after consuming a link or opening a door.
  * The search state includes those changes for each branch. */
+#define MAP_ROUTE_STATE_LIMIT 65536u
+
 typedef struct {
     int position, parent, entry;
     uint16_t consumed;
@@ -46,7 +48,7 @@ static uint64_t map_route_door_hash(unsigned position) {
 static bool map_route_add(MapRouteSearch *search, MapRouteNode node) {
     /* Bound memory and work on maps with many interacting links. */
     if (!search->slot_count ||
-        (search->count < 65536u && (search->count + 1u) * 2u > search->slot_count)) {
+        (search->count < MAP_ROUTE_STATE_LIMIT && (search->count + 1u) * 2u > search->slot_count)) {
         size_t count = search->slot_count ? search->slot_count * 2u : 256u;
         int *slots = calloc(count, sizeof(*slots));
         if (!slots) return false;
@@ -71,7 +73,7 @@ static bool map_route_add(MapRouteSearch *search, MapRouteNode node) {
             return true;
         at = (at + 1u) & (search->slot_count - 1u);
     }
-    if (search->count >= 65536u) return false;
+    if (search->count >= MAP_ROUTE_STATE_LIMIT) return false;
     if (search->count == search->capacity) {
         size_t capacity = search->capacity ? search->capacity * 2u : 128u;
         MapRouteNode *nodes = realloc(search->nodes, capacity * sizeof(*nodes));
@@ -260,7 +262,7 @@ static bool map_route_search(const GameState *gs, const bool *visible,
         if (node.door_count || node.opened_doors) {
             /* Door and passage targets may overlap. Replay changes in walk
              * order so the last transition wins, as in the live map. */
-            if (!history) history = malloc(65536u * sizeof(*history));
+            if (!history) history = malloc(MAP_ROUTE_STATE_LIMIT * sizeof(*history));
             if (!history) {
                 free(search.nodes); free(search.slots); free(probe);
                 return false;
@@ -322,7 +324,7 @@ static bool map_route_search(const GameState *gs, const bool *visible,
                 goal = (int)head;
                 /* The queue is breadth-first. For the nearest-frontier mode
                  * the first match already has the shortest known walk. */
-                if (frontier == 2u) break;
+                if (frontier == 2u || distance == 0) break;
             }
         }
         if (passage) {
@@ -347,7 +349,12 @@ static bool map_route_search(const GameState *gs, const bool *visible,
             }
             if (goal >= 0) break;
         }
+        /* At the work limit, still inspect the nodes already queued. A
+         * reachable goal or frontier may be among them. Dropping the whole
+         * search here would discard a valid route already discovered. */
+        if (search.count >= MAP_ROUTE_STATE_LIMIT) continue;
         for (int d = 0; d < 4; ++d) {
+            if (search.count >= MAP_ROUTE_STATE_LIMIT) break;
             int x = probe->party_x + dx[d], y = probe->party_y + dy[d];
             if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
                 (visible && !visible[y * MAP_WIDTH + x])) continue;

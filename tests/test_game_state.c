@@ -5150,6 +5150,45 @@ static void test_interaction_route_avoids_actors(void) {
     free(gs);
 }
 
+/* A bounded search must retain a frontier already reached before it runs
+ * out of states on maps with many one-use links. */
+static void test_captive_frontier_with_many_links(void) {
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(gs);
+    test_game_state_init_with_droids(gs, GAME_CAPTIVE, 1);
+    gs->num_levels = 1;
+    gs->current_level = 0;
+    gs->captive_runtime_active = 1;
+    gs->captive_gm_cx = 2;
+    gs->party_x = 1;
+    gs->party_y = 6;
+    gs->captive_setup_x = 20;
+    gs->captive_setup_y = 6;
+    gs->droids[0].chip_installed = true;
+    gs->droids[0].energy = gs->droids[0].energy_max = 10;
+    memset(gs->captive_runtime.links, 0xff, sizeof(gs->captive_runtime.links));
+    memset(gs->captive_runtime.door_links, 0xff, sizeof(gs->captive_runtime.door_links));
+    bool visible[MAP_WIDTH * MAP_HEIGHT] = {false};
+    bool route[MAP_HEIGHT][MAP_WIDTH];
+    for (int y = 1; y <= 11; ++y)
+        for (int x = 1; x <= 11; ++x) {
+            visible[y * MAP_WIDTH + x] = true;
+            gs->levels[0].cells[y][x] = (MapCell){.type = CELL_FLOOR,
+                .captive_code = 0x20u, .gm_source_type = UINT16_MAX};
+        }
+    for (unsigned i = 0; i < 10; ++i) {
+        int x = 2 + (int)(i % 5) * 2, y = 3 + (int)(i / 5) * 5;
+        uint8_t *link = gs->captive_runtime.links + i * 6;
+        link[0] = link[2] = (uint8_t)x;
+        link[1] = link[3] = (uint8_t)y;
+        gs->levels[0].cells[y][x].captive_code = 0x36u;
+    }
+    int x, y;
+    assert(captive_map_exploration_route(gs, visible, route, &x, &y));
+    assert(x == 11 && y == 6 && route[6][11]);
+    free(gs);
+}
+
 static void test_captive_route_many_plain_doors(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs);
@@ -5532,6 +5571,7 @@ int main(void) {
     test_native_component_floor_transfer();
     test_captive_party_defeat_uses_native_droid_state();
     test_captive_combat_random_is_dungeon_owned();
+    test_captive_frontier_with_many_links();
     test_captive_route_many_plain_doors();
     test_captive_route_retrace_open_door();
     test_captive_map_route();

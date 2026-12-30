@@ -1779,3 +1779,11 @@ probe uses a powered test party and does not compare the full runtime.
 
 For the locally checked first landing, both endpoints reached (23,20)
 from (23,18) after two forward scans. This verifies that sequence only.
+
+### Retaining routes at the search limit
+
+When a map contains many one-use links, the route search can reach its
+65,536-state limit. It now processes already queued states and retains a
+frontier found before the limit. The resulting frontier may be the best
+among explored states only. A regression uses ten self-returning links and
+a setup target beyond the visible map.
