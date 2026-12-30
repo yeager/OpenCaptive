@@ -63,12 +63,23 @@ int main(void) {
     /* A displaced return preview changes the view without moving the party. */
     int camera_x, camera_y;
     state.party_dir = DIR_NORTH;
+    state.captive_runtime_active = true;
     state.captive_runtime.camera_preview = true;
     state.captive_runtime.camera_preview_direction = DIR_NORTH;
     state.captive_runtime.return_clock.phase = 4u;
     state.captive_runtime.return_position = (12u << 8u) | 11u;
     captive_view_display_origin(&state, &camera_x, &camera_y);
     assert(camera_x == 10 && camera_y == 12 && state.party_x == 10);
+    state.captive_runtime_active = false;
+    captive_view_display_origin(&state, &camera_x, &camera_y);
+    assert(camera_x == 10 && camera_y == 10);
+    state.captive_runtime_active = true;
+    state.num_levels = 2;
+    captive_view_display_origin(&state, &camera_x, &camera_y);
+    assert(camera_x == 10 && camera_y == 10);
+    state.num_levels = 1;
+    captive_view_display_origin(&state, &camera_x, &camera_y);
+
     captive_view_window_build(&state, &window);
     captive_view_window_build_at(&state, camera_x, camera_y, &expected);
     assert(memcmp(&window, &expected, sizeof(window)) == 0);

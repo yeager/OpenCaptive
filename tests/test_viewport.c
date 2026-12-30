@@ -119,6 +119,7 @@ static void test_front_shop_hit(void) {
                             y >= CAPTIVE_VIEWPORT_Y + 13 && y < CAPTIVE_VIEWPORT_Y + 37;
                 assert(viewport_front_shop_at(&gs, x, y) == sign);
             }
+        gs.captive_runtime_active = true;
         gs.captive_runtime.camera_preview = true;
         gs.captive_runtime.camera_preview_direction = (uint8_t)dir;
         gs.captive_runtime.return_clock.phase = 4u;
@@ -137,6 +138,7 @@ static void test_feedback_follows_preview_camera(void) {
     preview.game_type = GAME_CAPTIVE;
     preview.num_levels = 1;
     preview.party_x = preview.party_y = 10;
+    preview.captive_runtime_active = true;
     preview.captive_runtime.camera_preview = true;
     preview.captive_runtime.return_clock.phase = 4u;
     preview.captive_runtime.return_position = (12u << 8u) | 11u;
@@ -433,7 +435,8 @@ static void test_adjacent_wall_controls(void) {
             int mx = -1, my = -1, face = -1;
             assert(viewport_wall_control_at(&gs, x, y, &mx, &my, &face));
             assert(mx == 10 && my == 10 && face == dir);
-            gs.captive_runtime.camera_preview = true;
+            gs.captive_runtime_active = true;
+        gs.captive_runtime.camera_preview = true;
             gs.captive_runtime.camera_preview_direction = (uint8_t)facing;
             gs.captive_runtime.return_clock.phase = 4u;
             gs.captive_runtime.return_position = (12u << 8u) | 11u;
@@ -523,6 +526,7 @@ static void test_captive_iris_panel_coordinates(void) {
             assert(hit_x == x && hit_y == y && corner == i);
         }
         assert(!viewport_iris_button_at(&gs, 100, 110, NULL, NULL, NULL));
+        gs.captive_runtime_active = true;
         gs.captive_runtime.camera_preview = true;
         gs.captive_runtime.camera_preview_direction = (uint8_t)dir;
         gs.captive_runtime.return_clock.phase = 4u;

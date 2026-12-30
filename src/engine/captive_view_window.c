@@ -102,7 +102,11 @@ void captive_view_display_origin(const GameState *gs, int *x, int *y) {
     if (!x || !y) return;
     *x = gs ? gs->party_x : -1;
     *y = gs ? gs->party_y : -1;
-    if (!gs || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+    /* A preview belongs to the active native dungeon. A stale runtime
+     * structure must not displace the camera in another game or level. */
+    if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
+        gs->num_levels != 1 || gs->current_level != 0 ||
+        gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
         gs->party_y < 0 || gs->party_y >= MAP_HEIGHT ||
         !gs->captive_runtime.camera_preview || gs->captive_runtime.return_clock.phase != 4u ||
         (uint8_t)gs->party_dir != gs->captive_runtime.camera_preview_direction) return;
@@ -119,7 +123,7 @@ void captive_view_window_build_at(const GameState *gs, int camera_x, int camera_
                                   CaptiveViewWindow *window) {
     if (!window) return;
     memset(window, 0, sizeof(*window));
-    if (!gs || gs->current_level < 0 || gs->current_level >= gs->num_levels ||
+    if (!gs || gs->num_levels > MAX_LEVELS || gs->current_level < 0 || gs->current_level >= gs->num_levels ||
         gs->current_level >= MAX_LEVELS ||
         gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST ||
         camera_x < 0 || camera_x >= MAP_WIDTH ||
