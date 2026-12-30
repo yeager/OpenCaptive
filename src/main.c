@@ -19015,8 +19015,8 @@ static bool captive_touch_droids_at(float x, float y) {
 }
 
 /* The center of the dungeon pad uses the same interaction as Enter. */
-static bool captive_touch_interact_at(float x, float y) {
-    return x >= 213.0f && x < 240.0f && y >= 85.0f && y < 103.0f;
+static bool captive_touch_interact_at(bool map_overlay, float x, float y) {
+    return !map_overlay && x >= 213.0f && x < 240.0f && y >= 85.0f && y < 103.0f;
 }
 
 static bool captive_dungeon_center_at(float x, float y) {
@@ -26707,10 +26707,13 @@ int main(int argc, char *argv[]) {
                 unsigned selected_guide = captive_map_guide;
                 game_handle_input(&gs, &map_key, &automap_state);
                 bool guide_closed = !gs.map_overlay && captive_map_guide == selected_guide;
-                bool pad_on_dungeon = captive_touch_dungeon_pad_available(&gs);
+                bool pad_on_dungeon = captive_touch_dungeon_pad_available(&gs) &&
+                    captive_touch_interact_at(gs.map_overlay, 213.0f, 85.0f) &&
+                    !captive_touch_interact_at(gs.map_overlay, 240.0f, 85.0f);
                 game_handle_input(&gs, &map_key, &automap_state);
                 bool guide_reopened = gs.map_overlay && captive_map_guide == selected_guide;
-                bool pad_hidden_on_map = !captive_touch_dungeon_pad_available(&gs);
+                bool pad_hidden_on_map = !captive_touch_dungeon_pad_available(&gs) &&
+                    !captive_touch_interact_at(gs.map_overlay, 226.0f, 94.0f);
                 captive_map_guide = old_guide;
                 ++captive_map_guide_generation;
                 if (!guide_closed || !guide_reopened || !pad_on_dungeon || !pad_hidden_on_map) {
@@ -28544,12 +28547,12 @@ int main(int argc, char *argv[]) {
                     ((!gs.map_overlay && captive_dungeon_center_at(x, y)) ||
                      (captive_touch_pause_enabled() &&
                       (captive_touch_pause_at(x, y) || captive_touch_map_at(x, y) ||
-                       captive_touch_droids_at(x, y) || captive_touch_interact_at(x, y))))) {
+                       captive_touch_droids_at(x, y) || captive_touch_interact_at(gs.map_overlay, x, y))))) {
                     bool touch = captive_touch_pause_enabled();
                     SDL_Keycode key = touch && captive_touch_pause_at(x, y) ? SDLK_ESCAPE :
                         touch && captive_touch_map_at(x, y) ? SDLK_M :
                         captive_dungeon_center_at(x, y) ||
-                        (touch && captive_touch_interact_at(x, y)) ? SDLK_RETURN : SDLK_I;
+                        (touch && captive_touch_interact_at(gs.map_overlay, x, y)) ? SDLK_RETURN : SDLK_I;
                     memset(&event, 0, sizeof(event));
                     event.type = SDL_EVENT_KEY_DOWN;
                     event.key.key = key;

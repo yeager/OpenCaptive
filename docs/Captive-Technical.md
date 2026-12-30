@@ -4978,3 +4978,7 @@ landings made by the native flow checks in the same process. Older untagged
 output still requires a unique handoff. The comparison checks the original
 setup and four initial movement directions. It does not establish subsequent
 world-tick parity or natural reentry.
+
+The touch dungeon USE button is inactive while the map overlay hides the
+dungeon pad. The SDL flow check covers the visible button bounds and the
+hidden state so a map tap cannot trigger a dungeon interaction.
