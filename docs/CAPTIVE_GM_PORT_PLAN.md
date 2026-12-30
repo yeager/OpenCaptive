@@ -4696,3 +4696,8 @@ checks these conditions.
 A strict natural-reentry check on seed 1, route 88 reached the return edge
 but could not initiate a natural reentry. This remains a failed strict check.
 The pause hint does not establish a natural return.
+
+The recovery hint on the dungeon map now opens the pause menu when clicked
+or tapped. The click is consumed before the pause menu receives input.
+Ordinary guide footer clicks still cycle the guide. The recovery fixture
+checks the footer bounds and rejects a stale hint after a guide change.

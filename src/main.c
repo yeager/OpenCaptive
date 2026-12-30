@@ -131,6 +131,8 @@ static const uint32_t *captive_navigation_shell;
 static const uint32_t *captive_navigation_icons;
 static unsigned captive_map_guide;
 static unsigned captive_map_guide_generation;
+static bool captive_map_recovery_footer_visible;
+static unsigned captive_map_recovery_footer_generation;
 static int captive_waypoint_x = -1, captive_waypoint_y = -1;
 static uint64_t captive_waypoint_session;
 static int captive_map_cursor_x = -1, captive_map_cursor_y = -1;
@@ -3262,6 +3264,13 @@ static bool captive_map_guide_footer_at(const GameState *gs, float x, float y) {
         y >= 180.0f && y < 198.0f && !captive_movement_hint(gs);
 }
 
+static bool captive_map_recovery_footer_at(const GameState *gs, float x, float y) {
+    return captive_map_recovery_footer_visible &&
+        captive_map_recovery_footer_generation == captive_map_guide_generation &&
+        SDL_GetTicks() >= captive_save_notice_until &&
+        captive_map_guide_footer_at(gs, x, y) && captive_pause_can_leave_dungeon(gs);
+}
+
 
 static TerminalState terminal;
 static SfxSystem sfx;
@@ -6295,8 +6304,8 @@ static const char *captive_map_guide_recovery_hint(const GameState *gs, unsigned
     if (waypoint || route_found || frontier_found || approach_found ||
         (guide != 1u && guide != 3u) || !captive_pause_can_leave_dungeon(gs))
         return NULL;
-    return captive_can_abandon_dungeon(gs) ? _("Pause to return to orbit.")
-                                          : _("Pause to return to map.");
+    return captive_can_abandon_dungeon(gs) ? _("Tap to pause for orbit.")
+                                          : _("Tap to pause for map.");
 }
 
 /* Keep the visible pause rows and their mouse hit areas in sync. */
@@ -7708,6 +7717,24 @@ static bool captive_check_retained_orbit_recovery(const GameState *source,
         !captive_map_guide_recovery_hint(source, 3u, false, true, false, false) &&
         !captive_map_guide_recovery_hint(source, 1u, false, false, true, false) &&
         !captive_map_guide_recovery_hint(source, 1u, false, false, false, true);
+    bool footer_visible = captive_map_recovery_footer_visible;
+    unsigned footer_generation = captive_map_recovery_footer_generation;
+    uint64_t footer_notice = captive_save_notice_until;
+    captive_save_notice_until = 0u;
+    probe->mode = STATE_GAME;
+    probe->paused = false;
+    probe->map_overlay = true;
+    captive_map_recovery_footer_visible = true;
+    captive_map_recovery_footer_generation = captive_map_guide_generation;
+    guide_hint_ok = guide_hint_ok && captive_map_recovery_footer_at(probe, 32.0f, 180.0f) &&
+        !captive_map_recovery_footer_at(probe, 176.0f, 180.0f) &&
+        !captive_map_recovery_footer_at(probe, 32.0f, 198.0f);
+    ++captive_map_recovery_footer_generation;
+    guide_hint_ok = guide_hint_ok && !captive_map_recovery_footer_at(probe, 32.0f, 180.0f);
+    captive_map_recovery_footer_visible = footer_visible;
+    captive_map_recovery_footer_generation = footer_generation;
+    captive_save_notice_until = footer_notice;
+    *probe = *source;
     CaptiveNavigationFlight flight = captive_native_flight;
     bool active = captive_native_flight_active, arrived = captive_orbit_arrived;
     bool path = captive_flight_path_set, requested = captive_landing_requested;
@@ -28819,9 +28846,20 @@ int main(int argc, char *argv[]) {
                             window_to_canvas(&renderer, event.button.x, event.button.y,
                                              &canvas_x, &canvas_y) &&
                             captive_map_guide_footer_at(&gs, canvas_x, canvas_y)) {
-                            captive_waypoint_x = captive_waypoint_y = -1;
-                            captive_map_guide = (captive_map_guide + 1u) % 4u;
-                            ++captive_map_guide_generation;
+                            if (!runtime_popup.open && !captive_disk_dialog.open &&
+                                captive_map_recovery_footer_at(&gs, canvas_x, canvas_y)) {
+                                memcpy(pause_background, framebuffer, sizeof(pause_background));
+                                captive_event_pause = false;
+                                pause_cursor = 0;
+                                gs.mode = STATE_PAUSE;
+                                gs.paused = true;
+                                captive_map_recovery_footer_visible = false;
+                                continue; /* Do not deliver this click to the pause menu. */
+                            } else {
+                                captive_waypoint_x = captive_waypoint_y = -1;
+                                captive_map_guide = (captive_map_guide + 1u) % 4u;
+                                ++captive_map_guide_generation;
+                            }
                         } else if (gs.map_overlay && gs.captive_runtime_active &&
                             window_to_canvas(&renderer, event.button.x, event.button.y,
                                              &canvas_x, &canvas_y) &&
@@ -30868,6 +30906,7 @@ int main(int argc, char *argv[]) {
         /* Liberation is a PAL CD32 presentation and therefore uses a taller
          * canvas than Captive's 320x200 shell.  Switch at the game boundary,
          * not by stretching one game's framebuffer into the other. */
+        captive_map_recovery_footer_visible = false;
         int frame_width, frame_height;
         if (gs.mode == STATE_MENU) {
             frame_width = MENU_WIDTH;
@@ -32222,7 +32261,11 @@ int main(int argc, char *argv[]) {
                          * available recovery visible while the map is open. */
                         const char *recovery_hint = captive_map_guide_recovery_hint(&gs,
                             captive_map_guide, waypoint, route_found, frontier_found, approach_found);
-                        if (recovery_hint) guide_text = recovery_hint;
+                        if (recovery_hint) {
+                            guide_text = recovery_hint;
+                            captive_map_recovery_footer_visible = true;
+                            captive_map_recovery_footer_generation = captive_map_guide_generation;
+                        }
                         if (!waypoint && captive_map_guide >= 2u && route_found &&
                             first_direction >= 0 && first_direction < 4) {
                             static const char *steps[] = {
