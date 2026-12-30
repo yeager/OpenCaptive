@@ -1058,6 +1058,20 @@ static bool captive_flow_push_touch_name_key(const OpenCaptiveRenderer *renderer
     return false;
 }
 
+static bool captive_flow_push_touch_password(const OpenCaptiveRenderer *renderer,
+                                              const char *text, bool confirm) {
+    if (!text) return false;
+    for (const char *p = text; *p; ++p) {
+        unsigned i;
+        for (i = 0u; i < 37u; ++i)
+            if (captive_password_touch_key_index(i) == (uint8_t)*p) break;
+        if (i == 37u || !captive_flow_push_canvas_click(renderer,
+                11.5f + (float)(i % 10u) * 30.0f,
+                49.5f + (float)(i / 10u) * 26.0f)) return false;
+    }
+    return captive_flow_push_canvas_click(renderer, confirm ? 80.5f : 230.5f, 179.5f);
+}
+
 static bool captive_flow_push_probe_handoff(const OpenCaptiveRenderer *renderer,
                                             float end_x, float end_y) {
     SDL_Event start, via, end, motion = {0};
@@ -17734,7 +17748,7 @@ static bool captive_native_password_open(SDL_Window *window, const GameState *gs
         captive_password_tables(captive_runtime_module, captive_runtime_module_size, &tables) &&
         captive_password_dialog_open(&captive_password_dialog, event, &tables, mission_word)))
         return false;
-    if (!SDL_StartTextInput(window)) {
+    if (!captive_touch_pause_enabled() && !SDL_StartTextInput(window)) {
         memset(&captive_password_dialog, 0, sizeof(captive_password_dialog));
         return false;
     }
@@ -18476,6 +18490,26 @@ static void captive_droid_name_sync_input(SDL_Window *window, const DroidUIState
 static void captive_password_render(uint32_t *fb, int w, int h) {
     if (captive_password_dialog.result != CAPTIVE_DIALOG_OPEN || !fb || w < 220 || h < 90)
         return;
+    if (captive_touch_pause_enabled() && w == 320 && h == 200) {
+        draw_rect(fb, w, h, 0, 0, w, h, 0xff0a0a2au);
+        draw_simple_text(fb, w, h, 12, 8, _("ENTER PASSWORD"), 0xffffff44u, 1);
+        draw_rect(fb, w, h, 10, 21, 244, 22, 0xff222266u);
+        draw_simple_text(fb, w, h, 16, 28, captive_password_dialog.entry.text, 0xffffffffu, 1);
+        draw_rect(fb, w, h, 262, 21, 48, 22, 0xff222266u);
+        draw_simple_text(fb, w, h, 272, 28, _("DEL"), 0xffffffffu, 1);
+        for (unsigned i = 0u; i < 37u; ++i) {
+            int x = 10 + (int)(i % 10u) * 30, y = 48 + (int)(i / 10u) * 26;
+            char label[2] = {(char)captive_password_touch_key_index(i), 0};
+            if (i == 36u) snprintf(label, sizeof(label), " ");
+            draw_rect(fb, w, h, x, y, 28, 24, 0xff222266u);
+            draw_simple_text(fb, w, h, x + 5, y + 8, i == 36u ? _("SP") : label, 0xffffffffu, 1);
+        }
+        draw_rect(fb, w, h, 10, 164, 144, 30, 0xff222266u);
+        draw_rect(fb, w, h, 166, 164, 144, 30, 0xff222266u);
+        draw_simple_text(fb, w, h, 20, 175, _("CONFIRM"), 0xffffff44u, 1);
+        draw_simple_text(fb, w, h, 176, 175, _("CANCEL"), 0xffffffffu, 1);
+        return;
+    }
     int left = (w - 220) / 2, top = (h - 76) / 2;
     for (int y = top; y < top + 76; ++y)
         for (int x = left; x < left + 220; ++x)
@@ -26030,8 +26064,10 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Could not open diagnostic password dialog\n");
                     running = false; exit_status = 1; break;
                 }
-                pushed = captive_flow_push_text("X") &&
-                    captive_flow_push_canvas_click(&renderer, 100.0f, 130.0f);
+                pushed = captive_touch_pause_enabled()
+                    ? captive_flow_push_touch_password(&renderer, "X", true)
+                    : captive_flow_push_text("X") &&
+                      captive_flow_push_canvas_click(&renderer, 100.0f, 130.0f);
                 if (pushed) captive_flow_check_stage = 166u;
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 166u) {
                 if (captive_password_dialog.result != CAPTIVE_DIALOG_REJECTED ||
@@ -26041,7 +26077,9 @@ int main(int argc, char *argv[]) {
                 }
                 CaptiveLandingEventState event = {.position = 99u, .records = {42u, 99u}};
                 if (!captive_native_password_open(renderer.window, &gs, &event, 123u) ||
-                    !captive_flow_push_canvas_click(&renderer, 215.0f, 122.0f)) {
+                    !(captive_touch_pause_enabled()
+                        ? captive_flow_push_touch_password(&renderer, "", false)
+                        : captive_flow_push_canvas_click(&renderer, 215.0f, 122.0f))) {
                     fprintf(stderr, "Could not test password button cancellation\n");
                     running = false; exit_status = 1; break;
                 }
@@ -26082,8 +26120,10 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Could not prepare diagnostic password\n");
                     running = false; exit_status = 1; break;
                 }
-                pushed = captive_flow_push_text(password) &&
-                    captive_flow_push_canvas_click(&renderer, 100.0f, 122.0f);
+                pushed = captive_touch_pause_enabled()
+                    ? captive_flow_push_touch_password(&renderer, password, true)
+                    : captive_flow_push_text(password) &&
+                      captive_flow_push_canvas_click(&renderer, 100.0f, 122.0f);
                 if (pushed) captive_flow_check_stage = 167u;
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 167u) {
                 if (captive_password_dialog.result != CAPTIVE_DIALOG_ACCEPTED ||
@@ -27621,14 +27661,22 @@ int main(int argc, char *argv[]) {
                         custom.replay_record ? &replay : NULL, gs.tick);
                 else {
                     uint8_t key = 0u;
-                    if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat)
+                    if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                         key = captive_password_edit_key(event.key.key);
+                        if (!key && captive_touch_pause_enabled()) {
+                            SDL_Keycode k = event.key.key;
+                            if (k >= SDLK_A && k <= SDLK_Z) key = (uint8_t)('A' + k - SDLK_A);
+                            else if ((k >= SDLK_0 && k <= SDLK_9) || k == SDLK_SPACE) key = (uint8_t)k;
+                        }
+                    }
                     else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                              event.button.button == SDL_BUTTON_LEFT) {
                         float x, y;
                         if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y))
-                            key = captive_password_dialog_button_at((int)x, (int)y,
-                                CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                            key = captive_touch_pause_enabled()
+                                ? captive_password_touch_key_at((int)x, (int)y)
+                                : captive_password_dialog_button_at((int)x, (int)y,
+                                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                     }
                     if (key && custom.replay_record)
                         replay_record_input(&replay, gs.tick, CAPTIVE_REPLAY_PASSWORD_KEY, key);

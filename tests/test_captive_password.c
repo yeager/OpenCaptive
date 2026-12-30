@@ -51,6 +51,22 @@ int main(void) {
     assert(captive_password_dialog_button_at(260, 122, 320, 200) == 0);
     assert(captive_password_dialog_button_at(100, 132, 320, 200) == 0);
     assert(captive_password_dialog_button_at(100, 122, 219, 200) == 0);
+    const char touch_keys[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ";
+    for (unsigned i = 0u; i < sizeof(touch_keys) - 1u; ++i) {
+        int x = 10 + (int)(i % 10u) * 30, y = 48 + (int)(i / 10u) * 26;
+        assert(captive_password_touch_key_index(i) == (uint8_t)touch_keys[i]);
+        assert(captive_password_touch_key_at(x, y) == (uint8_t)touch_keys[i]);
+        assert(captive_password_touch_key_at(x + 27, y + 23) == (uint8_t)touch_keys[i]);
+        assert(!captive_password_touch_key_at(x + 28, y));
+        assert(!captive_password_touch_key_at(x, y + 24));
+    }
+    assert(!captive_password_touch_key_index(37));
+    assert(!captive_password_touch_key_at(280, 130));
+    assert(captive_password_touch_key_at(262, 21) == 1);
+    assert(!captive_password_touch_key_at(261, 21));
+    assert(captive_password_touch_key_at(10, 164) == 2);
+    assert(captive_password_touch_key_at(309, 193) == 27);
+    assert(!captive_password_touch_key_at(154, 164));
     CaptivePasswordDialog dialog = {0};
     event = (CaptiveLandingEventState){.position = 99, .records = {42, 99}};
     assert(captive_password_dialog_open(&dialog, &event, &tables, 123));

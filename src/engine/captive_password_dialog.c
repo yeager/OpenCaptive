@@ -1,5 +1,23 @@
 #include "captive_password_dialog.h"
 
+uint8_t captive_password_touch_key_index(unsigned index) {
+    static const char keys[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ";
+    return index < sizeof(keys) - 1u ? (uint8_t)keys[index] : 0u;
+}
+
+uint8_t captive_password_touch_key_at(int x, int y) {
+    if (x >= 262 && x < 310 && y >= 21 && y < 43) return 1u;
+    if (y >= 48 && y < 152 && x >= 10 && x < 310) {
+        if ((x - 10) % 30 >= 28 || (y - 48) % 26 >= 24) return 0u;
+        return captive_password_touch_key_index((unsigned)((y - 48) / 26 * 10 + (x - 10) / 30));
+    }
+    if (y >= 164 && y < 194) {
+        if (x >= 10 && x < 154) return 2u;
+        if (x >= 166 && x < 310) return 27u;
+    }
+    return 0u;
+}
+
 uint8_t captive_password_dialog_button_at(int x, int y, int width, int height) {
     if (width < 220 || height < 90) return 0u;
     int left = (width - 220) / 2, top = (height - 76) / 2;

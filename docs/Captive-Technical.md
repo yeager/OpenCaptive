@@ -69,6 +69,9 @@ the physical chip interaction or the complete initial droid roster.
 The name editor accepts the printable characters in CAPPO's input mapping,
 including `=`, `.` and `/`. The local comparison also checks that mapping.
 Touch controls expose the same characters and a separate delete button.
+The landing password dialog also provides a touch keyboard with confirmation,
+deletion and cancellation. The native SDL flow check exercises password entry
+and cancellation through touch clicks.
 
 A local Mission 0001 runtime snapshot now has a second, explicitly weaker import
 path. CAPPO's generic active-map region and player-position bytes were in the

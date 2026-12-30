@@ -28,4 +28,7 @@ CaptivePasswordDialogResult captive_password_dialog_key(CaptivePasswordDialog *d
     uint8_t key, uint16_t current_width);
 /* Return the edit key for a visible dialog button, or zero outside it. */
 uint8_t captive_password_dialog_button_at(int x, int y, int width, int height);
+/* Touch keyboard keys use the same edit codes as the dialog. */
+uint8_t captive_password_touch_key_at(int x, int y);
+uint8_t captive_password_touch_key_index(unsigned index);
 #endif
