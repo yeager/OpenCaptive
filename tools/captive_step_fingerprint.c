@@ -4,6 +4,7 @@
 #include "captive_dos_map_load.h"
 #include "captive_dungeon_runtime.h"
 #include "captive_direction.h"
+#include "captive_data.h"
 #include "game_state.h"
 #include "captive_navigation.h"
 #include "captive_spawn_dispatch.h"
@@ -23,6 +24,21 @@ static void power_movement_probe(GameState *gs) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--character-names")) {
+        char name[64];
+        while (fgets(name, sizeof(name), stdin)) {
+            size_t length = strcspn(name, "\r\n");
+            if (length == sizeof(name) - 1u) return 2;
+            name[length] = '\0';
+            Droid droid = {0};
+            if (!captive_droid_initialize_character(&droid, name) ||
+                strcmp(droid.name, name)) return 2;
+            printf("%u %u %u %u %u\n", droid.character_values[0],
+                   droid.character_values[1], droid.character_values[2],
+                   droid.skill_levels[0], droid.skill_levels[1]);
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
     if (argc >= 4 && !strcmp(argv[1], "--snapshot-walk")) {
         char *end = NULL;
         errno = 0;

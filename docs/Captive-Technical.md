@@ -61,6 +61,12 @@ marker against the original step helper. This checks direct terrain outcomes
 with fresh position records, and does not establish record-dependent behavior
 or a complete playable mission. The executable stays on the local machine.
 
+`tools/verify_captive_character_names.py` compares the native character
+initializer with local CAPPO execution for 1,254 names of lengths 1 through 19.
+It checks the stored name, the three generated character values and the two
+initial skill fields across all four name records. This does not authenticate
+the physical chip interaction or the complete initial droid roster.
+
 A local Mission 0001 runtime snapshot now has a second, explicitly weaker import
 path. CAPPO's generic active-map region and player-position bytes were in the
 active segment `0x1663`, while the statically documented GM DGROUP
