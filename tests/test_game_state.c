@@ -5294,6 +5294,16 @@ static void test_captive_map_route(void) {
     gs->captive_runtime.links[3] = 2u;
     assert(captive_map_route_step(gs, visible, route, &first_direction));
     assert(first_direction == DIR_EAST && route[2][3] && route[2][4]);
+    /* A setup target is reached only when the party actually stands there.
+     * The first step through the link lands at (4,2), consuming the link.
+     * Reaching (3,2) then requires stepping back onto the entrance. */
+    gs->captive_gm_cx = 2u;
+    gs->captive_setup_x = 3;
+    gs->captive_setup_y = 2;
+    assert(captive_map_guide_route_avoiding(gs, visible, NULL,
+        CAPTIVE_GUIDE_DESTINATION, route, NULL, NULL, &first_direction));
+    assert(first_direction == DIR_EAST && route[2][3] && route[2][4]);
+    gs->captive_setup_x = 4;
     gs->levels[0].cells[2][3].captive_code = 0x20u;
     memset(gs->captive_runtime.links, 0, sizeof(gs->captive_runtime.links));
     /* A solvable iris belongs in the planned route without opening it in

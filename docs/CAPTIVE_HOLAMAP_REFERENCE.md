@@ -1738,3 +1738,11 @@ or interior walk.
 With `--compare-handoff-original`, the audit records these comparisons in
 `occupied_entry_comparisons` separately from completed handoffs. An occupied
 goal remains a failed walk even when its entry comparison matches.
+
+### Linked steps at setup destinations
+
+The destination guide now follows a linked step to its actual arrival cell.
+A setup or return target on the entrance is reached only if the search can
+subsequently stand there. Explicit map waypoints can still identify a
+passage entrance. The route test covers a link consumed before stepping
+back onto its entrance.

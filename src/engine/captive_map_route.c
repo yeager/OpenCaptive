@@ -359,9 +359,10 @@ static bool map_route_search(const GameState *gs, const bool *visible,
             game_state_captive_step_endpoint(probe, x, y, &ex, &ey);
             int next = ey * MAP_WIDTH + ex;
             if (occupied && occupied[next]) continue;
-            /* A waypoint can be the passage entrance itself. Entering it
-             * relocates the party, so it will never be queued as a position. */
-            if (!passage && !frontier && !approach && y * MAP_WIDTH + x == gy * MAP_WIDTH + gx &&
+            /* An explicitly selected waypoint may name a passage entrance.
+             * A setup or return destination requires the actual party position
+             * to match, so continue searching after a linked step for those. */
+            if (waypoint && !passage && !frontier && !approach && y * MAP_WIDTH + x == gy * MAP_WIDTH + gx &&
                 next != gy * MAP_WIDTH + gx) {
                 terminal_entry_from = (int)head;
                 break;
