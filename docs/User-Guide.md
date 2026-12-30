@@ -242,7 +242,9 @@ use the numeric keypad directions. Hold
 a direction to repeat movement. On the Holomap, tap **PROBE** to select a
 planet probe, **NEXT** to select the next destination or cycle probes, or
 **BACK** to leave the view. Tap the map to drop a selected probe. In orbit, **FIND** centers
-the selected landing point and **NEXT** browses available points.
+the selected landing point, **LAND** starts landing when the route is ready, and
+**NEXT** browses available points. **BACK** returns to the previous view or asks
+for confirmation before leaving a retained dungeon.
 When browsing reaches the final base, zooming keeps that destination in
 focus until you pan manually or select a flight.
 Returning to orbit from the dungeon centers the retained landing point,

@@ -18822,8 +18822,9 @@ static SDL_Keycode captive_touch_navigation_key(GameStateMode mode, bool retaine
     if (y < top || y >= top + height || x < 184.0f || x >= 320.0f)
         return SDLK_UNKNOWN;
     if (mode == STATE_ORBIT) {
-        if (x < 230.0f) return SDLK_L;
-        if (x < 274.0f) return SDLK_TAB;
+        if (x < 218.0f) return SDLK_L;
+        if (x < 252.0f) return SDLK_RETURN;
+        if (x < 286.0f) return SDLK_TAB;
         return SDLK_ESCAPE;
     }
     if (mode == STATE_HOLAMAP) {
@@ -18838,13 +18839,13 @@ static void captive_draw_touch_navigation(uint32_t *fb, GameStateMode mode,
                                           bool retained_orbit) {
     int top = captive_touch_navigation_top(retained_orbit);
     int height = retained_orbit ? 16 : 20;
-    static const char *const orbit_labels[] = {"FIND", "NEXT", "BACK"};
+    static const char *const orbit_labels[] = {"FIND", "LAND", "NEXT", "BACK"};
     static const char *const map_labels[] = {"PROBE", "NEXT", "BACK"};
-    static const int orbit_edges[] = {184, 230, 274, 320};
+    static const int orbit_edges[] = {184, 218, 252, 286, 320};
     static const int map_edges[] = {184, 230, 274, 320};
     const char *const *labels = mode == STATE_ORBIT ? orbit_labels : map_labels;
     const int *edges = mode == STATE_ORBIT ? orbit_edges : map_edges;
-    int count = 3;
+    int count = mode == STATE_ORBIT ? 4 : 3;
     for (int i = 0; i < count; ++i) {
         int width = edges[i + 1] - edges[i];
         draw_rect(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
@@ -18852,7 +18853,8 @@ static void captive_draw_touch_navigation(uint32_t *fb, GameStateMode mode,
         draw_rect(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
                   edges[i] + 1, top + 1, width - 3, height - 2, 0xFF182430u);
         draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
-                         edges[i] + (width - 24) / 2, top + (height - 8) / 2, labels[i],
+                         edges[i] + (width - (int)strlen(labels[i]) * 6) / 2,
+                         top + (height - 8) / 2, labels[i],
                          0xFFFFFFFFu, 1);
     }
 }
@@ -22118,14 +22120,17 @@ int main(int argc, char *argv[]) {
                        gs.mode == STATE_PAUSE) {
                 if (!gs.paused ||
                     captive_touch_navigation_key(STATE_ORBIT, false, 200, 140) != SDLK_L ||
-                    captive_touch_navigation_key(STATE_ORBIT, false, 250, 140) != SDLK_TAB ||
+                    captive_touch_navigation_key(STATE_ORBIT, false, 218, 140) != SDLK_RETURN ||
+                    captive_touch_navigation_key(STATE_ORBIT, false, 252, 140) != SDLK_TAB ||
+                    captive_touch_navigation_key(STATE_ORBIT, false, 286, 140) != SDLK_ESCAPE ||
                     captive_touch_navigation_key(STATE_ORBIT, false, 300, 140) != SDLK_ESCAPE ||
                     captive_touch_navigation_key(STATE_HOLAMAP, false, 200, 140) != SDLK_P ||
                     captive_touch_navigation_key(STATE_HOLAMAP, false, 250, 140) != SDLK_TAB ||
                     captive_touch_navigation_key(STATE_HOLAMAP, false, 300, 140) != SDLK_ESCAPE ||
                     captive_touch_navigation_key(STATE_HOLAMAP, false, 200, 152) != SDLK_UNKNOWN ||
                     captive_touch_navigation_key(STATE_ORBIT, true, 200, 130) != SDLK_L ||
-                    captive_touch_navigation_key(STATE_ORBIT, true, 250, 130) != SDLK_TAB ||
+                    captive_touch_navigation_key(STATE_ORBIT, true, 250, 130) != SDLK_RETURN ||
+                    captive_touch_navigation_key(STATE_ORBIT, true, 252, 130) != SDLK_TAB ||
                     captive_touch_navigation_key(STATE_ORBIT, true, 300, 130) != SDLK_ESCAPE ||
                     captive_touch_navigation_key(STATE_ORBIT, true, 200, 141) != SDLK_UNKNOWN) {
                     running = false; exit_status = 1; break;
@@ -23993,8 +23998,10 @@ int main(int argc, char *argv[]) {
                 for (unsigned i = 0; i < 5u; ++i)
                     keys[count++] = SDLK_W;
                 keys[count++] = SDLK_L;
-                keys[count++] = SDLK_RETURN;
+                if (!captive_touch_pause_enabled()) keys[count++] = SDLK_RETURN;
                 if (pushed) pushed = captive_flow_push_keys(keys, count);
+                if (pushed && captive_touch_pause_enabled())
+                    pushed = captive_flow_push_canvas_click(&renderer, 235.0f, 140.0f);
                 if (pushed) {
                     captive_flow_check_stage = 3u;
                     printf("Flow check: selecting the original LAND-LEV0 point\n");
