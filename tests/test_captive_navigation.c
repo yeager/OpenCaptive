@@ -1054,6 +1054,25 @@ static void test_wheel_zoom_steps(void) {
     assert(captive_navigation_wheel_steps(NULL, 1.0f) == 0);
 }
 
+static void test_navigation_view_validation(void) {
+    for (uint16_t scale = 0u; scale <= 8u; ++scale) {
+        uint16_t limit = (uint16_t)(0x2800u >> scale);
+        assert(captive_navigation_view_valid(scale, CAPPO_NAVIGATION_CURSOR_X,
+                                            CAPPO_NAVIGATION_CURSOR_Y));
+        assert(captive_navigation_view_valid(scale,
+            (uint16_t)(CAPPO_NAVIGATION_CURSOR_X - limit),
+            (uint16_t)(CAPPO_NAVIGATION_CURSOR_Y + limit)));
+        assert(!captive_navigation_view_valid(scale,
+            (uint16_t)(CAPPO_NAVIGATION_CURSOR_X + limit + 1u),
+            CAPPO_NAVIGATION_CURSOR_Y));
+        if (scale) {
+            uint16_t alias = (uint16_t)(CAPPO_NAVIGATION_CURSOR_X + (65536u >> scale));
+            assert(!captive_navigation_view_valid(scale, alias, CAPPO_NAVIGATION_CURSOR_Y));
+        }
+    }
+    assert(!captive_navigation_view_valid(9u, 72u, 56u));
+}
+
 static void test_flight_tick_scheduling(void) {
     /* A saved phase resumes after the remaining time on a new host clock. */
     for (unsigned fraction = 0u; fraction < 74u; ++fraction) {
@@ -1346,6 +1365,7 @@ int main(int argc, char **argv) {
     test_return_clock();
     test_failed_flight_update_preserves_checkpoint();
     test_wheel_zoom_steps();
+    test_navigation_view_validation();
     test_flight_tick_scheduling();
     test_flight_arrival_independent_of_frame_rate();
     test_landing_event_gate();

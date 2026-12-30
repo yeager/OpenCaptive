@@ -11,6 +11,8 @@
 #define CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT 64u
 #define CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT 26u
 #define CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT 150u
+#define CAPPO_NAVIGATION_CURSOR_X 72u
+#define CAPPO_NAVIGATION_CURSOR_Y 56u
 
 /* Format the map cursor in CAPPO's three-digit west/east and north/south
  * units. The coordinates are the raw navigation offsets at the given scale. */
@@ -19,6 +21,8 @@ bool captive_navigation_cursor_label(uint16_t x, uint16_t y, uint16_t scale,
 /* D533 stores the clamped, scale-adjusted cursor back into the view. */
 uint16_t captive_navigation_cursor_normalize(uint16_t cursor, uint16_t center,
                                              uint16_t scale);
+/* A restored view must retain its coordinates after normalization. */
+bool captive_navigation_view_valid(uint16_t scale, uint16_t x, uint16_t y);
 
 static inline bool captive_navigation_symbol_gate_valid(uint8_t mode, uint16_t limit) {
     return (mode == 0u && limit == 0x95u) ||

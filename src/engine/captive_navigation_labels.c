@@ -21,6 +21,12 @@ uint16_t captive_navigation_cursor_normalize(uint16_t cursor, uint16_t center,
     return (uint16_t)(center + relative);
 }
 
+bool captive_navigation_view_valid(uint16_t scale, uint16_t x, uint16_t y) {
+    return scale <= 8u &&
+        captive_navigation_cursor_normalize(x, CAPPO_NAVIGATION_CURSOR_X, scale) == x &&
+        captive_navigation_cursor_normalize(y, CAPPO_NAVIGATION_CURSOR_Y, scale) == y;
+}
+
 static void cursor_axis_label(uint16_t cursor, uint16_t center, uint16_t scale,
                               char positive, char negative, char output[4]) {
     /* D1DD displays the magnitude in units of 64. */

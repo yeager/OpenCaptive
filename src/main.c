@@ -5692,6 +5692,11 @@ static bool captive_check_departure_rejection(const GameState *gs) {
  * endpoint against the restored point table before accepting a save. */
 static bool captive_saved_reveal_valid(const GameState *gs) {
     if (!gs || !gs->captive_saved_reveal.active) return gs != NULL;
+    /* Restoring the view normalizes its offsets. The reveal must have been
+     * launched against that same view, without an aliased DOS word offset. */
+    if (!gs->captive_view_valid ||
+        !captive_navigation_view_valid(gs->captive_view_scale, gs->captive_view_x,
+                                        gs->captive_view_y)) return false;
     if (!captive_navigation_points_valid || gs->mission_seed > UINT16_MAX) return false;
     CaptiveNavigationPointSets points;
     bool generated = gs->captive_navigation_snapshot.valid
@@ -8635,6 +8640,15 @@ static bool captive_check_probe_flight_save(const GameState *gs) {
                 save_game(damaged, actors, puzzles, path) &&
                 !captive_load_game(untouched, actors, puzzles, path) &&
                 memcmp(untouched, gs, sizeof(*gs)) == 0;
+            if (ok) {
+                /* A view that changes when restored cannot own this reveal. */
+                *damaged = *restored;
+                damaged->captive_view_x = damaged->captive_reveal_x = UINT16_MAX;
+                ok = !captive_saved_reveal_valid(damaged) &&
+                    save_game(damaged, actors, puzzles, path) &&
+                    !captive_load_game(untouched, actors, puzzles, path) &&
+                    memcmp(untouched, gs, sizeof(*gs)) == 0;
+            }
             if (ok) {
                 /* A single substep has the right endpoint but cannot be a
                  * saved frame. Exercise rejection through the real loader. */

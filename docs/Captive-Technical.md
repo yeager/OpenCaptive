@@ -4923,3 +4923,10 @@ The route check compares an orbit step with the normal flight update.
 Original frame timing and full VGA composition still need comparison with a
 successful original landing. The dungeon is committed before the
 presentation begins so a failed generation cannot replace the retained dungeon.
+
+### Restoring a probe view
+
+A saved probe animation must use the same normalized map offsets that the
+navigation view restores. The native loader rejects a checkpoint with aliased
+or out-of-bounds offsets before replacing the current session. Tests cover
+the view bounds at every scale and rejection through the native save loader.
