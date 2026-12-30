@@ -3913,6 +3913,19 @@ static bool captive_check_waypoint_obstacle(const GameState *gs) {
         int direction = -1;
         (void)captive_waypoint_hint_step(probe, visible, &direction, NULL);
         ok = direction == DIR_EAST;
+        Droid saved_droids[4];
+        memcpy(saved_droids, probe->droids, sizeof(saved_droids));
+        for (unsigned i = 0; i < 4u; ++i) {
+            probe->droids[i].energy = 0;
+            probe->droids[i].captive_energy_fraction = 0;
+        }
+        direction = -1;
+        (void)captive_waypoint_hint_step(probe, visible, &direction, NULL);
+        ok = ok && direction < 0;
+        memcpy(probe->droids, saved_droids, sizeof(saved_droids));
+        direction = -1;
+        (void)captive_waypoint_hint_step(probe, visible, &direction, NULL);
+        ok = ok && direction == DIR_EAST;
         probe->levels[0].cells[10][11].flags |= 0x80u;
         direction = -1;
         (void)captive_waypoint_hint_step(probe, visible, &direction, NULL);
