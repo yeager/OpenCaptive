@@ -194,9 +194,6 @@ static int check_native_frame(const char *exe_path, const char *opening_path,
     holamap_set_reference_frame(&hm, rgba, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
     holamap_set_navigation_points(&hm, &points);
     holamap_set_eight_point_pattern(&hm, vectors);
-    CaptiveCappoScale5Label label;
-    if (captive_cappo_scale5_label_from_exe(exe, exe_size, &label))
-        holamap_set_scale5_label(&hm, &label);
     static CaptiveCappoNavigationLabels labels;
     if (captive_cappo_navigation_labels_from_exe(exe, exe_size, &labels))
         holamap_set_navigation_labels(&hm, &labels);
@@ -288,6 +285,9 @@ static int check_native_frame(const char *exe_path, const char *opening_path,
                         break;
                     }
                 ++mismatch_colors[expected_index][actual_index];
+                if (getenv("CAPTIVE_NATIVE_STYLE_DIAGNOSTICS") && differences < 32u)
+                    printf("Mismatch (%d,%d) expected=%u actual=%u\n",
+                           x, y, expected_index, actual_index);
                 if (expected_index == 16u && actual_index == 17u) {
                     if (x < white_min_x) white_min_x = x;
                     if (x > white_max_x) white_max_x = x;

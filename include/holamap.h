@@ -39,7 +39,6 @@ typedef struct {
     bool reference_navigation_points_valid;
     CaptiveDosNavigationRelativePoint eight_point_pattern[8];
     bool eight_point_pattern_valid;
-    CaptiveCappoScale5Label scale5_label;
     CaptiveCappoFixedLabel scale4_label;
     const CaptiveCappoNavigationLabels *navigation_labels;
     uint16_t six_point_pattern[CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT];
@@ -117,7 +116,6 @@ void holamap_set_reference_navigation_points(
 void holamap_restore_view(Holamap *hm, uint16_t scale, uint16_t x, uint16_t y,
                           bool symbols_valid, uint8_t symbol_mode,
                           uint16_t symbol_limit);
-void holamap_set_scale5_label(Holamap *hm, const CaptiveCappoScale5Label *label);
 void holamap_set_scale4_label(Holamap *hm, const CaptiveCappoFixedLabel *label);
 /* The authenticated label data must outlive the holomap. */
 void holamap_set_navigation_labels(Holamap *hm,

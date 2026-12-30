@@ -204,13 +204,6 @@ void holamap_set_reference_navigation_points(
     hm->reference_navigation_points_valid = true;
 }
 
-void holamap_set_scale5_label(Holamap *hm, const CaptiveCappoScale5Label *label) {
-    if (!hm || !label || !label->valid || !label->advance_16_16 ||
-        !memchr(label->text, 0, sizeof(label->text)) ||
-        label->palette_index >= PL5_COLORS) return;
-    hm->scale5_label = *label;
-}
-
 void holamap_set_scale4_label(Holamap *hm, const CaptiveCappoFixedLabel *label) {
     if (!hm || !label || !label->valid || !label->advance_16_16 ||
         !memchr(label->text, 0, sizeof(label->text)) ||
@@ -1267,7 +1260,7 @@ static void holamap_render_navigation_grid(const Holamap *hm,
         /* Remove the opening D21E label before composing the current view.
          * At scales 0 through 5 the original omits it entirely. */
         if (hm->navigation.scale != 8u || hm->navigation.x != 72u ||
-            hm->navigation.y != 56u || hm->seed != 0u) {
+            hm->navigation.y != 56u || hm->seed != 0u || hm->discovery_mask != 1u) {
             for (int y = 62; y <= 66; ++y)
                 for (int x = 57; x <= 155; ++x) {
                     size_t at = (size_t)y * (size_t)fb_width + (size_t)x;
@@ -1432,6 +1425,15 @@ bool holamap_render_navigation_points(const Holamap *hm,
         holamap_render_reference_frame(hm->reference_rgba, hm->reference_width,
                                        hm->reference_height, framebuffer,
                                        fb_width, fb_height);
+        /* CAPPO clears the map work window on each redraw. The opening
+         * capture can contain colored remnants of the preceding screen,
+         * which must not survive a zoom or pan. */
+        if (hm->navigation.scale != 8u || hm->navigation.x != 72u ||
+            hm->navigation.y != 56u || hm->seed != 0u || hm->discovery_mask != 1u)
+            for (unsigned y = 0; y < CAPPO_NAVIGATION_WORK_HEIGHT; ++y)
+                for (unsigned x = 0; x < CAPPO_NAVIGATION_WORK_WIDTH; ++x)
+                    framebuffer[(y + CAPPO_NAVIGATION_WORK_TOP) * fb_width +
+                                x + CAPPO_NAVIGATION_WORK_LEFT] = pl5_default_palette[16];
     } else {
         /* Native navigation remains usable without an optional capture. */
         holamap_native_background(hm, framebuffer, fb_width, fb_height);
@@ -1512,9 +1514,9 @@ bool holamap_render_navigation_points(const Holamap *hm,
                     (uint16_t)(current[i].x + hm->eight_point_pattern[vector].dx),
                     (uint16_t)(current[i].y + hm->eight_point_pattern[vector].dy),
                     color);
-            if (hm->scale5_label.valid)
-                holamap_draw_fixed_label(&hm->scale5_label, framebuffer, fb_width, fb_height,
-                                          current[i].x, current[i].y);
+            /* The A pass runs with C442 cleared (CDE4). D3C7 enters
+             * D710 with BX=10, which skips the label in that mode. The
+             * final C442 value in a dump belongs to the later B pass. */
             continue;
         }
         if (scale3) {
@@ -1673,6 +1675,16 @@ bool holamap_render_navigation_points(const Holamap *hm,
         /* The native view keeps CAPPO's cursor at a fixed map position.
          * Leave the center clear so the selected point remains visible. */
         holamap_native_cursor(framebuffer, fb_width);
+    } else if (hm->navigation.scale != 8u || hm->navigation.x != 72u ||
+               hm->navigation.y != 56u || hm->seed != 0u || hm->discovery_mask != 1u) {
+        /* The cursor is a screen overlay, independent of the map transform.
+         * Restore its original colors after composing the work window. */
+        for (int y = 109; y <= 113; ++y)
+            for (int x = 102; x <= 106; ++x) {
+                uint32_t color = holamap_reference_pixel(hm, x, y);
+                if (color == pl5_default_palette[14] || color == pl5_default_palette[31])
+                    framebuffer[y * fb_width + x] = color;
+            }
     }
     return true;
 }

@@ -145,7 +145,6 @@ static CaptiveNavigationPoint captive_navigation_displacements[
     CAPTIVE_NAVIGATION_POINT_B_VARIANT_COUNT];
 static CaptiveDosNavigationRelativePoint captive_navigation_eight_pattern[8];
 static bool captive_navigation_eight_pattern_valid;
-static CaptiveCappoScale5Label captive_scale5_label;
 static CaptiveCappoFixedLabel captive_scale4_label;
 static CaptiveCappoNavigationLabels captive_navigation_labels;
 static uint16_t captive_navigation_six_pattern[
@@ -1384,8 +1383,6 @@ static void captive_holamap_prepare(const GameState *gs) {
     if (captive_navigation_points_valid)
         holamap_set_reference_navigation_points(&captive_holamap,
                                                 &captive_navigation_points);
-    if (captive_scale5_label.valid)
-        holamap_set_scale5_label(&captive_holamap, &captive_scale5_label);
     if (captive_scale4_label.valid)
         holamap_set_scale4_label(&captive_holamap, &captive_scale4_label);
     holamap_set_navigation_labels(&captive_holamap, &captive_navigation_labels);
@@ -1540,7 +1537,6 @@ static void captive_load_navigation_points(const DataVFS *vfs) {
     memset(captive_navigation_displacements, 0,
            sizeof(captive_navigation_displacements));
     captive_navigation_eight_pattern_valid = false;
-    memset(&captive_scale5_label, 0, sizeof(captive_scale5_label));
     memset(&captive_scale4_label, 0, sizeof(captive_scale4_label));
     memset(&captive_navigation_labels, 0, sizeof(captive_navigation_labels));
     captive_navigation_six_pattern_valid = false;
@@ -1610,8 +1606,6 @@ static void captive_load_navigation_points(const DataVFS *vfs) {
         captive_navigation_six_pattern_valid = true;
         captive_navigation_symmetric_patterns_valid = true;
         captive_transit_tables_valid = true;
-        (void)captive_cappo_scale5_label_from_exe(exe, exe_size,
-                                                 &captive_scale5_label);
         (void)captive_cappo_scale4_label_from_exe(exe, exe_size,
                                                  &captive_scale4_label);
         (void)captive_cappo_navigation_labels_from_exe(

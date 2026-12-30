@@ -1185,7 +1185,7 @@ static void test_opening_coordinate_label_is_removed_on_zoom(void) {
     assert(framebuffer[label] == 0xff000000u);
 }
 
-static void test_grid_preserves_static_artwork_on_pan(void) {
+static void test_map_clears_old_pixels_on_pan(void) {
     Holamap hm;
     CaptiveNavigationPointSets points = {0};
     uint8_t *rgba = calloc(DOS_VGA_FRAME_SIZE, 4U);
@@ -1213,7 +1213,8 @@ static void test_grid_preserves_static_artwork_on_pan(void) {
     assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 105U] == pl5_default_palette[20]);
     assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 108U] == 0xFF4488CCU);
     assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 109U] == 0xFF4488CCU);
-    assert(framebuffer[120U * DOS_VGA_FRAME_WIDTH + 129U] == 0xFF990000U);
+    /* The work window is cleared on redraw, including old colored pixels. */
+    assert(framebuffer[120U * DOS_VGA_FRAME_WIDTH + 129U] == pl5_default_palette[16]);
     assert(framebuffer[20U * DOS_VGA_FRAME_WIDTH + 100U] == 0xFF770000U);
     free(framebuffer);
     free(rgba);
@@ -1324,7 +1325,7 @@ static void test_authentic_scale6_point_callbacks(void) {
     free(rgba);
 }
 
-static void test_scale5_label_and_callback_gate(void) {
+static void test_scale5_callback_gate(void) {
     Holamap hm;
     CaptiveNavigationPointSets points = {0};
     CaptiveDosNavigationRelativePoint pattern[8] = {{0}};
@@ -1356,19 +1357,10 @@ static void test_scale5_label_and_callback_gate(void) {
     assert(hm.navigation_symbol_limit == 0x96);
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH,
                    DOS_VGA_FRAME_HEIGHT);
-    /* Missing label data leaves the authenticated symbol available. */
+    /* The A pass uses C442=0 and BX=10, so D710 skips label drawing. */
     assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 105U] != 0xFF4488CCU);
     assert(framebuffer[112U * DOS_VGA_FRAME_WIDTH + 114U] == 0xFF4488CCU);
-    CaptiveCappoScale5Label label = {
-        .text = "ABC", .advance_16_16 = 0x14000u,
-        .offset_x = -3, .offset_y = 2, .palette_index = 8, .valid = true
-    };
-    holamap_set_scale5_label(&hm, &label);
-    holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
-    assert(framebuffer[112U * DOS_VGA_FRAME_WIDTH + 114U] == 0xFF4488CCU);
-    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 109U] == pl5_default_palette[8]);
-    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 110U] == pl5_default_palette[8]);
-    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 111U] == pl5_default_palette[8]);
+    assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 109U] != pl5_default_palette[8]);
     /* Set B uses D34C's single-pixel callback. The nonzero offset in
      * the set-A pattern must not be applied to the set-B point. */
     assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 120U] == 0xFF4488CCU);
@@ -1865,7 +1857,7 @@ int main(int argc, char **argv) {
     test_discovered_markers_follow_simple_point_callbacks();
     test_coordinate_label_follows_pan_and_seed();
     test_opening_coordinate_label_is_removed_on_zoom();
-    test_grid_preserves_static_artwork_on_pan();
+    test_map_clears_old_pixels_on_pan();
     test_center_map_pixel();
     test_drag_pan_lattice();
     test_pan_stops_at_map_boundary();
@@ -1906,7 +1898,7 @@ int main(int argc, char **argv) {
     test_reference_points_are_independent_of_current_seed();
     test_authentic_scale7_points_follow_zoom();
     test_authentic_scale6_point_callbacks();
-    test_scale5_label_and_callback_gate();
+    test_scale5_callback_gate();
     test_authentic_scale3_symbol_and_eight_point_callbacks();
     test_authentic_scale0124_symmetric_callbacks();
     test_scale2_procedural_labels();
