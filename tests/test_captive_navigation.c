@@ -1302,7 +1302,32 @@ static void test_projection_rows(void) {
     assert(rows[0] == 222 && rows[2] == 210 && rows[5] == 227);
 }
 
+static int landing_motion_stream(void) {
+    unsigned state, x, y, tx, ty, ticks;
+    while (scanf("%u %u %u %u %u %u", &state, &x, &y, &tx, &ty, &ticks) == 6) {
+        CaptiveNavigationLandingMotion m;
+        if (!captive_navigation_landing_motion_start(&m, (uint16_t)state,
+            (uint16_t)x, (uint16_t)y, (uint16_t)tx, (uint16_t)ty)) return 1;
+        for (unsigned i = 0; i < ticks; ++i)
+            if (captive_navigation_landing_motion_tick(&m)) break;
+        printf("%u %u %u %u %u %u\n", m.x, m.y, m.step_x, m.step_y,
+               (unsigned)m.remaining, (unsigned)m.state);
+    }
+    return 0;
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--landing-motion") == 0) return landing_motion_stream();
+    CaptiveNavigationLandingMotion motion;
+    assert(!captive_navigation_landing_motion_start(&motion, 2u, 0, 0, 0, 0));
+    assert(captive_navigation_landing_motion_start(&motion, 1u, 10, 20, 12, 21));
+    assert(!captive_navigation_landing_motion_tick(&motion));
+    assert(motion.x == 11u << 16u);
+    assert(!captive_navigation_landing_motion_tick(&motion));
+    assert(captive_navigation_landing_motion_tick(&motion) && motion.state == 2u);
+    assert(!captive_navigation_landing_motion_tick(&motion));
+    assert(captive_navigation_landing_motion_start(&motion, 4u, 0, 0, 0, 0));
+    assert(captive_navigation_landing_motion_tick(&motion) && motion.state == 0u);
     if (argc == 2 && strcmp(argv[1], "--discovery") == 0) return discovery_stream();
     if (argc == 2 && strcmp(argv[1], "--reveal") == 0) return reveal_stream();
     if (argc == 2 && strcmp(argv[1], "--reveal-project") == 0) return reveal_project_stream();

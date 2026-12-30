@@ -76,6 +76,16 @@ bool captive_navigation_reveal_from_view(const CaptiveNavigationReveal *reveal,
     uint16_t target_x, uint16_t target_y, uint16_t scale, uint16_t view_x,
     uint16_t view_y);
 bool captive_navigation_reveal_tick(CaptiveNavigationReveal *reveal);
+/* E1C7/E1ED advance the landing marker once per frame. The two
+ * animated states are 1 (approach) and 4 (final approach). */
+typedef struct {
+    uint32_t x, y, step_x, step_y;
+    uint16_t remaining, state;
+} CaptiveNavigationLandingMotion;
+bool captive_navigation_landing_motion_start(CaptiveNavigationLandingMotion *motion,
+    uint16_t state, uint16_t x, uint16_t y, uint16_t target_x, uint16_t target_y);
+/* Returns true when E1ED changes state 1 to 2 or state 4 to 0. */
+bool captive_navigation_landing_motion_tick(CaptiveNavigationLandingMotion *motion);
 /* CAPPO DCF7 projects the reveal's integer coordinates into map pixels. */
 bool captive_navigation_reveal_project(const CaptiveNavigationReveal *reveal,
     uint8_t scale, uint16_t offset_x, uint16_t offset_y,

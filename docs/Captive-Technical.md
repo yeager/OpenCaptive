@@ -4897,3 +4897,19 @@ The idle-return hint counts a reachable passage command only when its
 transition path passes the same validation used by the input handler.
 A command without available transition tables leaves the pause recovery
 hint active. The native component check covers both cases.
+
+### Landing motion
+
+The native navigation module models CAPPO E1C7/E1ED's fixed-point landing
+motion for states 1 and 4. Each update advances one substep. The completion
+boundary changes state 1 to 2 or state 4 to 0 without advancing the position.
+The local Unicorn comparison exercises both states, zero distance, partial
+steps and word wrapping. Run it with
+
+```sh
+python3 tools/verify_captive_landing_motion.py LOCAL_CAPPO_EXE BUILD/test_captive_navigation
+```
+
+The motion primitive is verified independently. The native LAND command still
+commits the dungeon directly. The original intermediate state dispatch,
+coordinate setup and rendering remain to be integrated and verified.

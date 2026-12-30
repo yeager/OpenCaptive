@@ -128,6 +128,30 @@ bool captive_navigation_reveal_tick(CaptiveNavigationReveal *reveal) {
     return false;
 }
 
+bool captive_navigation_landing_motion_start(CaptiveNavigationLandingMotion *motion,
+    uint16_t state, uint16_t x, uint16_t y, uint16_t target_x, uint16_t target_y) {
+    if (!motion || (state != 1u && state != 4u)) return false;
+    CaptiveNavigationReveal leg;
+    /* E1C7 calls the same DDEF vector routine as E1A1. */
+    captive_navigation_reveal_start(&leg, x, y, target_x, target_y);
+    *motion = (CaptiveNavigationLandingMotion){leg.x, leg.y, leg.step_x,
+        leg.step_y, leg.remaining, state};
+    return true;
+}
+
+bool captive_navigation_landing_motion_tick(CaptiveNavigationLandingMotion *motion) {
+    if (!motion || (motion->state != 1u && motion->state != 4u)) return false;
+    /* E1ED advances one substep per frame, unlike E386's batch of 30. */
+    motion->remaining = (uint16_t)(motion->remaining - 1u);
+    if (motion->remaining & 0x8000u) {
+        motion->state = motion->state == 4u ? 0u : 2u;
+        return true;
+    }
+    motion->x -= motion->step_x;
+    motion->y -= motion->step_y;
+    return false;
+}
+
 static uint16_t captive_reveal_project_axis(uint16_t word, uint8_t scale,
                                              uint16_t offset, uint16_t style) {
     /* SAR on a DOS word, including sign extension and wrapping additions. */
