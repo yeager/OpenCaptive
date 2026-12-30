@@ -1787,3 +1787,10 @@ When a map contains many one-use links, the route search can reach its
 frontier found before the limit. The resulting frontier may be the best
 among explored states only. A regression uses ten self-returning links and
 a setup target beyond the visible map.
+
+For target-directed exploration, the search also computes a lower bound from
+the visible cells bordering unknown space. It stops when a reachable frontier
+meets that bound, preserving breadth-first tie ordering. The bound ignores
+terrain and reveal suppression because a passage or door can change them.
+A regression covers a reachable closest frontier and a blocked closest
+frontier with many one-use links.

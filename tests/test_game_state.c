@@ -5186,6 +5186,11 @@ static void test_captive_frontier_with_many_links(void) {
     int x, y;
     assert(captive_map_exploration_route(gs, visible, route, &x, &y));
     assert(x == 11 && y == 6 && route[6][11]);
+    /* The closest geometric frontier is now a wall. The search must
+     * continue and retain a reachable alternative at the state limit. */
+    gs->levels[0].cells[6][11].type = CELL_WALL;
+    assert(captive_map_exploration_route(gs, visible, route, &x, &y));
+    assert(x == 11 && (y == 5 || y == 7) && route[y][x]);
     free(gs);
 }
 

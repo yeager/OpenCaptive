@@ -200,6 +200,25 @@ static bool map_route_search(const GameState *gs, const bool *visible,
          !(occupied && occupied[gy * MAP_WIDTH + gx])) ||
         (gs->party_x == gx && gs->party_y == gy))) return false;
     if (frontier && (!visible || !target_x || !target_y)) return false;
+    int frontier_lower_bound = INT_MAX;
+    if (frontier == 1u) {
+        /* Any revealed frontier must border an unknown cell. Ignore terrain
+         * here because a link or door may change its reveal code on a branch.
+         * This gives a lower bound even for those changed cells. */
+        for (int y = 0; y < MAP_HEIGHT; ++y)
+            for (int x = 0; x < MAP_WIDTH; ++x) {
+                if (!visible[y * MAP_WIDTH + x]) continue;
+                unsigned indices[5];
+                unsigned count = captive_map_reveal_indices(x, y, 0x20u, indices);
+                for (unsigned i = 0; i < count; ++i) {
+                    if (visible[indices[i]]) continue;
+                    int distance = abs(x - gx) + abs(y - gy);
+                    if (distance < frontier_lower_bound) frontier_lower_bound = distance;
+                    break;
+                }
+            }
+        if (frontier_lower_bound == INT_MAX) return false;
+    }
     GameState *probe = malloc(sizeof(*probe));
     if (!probe) return false;
     *probe = *gs;
@@ -324,7 +343,9 @@ static bool map_route_search(const GameState *gs, const bool *visible,
                 goal = (int)head;
                 /* The queue is breadth-first. For the nearest-frontier mode
                  * the first match already has the shortest known walk. */
-                if (frontier == 2u || distance == 0) break;
+                /* BFS already gives the shortest walk among equally close
+                 * frontiers. No later state can improve this lower bound. */
+                if (frontier == 2u || distance == frontier_lower_bound) break;
             }
         }
         if (passage) {
