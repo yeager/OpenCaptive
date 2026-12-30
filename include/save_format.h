@@ -1,6 +1,9 @@
 #ifndef SAVE_FORMAT_H
 #define SAVE_FORMAT_H
 
+#include <stdbool.h>
+#include <stdint.h>
+
 #define SAVE_MAGIC 0x4F435356u
 #define SAVE_VERSION 18u
 #define SAVE_VERSION_EXTENDED_ACTORS 19u
@@ -18,5 +21,10 @@
 #define SAVE_VERSION_CARRIED_FLOOR_EXTENDED 31u
 #define SAVE_VERSION_CARRIED_BANK 32u
 #define SAVE_VERSION_CARRIED_BANK_EXTENDED 33u
+
+/* All current layouts carry a CRC footer, with or without a preview. */
+static inline bool save_version_has_checksum(uint32_t version) {
+    return version >= SAVE_VERSION && version <= SAVE_VERSION_CARRIED_BANK_EXTENDED;
+}
 
 #endif

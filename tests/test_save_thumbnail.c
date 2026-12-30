@@ -1,6 +1,7 @@
 #include "save_thumbnail.h"
 #include "save_file_sync.h"
 #include "save_checksum.h"
+#include "save_format.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -11,6 +12,40 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
+
+static void write_test_u32(FILE *f, uint32_t value) {
+    unsigned char bytes[4] = {(unsigned char)value, (unsigned char)(value >> 8),
+        (unsigned char)(value >> 16), (unsigned char)(value >> 24)};
+    assert(fwrite(bytes, 1, sizeof(bytes), f) == sizeof(bytes));
+}
+
+static void test_checksum_versions(void) {
+    const char *path = "opencaptive-thumbnail-crc-test.sav";
+    uint32_t pixels[SAVE_THUMB_PIXELS] = {0}, result[SAVE_THUMB_PIXELS];
+    assert(!save_version_has_checksum(SAVE_VERSION - 1u));
+    assert(!save_version_has_checksum(SAVE_VERSION_CARRIED_BANK_EXTENDED + 1u));
+    for (uint32_t version = SAVE_VERSION; version <= SAVE_VERSION_CARRIED_BANK_EXTENDED; ++version) {
+        FILE *f = fopen(path, "w+b");
+        assert(f);
+        write_test_u32(f, SAVE_MAGIC);
+        write_test_u32(f, version);
+        write_test_u32(f, 0x12345678u);
+        assert(fflush(f) == 0);
+        uint32_t crc;
+        assert(save_payload_crc(f, 12, &crc));
+        assert(fseek(f, 0, SEEK_END) == 0);
+        write_test_u32(f, 0x31435243u);
+        write_test_u32(f, crc);
+        assert(fclose(f) == 0);
+        assert(save_game_write_thumbnail(path, pixels, SAVE_THUMB_W, SAVE_THUMB_H));
+        assert(save_read_thumbnail(path, result));
+        f = fopen(path, "r+b");
+        assert(f && fseek(f, 8, SEEK_SET) == 0 && fputc(0, f) == 0 && fclose(f) == 0);
+        assert(!save_read_thumbnail(path, result));
+        assert(!save_game_write_thumbnail(path, pixels, SAVE_THUMB_W, SAVE_THUMB_H));
+        assert(remove(path) == 0);
+    }
+}
 
 static void test_save_payload_crc(void) {
     FILE *stream = tmpfile();
@@ -65,6 +100,7 @@ static void test_replace_after_reader_releases(void) {
 
 int main(void) {
     test_save_payload_crc();
+    test_checksum_versions();
 #ifdef _WIN32
     test_replace_after_reader_releases();
 #endif

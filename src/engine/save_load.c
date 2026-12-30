@@ -22,20 +22,7 @@
 #include <string.h>
 
 static bool current_save_layout(uint32_t version) {
-    return version == SAVE_VERSION || version == SAVE_VERSION_EXTENDED_ACTORS ||
-           version == SAVE_VERSION_COMPONENTS ||
-           version == SAVE_VERSION_COMPONENTS_EXTENDED ||
-           version == SAVE_VERSION_ENERGY_FRACTION ||
-           version == SAVE_VERSION_ENERGY_FRACTION_EXTENDED ||
-           version == SAVE_VERSION_DISABLED_DROIDS ||
-           version == SAVE_VERSION_DISABLED_DROIDS_EXTENDED ||
-           version == SAVE_VERSION_FLOOR_COMPONENTS ||
-           version == SAVE_VERSION_FLOOR_COMPONENTS_EXTENDED ||
-           version == SAVE_VERSION_DROP_MARKS ||
-           version == SAVE_VERSION_DROP_MARKS_EXTENDED ||
-           version == SAVE_VERSION_CARRIED_FLOOR ||
-           version == SAVE_VERSION_CARRIED_FLOOR_EXTENDED ||
-           version == SAVE_VERSION_CARRIED_BANK || version == SAVE_VERSION_CARRIED_BANK_EXTENDED;
+    return save_version_has_checksum(version);
 }
 
 static bool extended_save_layout(uint32_t version) {
