@@ -1769,3 +1769,13 @@ captures did not pass the conservative snapshot signature. Those captures
 remain unverified, and this probe does not establish a complete dungeon
 walk or return route. The landed scan and mouse probes now use the live
 snapshot decoder for reporting.
+
+The local DOSBox-X route verifier can compare a forward/backward walk with
+the native movement engine. Set `CAPPO_COMPARE_LANDED_WALK=1`,
+`CAPPO_REQUIRE_LANDING=1` and `CAPPO_PROBE_LANDED_SCANS=48,48`.
+The comparison requires a valid start and endpoint snapshot and checks
+position and facing. Intermediate captures may be transient. The native
+probe uses a powered test party and does not compare the full runtime.
+
+For the locally checked first landing, both endpoints reached (23,20)
+from (23,18) after two forward scans. This verifies that sequence only.

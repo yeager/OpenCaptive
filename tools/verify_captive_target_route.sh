@@ -44,6 +44,16 @@ gm_exec_offset=${CAPPO_GM_EXEC_OFFSET:-CA36}
 gm_exec_cs=${CAPPO_GM_EXEC_CS:-0824}
 keep_failed_temp=${CAPPO_KEEP_FAILED_TEMP:-0}
 require_landing=${CAPPO_REQUIRE_LANDING:-0}
+case "${CAPPO_COMPARE_LANDED_WALK:-0}" in
+    0) ;;
+    1)
+        if [ "$require_landing" != 1 ] || [ -z "${CAPPO_PROBE_LANDED_SCANS:-}" ]; then
+            echo "CAPPO_COMPARE_LANDED_WALK requires CAPPO_REQUIRE_LANDING=1 and landed scans" >&2
+            exit 2
+        fi
+        ;;
+    *) echo "CAPPO_COMPARE_LANDED_WALK must be 0 or 1" >&2; exit 2 ;;
+esac
 case "$require_landing" in
     0|1) ;;
     *) echo "CAPPO_REQUIRE_LANDING must be 0 or 1" >&2; exit 2 ;;
@@ -2091,8 +2101,15 @@ PY
             fi
             if [ -n "${CAPPO_PROBE_LANDED_SCANS:-}" ]; then
                 if [ "$landed_runtime" -ne 1 ]; then
+                    if [ "${CAPPO_COMPARE_LANDED_WALK:-0}" = 1 ]; then
+                        echo "Cannot compare a walk without an authenticated handoff" >&2
+                        exit 1
+                    fi
                     echo "Skipping dungeon movement scans because the authenticated GM handoff is absent"
                 else
+                    if [ "${CAPPO_COMPARE_LANDED_WALK:-0}" = 1 ]; then
+                        copy_runtime_dump "$tmp_dir/walk-start.BIN"
+                    fi
                     old_ifs=$IFS
                     IFS=,
                     set -f
@@ -2117,6 +2134,12 @@ PY
                             echo "After scan $scan: no CAPPO dungeon map decoded"
                         fi
                     done
+                    if [ "${CAPPO_COMPARE_LANDED_WALK:-0}" = 1 ]; then
+                        python3 tools/verify_captive_landed_walk.py \
+                            "$tmp_dir/walk-start.BIN" "$tmp_dir/out/MEMDUMP.BIN" \
+                            "$navigation_ds" "$build_dir/captive_map_dump" \
+                            "$build_dir/captive_step_fingerprint" "$CAPPO_PROBE_LANDED_SCANS"
+                    fi
                 fi
             fi
             if [ -n "${CAPPO_PROBE_LANDED_MOUSE:-}" ]; then

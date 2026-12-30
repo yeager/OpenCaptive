@@ -500,6 +500,8 @@ endforeach()
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
+    add_test(NAME captive_landed_walk
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_captive_landed_walk.py)
     add_test(NAME captive_snapshot_dump
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_captive_snapshot_dump.py
                 $<TARGET_FILE:captive_map_dump>)

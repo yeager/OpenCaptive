@@ -23,6 +23,56 @@ static void power_movement_probe(GameState *gs) {
 }
 
 int main(int argc, char **argv) {
+    if (argc >= 4 && !strcmp(argv[1], "--snapshot-walk")) {
+        char *end = NULL;
+        errno = 0;
+        unsigned long segment = strtoul(argv[3], &end, 16);
+        if (errno || !end || end == argv[3] || *end || segment > UINT16_MAX)
+            return 2;
+        FILE *file = fopen(argv[2], "rb");
+        uint8_t *memory = malloc(0x100000u);
+        GameState *gs = calloc(1u, sizeof(*gs));
+        if (!file || !memory || !gs) {
+            if (file) fclose(file);
+            free(memory); free(gs);
+            return 1;
+        }
+        bool read_ok = fread(memory, 1, 0x100000u, file) == 0x100000u &&
+                       fgetc(file) == EOF && !ferror(file);
+        fclose(file);
+        game_state_init(gs, GAME_CAPTIVE, 1);
+        bool imported = read_ok && game_state_new_captive_dos_snapshot(
+            gs, memory, 0x100000u, (uint16_t)segment);
+        free(memory);
+        if (!imported) { free(gs); return 1; }
+        /* Movement classification depends on the GM selector and source
+         * records. Do not compare a map whose provenance could not be rebuilt. */
+        if (gs->levels[0].cells[gs->party_y][gs->party_x].gm_source_type == UINT16_MAX) {
+            free(gs);
+            return 1;
+        }
+        /* The standalone DOS importer deliberately has no native scheduler.
+         * Exercise the live movement gate and marker lifecycle in this probe. */
+        gs->captive_runtime_active = 1u;
+        gs->captive_runtime.party_marker_underlay = false;
+        power_movement_probe(gs);
+        static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+        printf("start %d %d %u\n", gs->party_x, gs->party_y,
+               captive_raw_direction(gs->party_dir));
+        for (int i = 4; i < argc; ++i) {
+            if (strcmp(argv[i], "48") && strcmp(argv[i], "50")) {
+                free(gs);
+                return 2;
+            }
+            unsigned direction = ((unsigned)gs->party_dir +
+                                  (!strcmp(argv[i], "50") ? 2u : 0u)) % 4u;
+            bool moved = game_state_move_party(gs, dx[direction], dy[direction]);
+            printf("%s %u %d %d %u\n", argv[i], (unsigned)moved,
+                   gs->party_x, gs->party_y, captive_raw_direction(gs->party_dir));
+        }
+        free(gs);
+        return 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--passage-probe")) {
         unsigned source, target, direction, mode, matched, state;
         static const int dx[] = {0, -1, 0, 1}, dy[] = {-1, 0, 1, 0};
