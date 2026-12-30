@@ -1707,3 +1707,9 @@ and 2 passed all ten marked routes. Seed 0 passed seven and reached a sealed
 interior after the bounded wait on routes 68, 108 and 136. Seed 7 passed nine
 and reached that boundary on route 138. These four routes remain forward
 walk gaps. Pause recovery does not establish a successful interior walk.
+
+Setup and interior results are recorded independently. A verified setup
+handoff remains visible in `live_setup` even when the subsequent interior
+walk fails. The overall route still fails in that case. Point 68 with seed 0
+also matched the original handoff and the four checked entry steps. Its
+bounded wait did not expose a passage from the generated entry position.

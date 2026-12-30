@@ -10549,6 +10549,9 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
             }
         }
     }
+    /* Preserve the setup result independently of subsequent interior checks.
+     * A sealed generated interior must not erase a verified walking handoff. */
+    bool setup_ok = ok;
     /* Check the dungeon before the abandonment check changes its mode. */
     bool return_ok = true;
     bool check_interior = live_walk && getenv("OPEN_CAPTIVE_VERIFY_INTERIOR_WALK");
@@ -10739,16 +10742,16 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         if (ok) printf("First-base dungeon abandonment verified\n");
     }
     printf("Native point %u setup walk: %s (%u steps, %u openings)\n",
-           gs->captive_route_index, ok ? "handoff passed" : "replay failed", steps, opened);
-    if (live_walk && ok)
+           gs->captive_route_index, setup_ok ? "handoff passed" : "replay failed", steps, opened);
+    if (live_walk && setup_ok)
         printf("Native point %u live setup walk verified (%u ticks, %u replans)\n",
                gs->captive_route_index, live_ticks, replans);
-    if (live_walk && ok && retreats)
+    if (live_walk && setup_ok && retreats)
         printf("Native point %u setup retreats verified (%u)\n", gs->captive_route_index, retreats);
-    if (every_step_save && ok && step_saves == steps)
+    if (every_step_save && setup_ok && step_saves == steps)
         printf("Native point %u step saves verified (%u steps)\n",
                gs->captive_route_index, step_saves);
-    if (every_step_save && ok && iris_corner_saves == iris_openings * 4u)
+    if (every_step_save && setup_ok && iris_corner_saves == iris_openings * 4u)
         printf("Native point %u iris corner saves verified (%u openings, %u saves)\n",
                gs->captive_route_index, iris_openings, iris_corner_saves);
     creatures = *saved_actors;

@@ -89,6 +89,25 @@ class LandingAuditTests(unittest.TestCase):
             self.assertEqual(json.loads(output.getvalue())['seeds'][0]['outcomes'],
                              {expected: [7]})
 
+    def test_verified_setup_does_not_hide_sealed_interior(self):
+        evidence = ('Native point 7 setup walk: handoff passed (23 steps, 1 openings)\n'
+                    'Native point 7 live setup walk verified (40 ticks, 0 replans)\n'
+                    'Native point 7 interior handoff verified\n'
+                    'Native point 7 walking checkpoint verified\n'
+                    'Native point 7 sealed wait: ticks=4096 passage=0 moved=0 result=0\n'
+                    'Native point 7 interior walk failed\n'
+                    'Native point 7 route audit: setup walk failed\n')
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',
+                '--check-setup', '--check-interior', '--json']), \
+             patch('subprocess.run', return_value=subprocess.CompletedProcess([], 1, evidence)), \
+             contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        report = json.loads(output.getvalue())['seeds'][0]
+        self.assertEqual(report['live_setup'], [7])
+        self.assertEqual(report['live_interior'], [])
+        self.assertEqual(report['outcomes'], {'live interior sealed after bounded wait': [7]})
+
     def test_sealed_entry_requires_wait_save(self):
         lines = [
             'Native point 7 save/load round trip passed',
