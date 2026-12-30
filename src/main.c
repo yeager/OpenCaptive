@@ -8586,10 +8586,6 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
         : game_state_new_captive_mission_at_landing(candidate, gs->mission,
             handoff.ax, handoff.bx, handoff.cx, handoff.dx);
     if (prepared) {
-        /* LAND replaces the previous dungeon even when it was retained in
-         * orbit. Its pending step must not throttle the new landing. */
-        candidate->move_cooldown = 0u;
-        candidate->captive_move_fraction = 0u;
         candidate->captive_route_index = landing_index;
         prepared = captive_capture_navigation_map(gs, &captive_holamap,
                                                    &candidate->captive_navigation_snapshot);

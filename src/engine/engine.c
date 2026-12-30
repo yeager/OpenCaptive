@@ -278,6 +278,10 @@ static bool new_captive_mission_with_gm(
      * navigation and pause views belong to the previous map. */
     gs->map_overlay = false;
     gs->paused = false;
+    /* A generated map starts a new movement session. The previous map's
+     * pending input repeat must not delay the first step in this one. */
+    gs->move_cooldown = 0u;
+    gs->captive_move_fraction = 0u;
     /* The verified CAPPO landing checkpoints face south. */
     gs->party_dir = DIR_SOUTH;
     gs->mode = STATE_GAME;

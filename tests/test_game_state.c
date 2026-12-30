@@ -4656,14 +4656,18 @@ static void test_captive_new_dungeon_view(void) {
         gs->map_overlay = true;
         gs->paused = true;
         gs->mode = STATE_PAUSE;
+        gs->move_cooldown = 7u;
+        gs->captive_move_fraction = 820u;
         /* A rejected handoff must leave the current view intact. */
         assert(!game_state_new_captive_mission_with_gm_params(gs, 0, 0, 0, 2, 0));
         assert(gs->map_overlay && gs->paused && gs->mode == STATE_PAUSE);
+        assert(gs->move_cooldown == 7u && gs->captive_move_fraction == 820u);
         bool ready = landing
             ? game_state_new_captive_mission_at_landing(gs, 1, 0, 0, 2, 0)
             : game_state_new_captive_mission_with_gm_params(gs, 1, 0, 0, 2, 0);
         assert(ready);
         assert(!gs->map_overlay && !gs->paused && gs->mode == STATE_GAME);
+        assert(!gs->move_cooldown && !gs->captive_move_fraction);
     }
     free(gs);
 }
@@ -4745,7 +4749,10 @@ static void test_captive_setup_transition(void) {
     assert(game_state_relocate_party(&gs, gs.captive_setup_x, gs.captive_setup_y));
     assert(game_state_captive_setup_pending(&gs));
     gs.party_dir = DIR_WEST;
+    gs.move_cooldown = 7u;
+    gs.captive_move_fraction = 820u;
     assert(game_state_captive_advance_setup(&gs));
+    assert(!gs.move_cooldown && !gs.captive_move_fraction);
     assert(gs.party_dir == DIR_SOUTH);
     assert(gs.captive_gm_cx == 0u && gs.captive_route_index == 1u &&
            gs.droids[0].energy == 123 && gs.party_y == 0);

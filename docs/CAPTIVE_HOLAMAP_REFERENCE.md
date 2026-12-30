@@ -1752,6 +1752,10 @@ actor position. A linked step can clear its arrival marker, while a marked
 entrance still blocks entry. The route test compares the linked arrival with
 the live movement handler.
 
+Successful native map generation clears the previous map's movement
+cooldown and fractional repeat time. This also applies to the setup
+handoff. Rejected generation leaves the previous state intact.
+
 ### Observing movement after landing
 
 `captive_map_dump --dungeon-snapshot-at DUMP DS` reports the player and
