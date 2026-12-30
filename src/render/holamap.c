@@ -106,9 +106,8 @@ bool holamap_center_map_pixel(Holamap *hm, int canvas_x, int canvas_y) {
         !holamap_contains_map_pixel(canvas_x, canvas_y)) return false;
     int dx = (int)CAPPO_NAVIGATION_CURSOR_X - (canvas_x - CAPPO_NAVIGATION_WORK_LEFT);
     int dy = (int)CAPPO_NAVIGATION_CURSOR_Y - (canvas_y - CAPPO_NAVIGATION_WORK_TOP);
-    /* Round to the nearest keyboard step, with ties away from zero. */
-    dx = ((dx + (dx < 0 ? -2 : 2)) / 4) * 4;
-    dy = ((dy + (dy < 0 ? -2 : 2)) / 4) * 4;
+    /* A desktop click can center an individual map pixel. Keyboard and
+     * drag input retain their four-pixel steps. */
     hm->navigation.x = holamap_offset_cursor(hm->navigation.x,
         CAPPO_NAVIGATION_CURSOR_X, hm->navigation.scale, dx);
     hm->navigation.y = holamap_offset_cursor(hm->navigation.y,

@@ -163,7 +163,7 @@ static void test_center_map_pixel(void) {
     assert(hm.navigation.x == 61u && hm.navigation.y == 65u);
     assert(hm.flight_target_index == UINT16_MAX);
     assert(holamap_center_map_pixel(&hm, 106, 111));
-    assert(hm.navigation.x == 57u && hm.navigation.y == 65u);
+    assert(hm.navigation.x == 59u && hm.navigation.y == 65u);
     hm.navigation.scale = 9u;
     assert(!holamap_center_map_pixel(&hm, 104, 111));
 }
@@ -578,10 +578,24 @@ static void test_focus_landing_at_pan_lattice_boundary(void) {
         .marker_x = 6, .marker_y = 6, .type = 1
     };
     holamap_set_navigation_points(&hm, &points);
+    Holamap manual = hm;
     /* The valid landing residuals lie between the current pan lattice
      * positions. Focusing must still reach a position accepted by CAPPO. */
     assert(holamap_focus_landing_route(&hm, 1u));
     assert(holamap_landing_point_under_cursor(&hm, 1u));
+    /* The focused position must also be reachable with ordinary clicks. */
+    for (unsigned i = 0u; i < 1024u; ++i) {
+        int dx = (int16_t)(hm.navigation.x - manual.navigation.x);
+        int dy = (int16_t)(hm.navigation.y - manual.navigation.y);
+        if (!dx && !dy) break;
+        if (dx > 20) dx = 20;
+        if (dx < -20) dx = -20;
+        if (dy > 20) dy = 20;
+        if (dy < -20) dy = -20;
+        assert(holamap_center_map_pixel(&manual, 104 - dx, 111 - dy));
+    }
+    assert(manual.navigation.x == hm.navigation.x && manual.navigation.y == hm.navigation.y);
+    assert(holamap_landing_point_under_cursor(&manual, 1u));
 }
 
 static void test_reserved_focus_preserves_pan_lattice(void) {

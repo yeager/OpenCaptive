@@ -1127,7 +1127,9 @@ Landing focus first tries the current keyboard pan lattice. If that lattice
 misses the valid landing window, it can use a finer position available
 through mouse centering. The selected position must still pass the same
 CAPPO landing lookup and residual checks. A synthetic regression covers a
-window between keyboard lattice positions.
+window between keyboard lattice positions. Desktop clicks center individual
+map pixels, so the position can also be reached through repeated clicks.
+Keyboard and drag panning retain four-pixel steps.
 
 ### Return reentry continuation
 
@@ -1707,6 +1709,12 @@ and 2 passed all ten marked routes. Seed 0 passed seven and reached a sealed
 interior after the bounded wait on routes 68, 108 and 136. Seed 7 passed nine
 and reached that boundary on route 138. These four routes remain forward
 walk gaps. Pause recovery does not establish a successful interior walk.
+
+For all four blocked routes, the setup handoff and four entry steps match
+the local original execution. The static map comparison also found zero
+movement differences across 8,000 directions per route. Each entry is fully
+blocked, and its static return edge is the entry itself. These checks do
+not establish a walk into the interior.
 
 Setup and interior results are recorded independently. A verified setup
 handoff remains visible in `live_setup` even when the subsequent interior
