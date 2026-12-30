@@ -1048,6 +1048,7 @@ static bool captive_flow_push_canvas_click(const OpenCaptiveRenderer *renderer,
 
 /* Drive the visible touch keyboard through the SDL pointer path. */
 static bool captive_flow_push_touch_name_key(const OpenCaptiveRenderer *renderer, int key) {
+    if (key == 0x08) return captive_flow_push_canvas_click(renderer, 285.5f, 32.5f);
     for (int y = 48; y < 152; y += 26)
         for (int x = 10; x < 310; x += 30)
             if (droid_ui_touch_name_key_at(x + 1, y + 1) == key)

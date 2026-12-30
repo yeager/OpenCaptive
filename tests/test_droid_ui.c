@@ -267,15 +267,19 @@ static void test_captive_chip_drop_on_head(void) {
 }
 
 static void test_touch_name_keyboard(void) {
-    const char keys[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -";
-    for (int i = 0; i < 39; ++i) {
+    const char keys[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 =./";
+    for (int i = 0; i < 40; ++i) {
         int x = 10 + (i % 10) * 30, y = 48 + (i / 10) * 26;
-        assert(droid_ui_touch_name_key_at(x, y) == (i == 38 ? 8 : keys[i]));
-        assert(droid_ui_touch_name_key_at(x + 27, y + 23) == (i == 38 ? 8 : keys[i]));
+        assert(droid_ui_touch_name_key_at(x, y) == keys[i]);
+        assert(droid_ui_touch_name_key_at(x + 27, y + 23) == keys[i]);
         assert(!droid_ui_touch_name_key_at(x + 28, y));
         assert(!droid_ui_touch_name_key_at(x, y + 24));
     }
-    assert(!droid_ui_touch_name_key_at(280, 130));
+    assert(!droid_ui_touch_name_key_at(308, 130));
+    assert(droid_ui_touch_name_key_at(262, 21) == 8);
+    assert(droid_ui_touch_name_key_at(309, 42) == 8);
+    assert(!droid_ui_touch_name_key_at(261, 21));
+    assert(!droid_ui_touch_name_key_at(310, 21));
     assert(!droid_ui_touch_name_key_at(9, 48));
     assert(droid_ui_touch_name_key_at(10, 164) == 13);
     assert(droid_ui_touch_name_key_at(166, 164) == 27);
@@ -308,6 +312,11 @@ static void test_captive_name_dialog_buttons(void) {
     assert(ui.entering_name);
     assert(!droid_ui_name_click(&ui, &gs, 105, 122)); /* Empty name. */
     assert(droid_ui_name_key(&ui, &gs, 'a'));
+    assert(droid_ui_name_key(&ui, &gs, '='));
+    assert(droid_ui_name_key(&ui, &gs, '.'));
+    assert(droid_ui_name_key(&ui, &gs, '/'));
+    assert(!droid_ui_name_key(&ui, &gs, '-'));
+    for (int i = 0; i < 3; ++i) assert(droid_ui_name_key(&ui, &gs, 8));
     assert(!droid_ui_name_click(&ui, &gs, 155, 122)); /* Gap. */
     assert(!droid_ui_name_click(&ui, &gs, 105, 133));
     assert(droid_ui_name_click(&ui, &gs, 210, 122));

@@ -23,7 +23,15 @@ def main():
     if image[0xb60b:0xb610] != bytes.fromhex("8b0e54ae49"):
         raise ValueError("Unexpected CAPPO character initializer")
     rng = random.Random(0xb60b)
-    alphabet = string.ascii_uppercase + string.digits + " -"
+    alphabet = string.ascii_uppercase + string.digits + " =./"
+    # B52C translates BIOS scan codes through these two parallel tables.
+    base = 0xe3f0
+    scans = image[base + 0xbec0:base + 0xbf00]
+    count = scans.index(0xff)
+    mapped = image[base + 0xbe8c:base + 0xbe8c + count]
+    printable = {chr(c) for c in mapped if 32 <= c < 127}
+    if printable != set(alphabet):
+        raise ValueError("Unexpected CAPPO character input alphabet")
     names = list(alphabet) + ["".join(rng.choice(alphabet) for _ in range(n))
                                for n in range(1, 20) for _ in range(64)]
     native = subprocess.check_output([str(args.helper.resolve()), "--character-names"],

@@ -66,6 +66,9 @@ initializer with local CAPPO execution for 1,254 names of lengths 1 through 19.
 It checks the stored name, the three generated character values and the two
 initial skill fields across all four name records. This does not authenticate
 the physical chip interaction or the complete initial droid roster.
+The name editor accepts the printable characters in CAPPO's input mapping,
+including `=`, `.` and `/`. The local comparison also checks that mapping.
+Touch controls expose the same characters and a separate delete button.
 
 A local Mission 0001 runtime snapshot now has a second, explicitly weaker import
 path. CAPPO's generic active-map region and player-position bytes were in the

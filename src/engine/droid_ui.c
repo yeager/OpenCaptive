@@ -599,15 +599,16 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
 }
 
 /* Touch-only name entry. Each cell has a gap so adjacent keys do not overlap. */
-static const char touch_name_keys[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -";
+static const char touch_name_keys[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 =./";
 
 int droid_ui_touch_name_key_at(int x, int y) {
+    /* Keep deletion available above the character grid. */
+    if (x >= 262 && x < 310 && y >= 21 && y < 43) return 0x08;
     if (y >= 48 && y < 152 && x >= 10 && x < 310) {
         int col = (x - 10) / 30, row = (y - 48) / 26;
         if ((x - 10) % 30 >= 28 || (y - 48) % 26 >= 24) return 0;
         int index = row * 10 + col;
         if (index < (int)sizeof(touch_name_keys) - 1) return touch_name_keys[index];
-        if (index == (int)sizeof(touch_name_keys) - 1) return 0x08;
         return 0;
     }
     if (y >= 164 && y < 194) {
@@ -625,12 +626,13 @@ void droid_ui_render_touch_name(const DroidUIState *ui, uint32_t *pixels, int wi
     char entry[DROID_NAME_CAPACITY + 1];
     snprintf(entry, sizeof(entry), "%s_", ui->name_entry);
     draw_txt(pixels, width, height, 16, 28, entry, 0xFFFFFFFF);
-    for (int i = 0; i < 39; ++i) {
+    fill(pixels, width, height, 262, 21, 48, 22, 0xFF222266);
+    draw_txt(pixels, width, height, 272, 28, "DEL", 0xFFFFFFFF);
+    for (int i = 0; i < 40; ++i) {
         int x = 10 + (i % 10) * 30, y = 48 + (i / 10) * 26;
         fill(pixels, width, height, x, y, 28, 24, 0xFF222266);
         char label[5] = {0};
         if (i == 36) snprintf(label, sizeof(label), "SP");
-        else if (i == 38) snprintf(label, sizeof(label), "DEL");
         else if (i < (int)sizeof(touch_name_keys) - 1) label[0] = touch_name_keys[i];
         draw_txt(pixels, width, height, x + 5, y + 8, label, 0xFFFFFFFF);
     }
@@ -673,7 +675,7 @@ bool droid_ui_name_key(DroidUIState *ui, GameState *gs, int key) {
     if (key >= 'a' && key <= 'z') key = key - 'a' + 'A';
     if (length < DROID_NAME_MAX_LENGTH &&
         ((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9') ||
-         key == ' ' || key == '-')) {
+         key == ' ' || key == '=' || key == '.' || key == '/')) {
         ui->name_entry[length] = (char)key;
         ui->name_entry[length + 1] = '\0';
         return true;
