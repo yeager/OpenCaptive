@@ -282,10 +282,10 @@ def main():
             if not verified:
                 print(f"Native alternate interior and return were not verified for route {route}")
                 return 1
-        for route in (68, 108, 136):
+        for seed, route in ((0, 68), (0, 108), (0, 136), (7, 138)):
             try:
                 result = subprocess.run([str(executable), "--data", str(data),
-                    "--captive-route-index-check", str(route), "--captive-audit-seed", "0"],
+                    "--captive-route-index-check", str(route), "--captive-audit-seed", str(seed)],
                     env=sealed_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                     text=True, timeout=args.timeout + 30, check=False)
                 sealed = f"Native point {route} sealed edge recovery verified" in result.stdout
@@ -296,7 +296,7 @@ def main():
             except subprocess.TimeoutExpired:
                 verified = False
             if not verified:
-                print(f"Sealed landing recovery was not verified for route {route}")
+                print(f"Sealed landing recovery was not verified for seed {seed}, route {route}")
                 return 1
         # Exercise a placement pause and a waypoint that becomes blocked
         # during the live walk. Require saves along both walked paths.

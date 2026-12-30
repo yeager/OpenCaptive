@@ -3873,6 +3873,15 @@ remains the first choice when the return clock is idle. Steps use the
 ordinary input handler, and setup continuation uses the existing Enter action.
 The native guide fixture covers a visible destination and an explored frontier.
 
+### Forward audits across seeds
+
+The full per-step save and interior audit found ten landing markers each
+for seeds 1, 2 and 7. All ten passed for seeds 1 and 2. Seed 7 passed nine
+and reached a sealed interior on route 138 after the bounded wait. The
+pause exit and save recovery for that case are now checked by the local
+flow verifier. A recovered sealed interior does not count as a successful
+interior walk.
+
 ### Waypoint hint refresh
 
 The first-person waypoint hint reuses its route for up to eight simulation

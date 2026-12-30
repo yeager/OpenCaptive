@@ -157,7 +157,9 @@ class FlowEnvironmentTests(unittest.TestCase):
                         f"Native point {route} interior walk verified\n"
                         f"Native point {route} interior step saves verified\n"
                         "Phase-three live return walk verified\n")
-                if route in (68, 108, 136):
+                if route in (68, 108, 136, 138):
+                    if route == 138:
+                        self.assertEqual(command[command.index("--captive-audit-seed") + 1], "7")
                     self.assertEqual(env["OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR"], str(profile))
                     return subprocess.CompletedProcess(command, 0,
                         f"Native point {route} sealed edge recovery verified\n"
