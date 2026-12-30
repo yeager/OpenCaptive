@@ -67,6 +67,10 @@ typedef struct {
     int reference_width, reference_height;
 } Holamap;
 
+/* Copy the navigation buttons from the verified ICONS.PL5 atlas onto a
+ * 320x200 game-screen canvas. The center button belongs to GAMESCRN.PL5. */
+bool holamap_draw_navigation_icons(uint32_t *framebuffer, int width, int height,
+                                    const uint32_t *icons);
 /* Set the optional 320x200 original game-screen shell. The caller retains
  * ownership and must clear it before freeing the atlas. */
 void holamap_set_shell(Holamap *hm, const uint32_t *pixels);

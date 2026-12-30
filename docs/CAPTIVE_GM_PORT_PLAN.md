@@ -1635,6 +1635,14 @@ click handler and verifies movement on a copy before declaring a landing
 isolated. Its save/load and setup checks pass. Pending runtime events remain
 open for seed 22 route 23 and seed 30 route 8.
 
+### Navigation button graphics
+
+Eight 18×18 navigation button rectangles from the verified ICONS.PL5 atlas
+matched all 324 pixels per button in a local CAPPO VGA capture. The native
+renderer copies these rectangles to the navigation control bank. The central
+button remains part of GAMESCRN.PL5. Input still uses the native action mapping,
+whose DOS mouse behavior remains unverified.
+
 ### Navigation shell without reference captures
 
 When no navigation capture is available, the native map uses the verified

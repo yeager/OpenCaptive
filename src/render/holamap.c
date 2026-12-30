@@ -45,6 +45,25 @@ static uint16_t holamap_offset_cursor(uint16_t cursor, uint16_t center,
     return (uint16_t)(center + relative);
 }
 
+bool holamap_draw_navigation_icons(uint32_t *framebuffer, int width, int height,
+                                    const uint32_t *icons) {
+    if (!framebuffer || !icons || width != DOS_VGA_FRAME_WIDTH ||
+        height != DOS_VGA_FRAME_HEIGHT) return false;
+    /* Source rectangles matched against the original CAPPO navigation
+     * screen. Copy complete buttons, including their dark outlines. */
+    static const struct { int dx, dy, sx, sy; } buttons[] = {
+        {193, 65, 161, 19}, {218, 65, 90, 0}, {242, 65, 154, 102},
+        {193, 85, 185, 0},                    {242, 85, 234, 0},
+        {193, 105, 137, 0}, {218, 105, 210, 0}, {242, 105, 258, 0},
+    };
+    for (size_t i = 0; i < sizeof(buttons) / sizeof(buttons[0]); ++i)
+        for (int row = 0; row < 18; ++row)
+            memcpy(framebuffer + (buttons[i].dy + row) * width + buttons[i].dx,
+                   icons + (buttons[i].sy + row) * width + buttons[i].sx,
+                   18u * sizeof(*framebuffer));
+    return true;
+}
+
 void holamap_set_shell(Holamap *hm, const uint32_t *pixels) {
     if (hm) hm->shell_pixels = pixels;
 }

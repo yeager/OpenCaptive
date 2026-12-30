@@ -947,6 +947,28 @@ static void test_authentic_scale8_points_follow_pan(void) {
     free(rgba);
 }
 
+static void test_navigation_icons(void) {
+    static uint32_t icons[320 * 200], frame[320 * 200];
+    for (unsigned i = 0; i < 320u * 200u; ++i) icons[i] = 0xff000000u | i;
+    for (unsigned i = 0; i < 320u * 200u; ++i) frame[i] = 0xffabcdefu;
+    assert(!holamap_draw_navigation_icons(frame, 320, 200, NULL));
+    assert(!holamap_draw_navigation_icons(frame, 319, 200, icons));
+    assert(frame[65 * 320 + 193] == 0xffabcdefu);
+    assert(holamap_draw_navigation_icons(frame, 320, 200, icons));
+    static const int rects[][4] = {
+        {193,65,161,19}, {218,65,90,0}, {242,65,154,102},
+        {193,85,185,0}, {242,85,234,0},
+        {193,105,137,0}, {218,105,210,0}, {242,105,258,0},
+    };
+    for (size_t i = 0; i < sizeof(rects) / sizeof(rects[0]); ++i)
+        for (int y = 0; y < 18; ++y)
+            for (int x = 0; x < 18; ++x)
+                assert(frame[(rects[i][1] + y) * 320 + rects[i][0] + x] ==
+                       icons[(rects[i][3] + y) * 320 + rects[i][2] + x]);
+    assert(frame[85 * 320 + 218] == 0xffabcdefu);
+    assert(frame[0] == 0xffabcdefu);
+}
+
 static void test_navigation_shell(void) {
     static uint32_t shell[DOS_VGA_FRAME_SIZE], frame[DOS_VGA_FRAME_SIZE];
     for (size_t i = 0; i < DOS_VGA_FRAME_SIZE; ++i) shell[i] = 0xff123456u;
@@ -1836,6 +1858,7 @@ int main(int argc, char **argv) {
     test_probe_reveal_overlay();
     if (argc == 2 && strcmp(argv[1], "--lookup") == 0) return lookup_rows();
     if (argc != 1) return 2;
+    test_navigation_icons();
     test_navigation_shell();
     test_navigation_without_reference_frame();
     test_black_opening_points_do_not_disable_pan();

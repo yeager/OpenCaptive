@@ -128,6 +128,7 @@ static GameStateMode shop_return_mode = STATE_GAME;
 static Holamap captive_holamap;
 /* Borrowed from the current texture atlas. */
 static const uint32_t *captive_navigation_shell;
+static const uint32_t *captive_navigation_icons;
 static unsigned captive_map_guide;
 static unsigned captive_map_guide_generation;
 static int captive_waypoint_x = -1, captive_waypoint_y = -1;
@@ -2395,6 +2396,7 @@ static bool reload_captive_assets(TextureAtlas *atlas, const DataVFS *vfs,
                                   uint32_t **hud_bg, uint32_t **shop_bg) {
     holamap_set_shell(&captive_holamap, NULL);
     captive_navigation_shell = NULL;
+    captive_navigation_icons = NULL;
     texture_atlas_free(atlas);
     *hud_bg = NULL;
     *shop_bg = NULL;
@@ -2407,6 +2409,10 @@ static bool reload_captive_assets(TextureAtlas *atlas, const DataVFS *vfs,
         captive_navigation_shell = screen->pixels;
         holamap_set_shell(&captive_holamap, captive_navigation_shell);
     }
+    const Texture *icons = gfx_get(&atlas->gfx, atlas->icon_sheet);
+    if (icons && icons->width == CAPTIVE_ORIGINAL_WIDTH &&
+        icons->height == CAPTIVE_ORIGINAL_HEIGHT)
+        captive_navigation_icons = icons->pixels;
     const Texture *shop1 = gfx_get(&atlas->gfx, atlas->shop1_sheet);
     if (shop1) *shop_bg = shop1->pixels;
     printf("Loaded texture atlas\n");
@@ -17058,8 +17064,8 @@ static void captive_draw_navigation_panel_line(uint32_t *fb, int y, const char *
 static void draw_rect(uint32_t *fb, int pw, int ph,
                       int x, int y, int w, int h, uint32_t color);
 
-/* The native view has no original control-bank bitmap. Keep the visible
- * buttons aligned with the same hit targets used by the input dispatcher. */
+/* Draw the original navigation buttons when the verified atlas is loaded.
+ * The text buttons remain available when the atlas is absent. */
 static void captive_draw_native_navigation_controls(uint32_t *fb, bool orbit, bool land) {
     static const struct {
         int x, y;
@@ -17077,9 +17083,12 @@ static void captive_draw_native_navigation_controls(uint32_t *fb, bool orbit, bo
         {242, 105, CAPTIVE_NAV_ACTION_ZOOM_IN, "3"},
     };
     if (!fb) return;
-    draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
-                     185, 45, _("NAV CONTROLS"), 0xffccccccu, 1);
-    for (size_t i = 0u; i < sizeof(buttons) / sizeof(buttons[0]); ++i) {
+    bool original_icons = holamap_draw_navigation_icons(fb, CAPTIVE_ORIGINAL_WIDTH,
+        CAPTIVE_ORIGINAL_HEIGHT, captive_navigation_icons);
+    if (!original_icons)
+        draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                         185, 45, _("NAV CONTROLS"), 0xffccccccu, 1);
+    for (size_t i = 0u; !original_icons && i < sizeof(buttons) / sizeof(buttons[0]); ++i) {
         bool enabled = (buttons[i].action != CAPTIVE_NAV_ACTION_ORBIT || orbit) &&
                        (buttons[i].action != CAPTIVE_NAV_ACTION_LAND || land);
         uint32_t border = enabled ? 0xff887722u : 0xff404040u;
@@ -17120,6 +17129,28 @@ static void captive_draw_native_navigation_controls(uint32_t *fb, bool orbit, bo
                      183, 150, _("1/3 Zoom 5 Center"), 0xffccccccu, 1);
 }
 
+static bool captive_navigation_controls_pixels(const uint32_t *pixels) {
+    if (!pixels) return false;
+    if (!captive_navigation_icons)
+        return pixels[65 * CAPTIVE_ORIGINAL_WIDTH + 193] == 0xff887722u &&
+               pixels[65 * CAPTIVE_ORIGINAL_WIDTH + 218] == 0xff887722u;
+    static uint32_t expected[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+    if (!holamap_draw_navigation_icons(expected, CAPTIVE_ORIGINAL_WIDTH,
+                                      CAPTIVE_ORIGINAL_HEIGHT, captive_navigation_icons))
+        return false;
+    for (int row = 0; row < 3; ++row)
+        for (int col = 0; col < 3; ++col) {
+            if (row == 1 && col == 1) continue;
+            int x = 193 + col * 25 + (col == 2 ? -1 : 0);
+            int y = 65 + row * 20;
+            for (int dy = 0; dy < 18; ++dy)
+                if (memcmp(pixels + (y + dy) * CAPTIVE_ORIGINAL_WIDTH + x,
+                           expected + (y + dy) * CAPTIVE_ORIGINAL_WIDTH + x,
+                           18u * sizeof(*pixels)) != 0) return false;
+        }
+    return true;
+}
+
 static bool captive_navigation_panel_layout_check(void) {
     static uint32_t pixels[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
     memset(pixels, 0, sizeof(pixels));
@@ -17146,6 +17177,7 @@ static bool captive_navigation_panel_layout_check(void) {
         captive_navigation_disk_button_at(289, 74) != SDLK_UNKNOWN ||
         captive_navigation_disk_button_at(304, 84) != SDLK_UNKNOWN ||
         captive_navigation_disk_button_at(318, 94) != SDLK_UNKNOWN ||
+        !captive_navigation_controls_pixels(pixels) ||
         pixels[65 * CAPTIVE_ORIGINAL_WIDTH + 290] != 0xff887722u ||
         pixels[85 * CAPTIVE_ORIGINAL_WIDTH + 290] != 0xff887722u) return false;
     static const int centers[][2] = {
@@ -17160,7 +17192,8 @@ static bool captive_navigation_panel_layout_check(void) {
     for (size_t i = 0u; i < sizeof(actions) / sizeof(actions[0]); ++i) {
         int x = centers[i][0], y = centers[i][1];
         if (captive_navigation_action_at(x, y) != actions[i] ||
-            pixels[y * CAPTIVE_ORIGINAL_WIDTH + x - 9] != 0xff887722u) return false;
+            (!captive_navigation_icons &&
+             pixels[y * CAPTIVE_ORIGINAL_WIDTH + x - 9] != 0xff887722u)) return false;
     }
     return pixels[104 * CAPTIVE_ORIGINAL_WIDTH + 264] == 0xff887722u &&
            pixels[107 * CAPTIVE_ORIGINAL_WIDTH + 269] == 0xffffff44u;
@@ -21966,9 +21999,8 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 142u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 142u && gs.mode == STATE_HOLAMAP) {
-                if (framebuffer[65 * CAPTIVE_ORIGINAL_WIDTH + 193] != 0xff887722u ||
-                    framebuffer[104 * CAPTIVE_ORIGINAL_WIDTH + 264] != 0xff887722u ||
-                    framebuffer[65 * CAPTIVE_ORIGINAL_WIDTH + 218] != 0xff887722u) {
+                if (!captive_navigation_controls_pixels(framebuffer) ||
+                    framebuffer[104 * CAPTIVE_ORIGINAL_WIDTH + 264] != 0xff887722u) {
                     fprintf(stderr, "Native holomap navigation controls are hidden\n");
                     running = false; exit_status = 1; break;
                 }
