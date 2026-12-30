@@ -725,6 +725,7 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
                                 CreatureList *creatures,
                                 PuzzleList *puzzles, const char **failure);
 static bool captive_request_holamap_orbit(GameState *gs);
+static SDL_Keycode captive_navigation_host_button(float x, float y);
 static bool captive_native_request_land(GameState *gs, Automap *automap_state,
                                         CreatureList *creatures, PuzzleList *puzzles);
 static bool captive_native_begin_land(GameState *gs, Automap *automap_state,
@@ -5616,6 +5617,12 @@ static void captive_cancel_orbit_departure_on_event(const OpenCaptiveRenderer *r
     }
     if (!captive_orbit_departure_confirm_until) return;
     if (event->type == SDL_EVENT_KEY_DOWN && event->key.key == SDLK_ESCAPE) return;
+    if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN && renderer &&
+        event->button.button == SDL_BUTTON_LEFT) {
+        float x, y;
+        if (window_to_canvas(renderer, event->button.x, event->button.y, &x, &y) &&
+            captive_navigation_host_button(x, y) == SDLK_ESCAPE) return;
+    }
     if (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
         event->type == SDL_EVENT_MOUSE_WHEEL || event->type == SDL_EVENT_WINDOW_FOCUS_LOST ||
         event->type == SDL_EVENT_WINDOW_MINIMIZED)
@@ -8128,6 +8135,15 @@ static bool captive_check_generated_probe_destinations(void) {
 /* The selected probe can be dragged from its native hint to the map. */
 static bool captive_probe_handle_at(float x, float y) {
     return x >= 12.0f && x < 308.0f && y >= 174.0f && y < 197.0f;
+}
+
+/* Navigation views share these host controls outside the map work area. */
+static SDL_Keycode captive_navigation_host_button(float x, float y) {
+    if (y < 45.0f || y >= 61.0f || x < 183.0f || x >= 310.0f)
+        return SDLK_UNKNOWN;
+    if (x < 245.0f) return SDLK_ESCAPE;
+    if (x >= 248.0f) return SDLK_H;
+    return SDLK_UNKNOWN;
 }
 
 /* Pointer shortcuts on the desktop holomap, separate from the probe drag area. */
@@ -17378,6 +17394,17 @@ static void captive_draw_native_navigation_controls(uint32_t *fb, bool orbit, bo
         draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
                          buttons[i].x + 6, buttons[i].y + 5, buttons[i].label, ink, 1);
     }
+    /* These host controls provide the same actions as Escape and H. */
+    for (int i = 0; i < 2; ++i) {
+        int x = i ? 248 : 183;
+        int width = 62;
+        draw_rect(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                  x, 45, width, 16, 0xff887722u);
+        draw_rect(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                  x + 1, 46, width - 2, 14, 0xff181818u);
+        draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                         x + 8, 49, i ? _("HELP") : _("BACK"), 0xffffff44u, 1);
+    }
     /* Match the disk shortcut's 24 by 20 canvas hit target. */
     for (int y = 0; y < 20; ++y)
         for (int x = 0; x < 24; ++x)
@@ -22387,8 +22414,14 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native startup accepted a missing runtime module\n");
                     running = false; exit_status = 1; break;
                 }
-                const SDL_Keycode keys[] = {SDLK_H};
-                pushed = captive_flow_push_keys(keys, 1u);
+                if (captive_navigation_host_button(183, 45) != SDLK_ESCAPE ||
+                    captive_navigation_host_button(245, 45) != SDLK_UNKNOWN ||
+                    captive_navigation_host_button(248, 45) != SDLK_H ||
+                    captive_navigation_host_button(310, 45) != SDLK_UNKNOWN ||
+                    captive_navigation_host_button(250, 61) != SDLK_UNKNOWN) {
+                    running = false; exit_status = 1; break;
+                }
+                pushed = captive_flow_push_canvas_click(&renderer, 275.0f, 53.0f);
                 if (pushed) captive_flow_check_stage = 140u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 140u && gs.mode == STATE_HELP) {
@@ -23578,8 +23611,7 @@ int main(int argc, char *argv[]) {
                             captive_holamap.navigation.scale, captive_native_flight.route_index);
                     running = false; exit_status = 1; break;
                 }
-                const SDL_Keycode keys[] = {SDLK_H};
-                pushed = captive_flow_push_keys(keys, 1u);
+                pushed = captive_flow_push_canvas_click(&renderer, 275.0f, 53.0f);
                 if (pushed) captive_flow_check_stage = 213u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 213u && gs.mode == STATE_HELP) {
@@ -26399,6 +26431,27 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "No alternate native destination selected\n");
                     running = false; exit_status = 1; break;
                 }
+                /* BACK must keep the dungeon until confirmed. HELP cancels
+                 * that confirmation without changing the retained route. */
+                pushed = captive_flow_push_canvas_click(&renderer, 210.0f, 53.0f);
+                if (pushed) captive_flow_check_stage = 336u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 336u &&
+                       gs.mode == STATE_ORBIT) {
+                if (!captive_orbit_departure_confirm_until || !gs.num_levels) {
+                    running = false; exit_status = 1; break;
+                }
+                pushed = captive_flow_push_canvas_click(&renderer, 275.0f, 53.0f);
+                if (pushed) captive_flow_check_stage = 337u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 337u &&
+                       gs.mode == STATE_HELP) {
+                if (captive_orbit_departure_confirm_until || help_return_mode != STATE_ORBIT) {
+                    running = false; exit_status = 1; break;
+                }
+                pushed = captive_flow_push_canvas_click(&renderer, 210.0f, 53.0f);
+                if (pushed) captive_flow_check_stage = 338u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 338u &&
+                       gs.mode == STATE_ORBIT) {
+                printf("Native navigation back and help confirmation verified\n");
                 /* Retargeting discards the retained dungeon only after the
                  * second explicit ORBIT confirmation. */
                 const SDL_Keycode keys[] = {SDLK_O, SDLK_O};
@@ -28005,6 +28058,24 @@ int main(int argc, char *argv[]) {
                 if (gs.mode != STATE_GAME)
                     runtime_popup.open = false;
                 continue;
+            }
+
+            if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
+                !gs.paused && !runtime_popup.open && !captive_disk_dialog.open &&
+                !captive_native_reveal.active &&
+                (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT ||
+                 gs.mode == STATE_SPACE_FLIGHT) &&
+                event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                event.button.button == SDL_BUTTON_LEFT) {
+                float x, y;
+                if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y)) {
+                    SDL_Keycode key = captive_navigation_host_button(x, y);
+                    if (key != SDLK_UNKNOWN) {
+                        memset(&event, 0, sizeof(event));
+                        event.type = SDL_EVENT_KEY_DOWN;
+                        event.key.key = key;
+                    }
+                }
             }
 
             /* The native center button is also available on keypad 5.

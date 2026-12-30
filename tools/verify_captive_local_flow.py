@@ -452,6 +452,10 @@ def main():
                     print("Native center-button interaction was not verified")
                     return 1
                 if (name == "native flow" and option == "--captive-flow-check" and
+                        "Native navigation back and help confirmation verified" not in result.stdout):
+                    print("Native navigation back and help confirmation was not verified")
+                    return 1
+                if (name == "native flow" and option == "--captive-flow-check" and
                         "Native dungeon party buttons verified" not in result.stdout):
                     print("Native dungeon party buttons were not verified")
                     return 1
