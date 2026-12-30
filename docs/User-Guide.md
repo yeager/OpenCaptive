@@ -452,7 +452,7 @@ F5 saves the underlying dungeon, including a reveal in progress. F9 loads the
 selected quicksave into its saved view. An unlaunched probe remains in inventory.
 
 In a native dungeon, click the Z button to sleep. Click anywhere or press a key to wake.
-Click one of the four coloured monitors to open its droid panel on desktop. F1–F4 also open the corresponding panel. The droid panel overlays the current dungeon view. The
+Click a coloured control on the right to select a droid. Click one of the four coloured monitors to open its droid panel on desktop. F1–F4 also open the corresponding panel. The droid panel overlays the current dungeon view. The
 panel layout itself still differs from the original CAPPO layout.
 
 To verify both the native flow and saving during flight across a process

@@ -89,6 +89,38 @@ bool holamap_draw_dungeon_control_icons(uint32_t *framebuffer, int width,
                                        sizeof(buttons) / sizeof(buttons[0]));
 }
 
+bool holamap_draw_dungeon_party_controls(uint32_t *framebuffer, int width, int height,
+    const uint32_t *icons, const uint8_t health[4], const uint8_t energy[4],
+    int selected_slot) {
+    if (!framebuffer || !icons || !health || !energy ||
+        width != DOS_VGA_FRAME_WIDTH || height != DOS_VGA_FRAME_HEIGHT) return false;
+    static const int source_x[4] = {65, 113, 89, 137};
+    for (int slot = 0; slot < 4; ++slot) {
+        int dx = 265 + (slot & 1) * 24, dy = 65 + (slot / 2) * 20;
+        for (int y = 0; y < 18; ++y)
+            memcpy(framebuffer + (dy + y) * width + dx,
+                   icons + (19 + y) * width + source_x[slot], 18u * sizeof(*icons));
+        /* The original control uses two recessed, two-tone bars. */
+        const uint8_t lengths[2] = {health[slot], energy[slot]};
+        uint32_t brown = icons[30 * width + 186];
+        for (int bar = 0; bar < 2; ++bar) {
+            int by = dy + 9 + bar * 5;
+            for (int x = 0; x < 16; ++x) {
+                size_t at = (size_t)by * (size_t)width + (size_t)(dx + 1 + x);
+                framebuffer[at - (size_t)width] = 0xff000000u;
+                framebuffer[at] = x < lengths[bar] ? 0xffffffffu : 0xff000000u;
+                framebuffer[at + (size_t)width] = x < lengths[bar] ? brown : 0xff000000u;
+                framebuffer[at + (size_t)width * 2u] = 0xff000000u;
+            }
+        }
+        if (slot == selected_slot)
+            for (int y = 0; y < 4; ++y)
+                memcpy(framebuffer + (dy + y) * width + dx,
+                       icons + (62 + y) * width + 257, 18u * sizeof(*icons));
+    }
+    return true;
+}
+
 void holamap_set_shell(Holamap *hm, const uint32_t *pixels) {
     if (hm) hm->shell_pixels = pixels;
 }

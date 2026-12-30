@@ -1033,6 +1033,18 @@ static void test_navigation_icons(void) {
                        icons[(dungeon[i][3] + y) * 320 + dungeon[i][2] + x]);
     assert(frame[85 * 320 + 217] == 0xffabcdefu);
     assert(frame[105 * 320 + 193] == 0xffabcdefu);
+    const uint8_t health[4] = {16, 8, 0, 3}, energy[4] = {4, 16, 0, 9};
+    assert(!holamap_draw_dungeon_party_controls(frame, 320, 199, icons, health, energy, 0));
+    assert(!holamap_draw_dungeon_party_controls(frame, 320, 200, NULL, health, energy, 0));
+    assert(holamap_draw_dungeon_party_controls(frame, 320, 200, icons, health, energy, 1));
+    assert(frame[65 * 320 + 289] == icons[62 * 320 + 257]);
+    assert(frame[65 * 320 + 265] == icons[19 * 320 + 65]);
+    assert(frame[74 * 320 + 266] == 0xffffffffu);
+    assert(frame[79 * 320 + 269] == 0xffffffffu);
+    assert(frame[79 * 320 + 270] == 0xff000000u);
+    assert(frame[74 * 320 + 290] == 0xffffffffu);
+    assert(frame[74 * 320 + 298] == 0xff000000u);
+    assert(frame[94 * 320 + 266] == 0xff000000u);
 }
 
 static void test_navigation_shell(void) {

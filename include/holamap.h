@@ -73,6 +73,10 @@ bool holamap_draw_navigation_icons(uint32_t *framebuffer, int width, int height,
 /* Copy the dungeon's movement, turn, sleep and utility buttons. */
 bool holamap_draw_dungeon_control_icons(uint32_t *framebuffer, int width,
                                           int height, const uint32_t *icons);
+/* Draw the four coloured party controls. Bar lengths are in pixels, 0 to 16. */
+bool holamap_draw_dungeon_party_controls(uint32_t *framebuffer, int width, int height,
+    const uint32_t *icons, const uint8_t health[4], const uint8_t energy[4],
+    int selected_slot);
 /* Set the optional 320x200 original game-screen shell. The caller retains
  * ownership and must clear it before freeing the atlas. */
 void holamap_set_shell(Holamap *hm, const uint32_t *pixels);

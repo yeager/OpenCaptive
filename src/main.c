@@ -18730,6 +18730,17 @@ static bool captive_touch_map_at(float x, float y) {
 }
 
 /* The four coloured dungeon monitors correspond to party slots. */
+static SDL_Keycode captive_dungeon_party_key(float x, float y) {
+    if (x < 265.0f || x >= 307.0f || y < 65.0f || y >= 103.0f)
+        return SDLK_UNKNOWN;
+    int column = x >= 289.0f ? 1 : 0;
+    int row = y >= 85.0f ? 1 : 0;
+    float dx = x - (float)(265 + column * 24);
+    float dy = y - (float)(65 + row * 20);
+    if (dx >= 18.0f || dy >= 18.0f) return SDLK_UNKNOWN;
+    return (SDL_Keycode)(SDLK_1 + row * 2 + column);
+}
+
 static SDL_Keycode captive_dungeon_monitor_key(float x, float y) {
     if (x < 0.0f || x >= 256.0f || y < 5.0f || y >= 53.0f)
         return SDLK_UNKNOWN;
@@ -20561,9 +20572,30 @@ static void captive_render_dungeon_view(const GameState *gs, const TextureAtlas 
     else memset(pixels, 0, count * sizeof(*pixels));
     const Texture *icons = atlas ? gfx_get(&atlas->gfx, atlas->icon_sheet) : NULL;
     if (icons && icons->width == CAPTIVE_ORIGINAL_WIDTH &&
-        icons->height == CAPTIVE_ORIGINAL_HEIGHT)
+        icons->height == CAPTIVE_ORIGINAL_HEIGHT) {
         holamap_draw_dungeon_control_icons(pixels, CAPTIVE_ORIGINAL_WIDTH,
                                            CAPTIVE_ORIGINAL_HEIGHT, icons->pixels);
+        uint8_t health[4] = {0}, energy[4] = {0};
+        int selected = -1;
+        for (int slot = 0; slot < 4; ++slot) {
+            int record = droid_ui_party_record(gs, slot);
+            if (record < 0) continue;
+            const Droid *d = &gs->droids[record];
+            if (record == gs->selected_droid) selected = slot;
+            /* Starting scalar health is not yet decoded. Show the intact
+             * reference bar until a real health value or disable is known. */
+            if (d->hp_max <= 0 && !d->captive_disabled)
+                health[slot] = 16u;
+            else if (d->hp_max > 0 && d->hp > 0 && !d->captive_disabled)
+                health[slot] = d->hp >= d->hp_max ? 16u :
+                    (uint8_t)((int)d->hp * 16 / d->hp_max);
+            if (d->energy_max > 0 && d->energy > 0)
+                energy[slot] = d->energy >= d->energy_max ? 16u :
+                    (uint8_t)((int64_t)d->energy * 16 / d->energy_max);
+        }
+        holamap_draw_dungeon_party_controls(pixels, CAPTIVE_ORIGINAL_WIDTH,
+            CAPTIVE_ORIGINAL_HEIGHT, icons->pixels, health, energy, selected);
+    }
     int camera_x, camera_y;
     captive_view_display_origin(gs, &camera_x, &camera_y);
     CaptiveViewWindow view;
@@ -21677,6 +21709,8 @@ int main(int argc, char *argv[]) {
     bool captive_flow_center_use_checked = false;
     bool captive_flow_monitor_checked = false;
     bool captive_flow_sleep_icon_checked = false;
+    bool captive_flow_party_button_checked = false;
+    int captive_flow_selected_before = -1;
     static Droid captive_flow_saved_droids[4];
     int captive_flow_saved_selected = 0, captive_flow_item_x = 0, captive_flow_item_y = 0;
     uint8_t captive_flow_saved_item = 0u;
@@ -22003,6 +22037,37 @@ int main(int argc, char *argv[]) {
                 captive_flow_sleep_icon_checked = true;
                 captive_flow_check_stage = 3u;
                 printf("Native dungeon sleep icon and wake verified\n");
+            } else if (!captive_continue_check_requested && !captive_flow_party_button_checked &&
+                       captive_flow_check_stage == 3u && gs.mode == STATE_GAME &&
+                       captive_native_dungeon_present(&gs)) {
+                if (captive_dungeon_party_key(283, 65) != SDLK_UNKNOWN ||
+                    captive_dungeon_party_key(289, 85) != SDLK_4 ||
+                    captive_dungeon_party_key(265, 85) != SDLK_3) {
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_selected_before = gs.selected_droid;
+                pushed = captive_flow_push_canvas_click(&renderer, 298.0f, 74.0f);
+                if (pushed) captive_flow_check_stage = 334u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 334u &&
+                       gs.mode == STATE_GAME) {
+                if (gs.selected_droid != droid_ui_party_record(&gs, 1)) {
+                    running = false; exit_status = 1; break;
+                }
+                int slot = 0;
+                while (slot < 4 && droid_ui_party_record(&gs, slot) != captive_flow_selected_before)
+                    ++slot;
+                if (slot == 4) { running = false; exit_status = 1; break; }
+                pushed = captive_flow_push_canvas_click(&renderer,
+                    (float)(274 + (slot & 1) * 24), (float)(74 + (slot / 2) * 20));
+                if (pushed) captive_flow_check_stage = 335u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 335u &&
+                       gs.mode == STATE_GAME) {
+                if (gs.selected_droid != captive_flow_selected_before) {
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_party_button_checked = true;
+                captive_flow_check_stage = 3u;
+                printf("Native dungeon party buttons verified\n");
             } else if (!captive_continue_check_requested && captive_touch_pause_enabled() &&
                 !captive_flow_touch_panel_checked && captive_flow_check_stage == 3u &&
                 gs.mode == STATE_GAME && captive_native_dungeon_present(&gs)) {
@@ -28027,8 +28092,9 @@ int main(int argc, char *argv[]) {
                 event.button.button == SDL_BUTTON_LEFT) {
                 float x, y;
                 if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y)) {
-                    SDL_Keycode key = captive_touch_pause_enabled() && y < 22.0f
-                        ? SDLK_UNKNOWN : captive_dungeon_monitor_key(x, y);
+                    SDL_Keycode key = captive_dungeon_party_key(x, y);
+                    if (key == SDLK_UNKNOWN && !(captive_touch_pause_enabled() && y < 22.0f))
+                        key = captive_dungeon_monitor_key(x, y);
                     if (key != SDLK_UNKNOWN) {
                         memset(&event, 0, sizeof(event));
                         event.type = SDL_EVENT_KEY_DOWN;

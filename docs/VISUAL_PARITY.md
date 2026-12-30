@@ -200,3 +200,13 @@ graphics remain incomplete. To inspect
 the first landed frame locally, set `OPEN_CAPTIVE_FLOW_FRAME` to a temporary
 PPM path when running `--captive-flow-check`. Keep captures outside the
 repository and use an isolated `OPEN_CAPTIVE_SAVE_DIR`.
+
+### Dungeon party controls
+
+The coloured dungeon controls are copied from ICONS.PL5 and the selected
+control uses the crown strip from the same sheet. Their positions and the
+two recessed bars were checked against the local landed reference. Clicking
+a control selects the corresponding party slot. The bars currently display
+native health and energy values. Uninitialized health is shown as intact
+until the original initialization is decoded. The original bar semantics
+and depletion rounding still require a live CAPPO comparison.
