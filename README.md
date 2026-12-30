@@ -68,8 +68,9 @@ to choose a save slot or left-click to choose a load slot. Cancelling the
 disk dialog keeps the computer open. Loading restores the saved game view.
 On the computer's droid roster page, click a numbered button to open its
 details. The arrow keys and Enter also select and open it.
-When touch controls are enabled, the orbit navigation buttons move upward
-while a dungeon is retained, leaving the Resume Dungeon button accessible.
+Touch controls provide Orbit, Probe, Next and Back on the holomap, and Find,
+Land, Next and Back in orbit. The buttons move upward while a dungeon is
+retained, leaving the Resume Dungeon button accessible.
 The native dungeon pauses when the game window loses focus or is minimized.
 This also applies while browsing the dungeon's probe map. An in-progress
 probe reveal is completed before pausing, preserving its discovery.
