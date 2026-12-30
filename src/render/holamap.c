@@ -81,7 +81,9 @@ bool holamap_draw_dungeon_control_icons(uint32_t *framebuffer, int width,
         {193, 65, 65, 0}, {218, 65, 90, 0}, {242, 65, 114, 0},
         {193, 85, 185, 0}, {242, 85, 234, 0}, {218, 105, 210, 0},
         {218, 85, 170, 156}, /* center interaction */
-        {265, 105, 161, 0} /* save/load disk */
+        {265, 105, 161, 0}, /* save/load disk */
+        {289, 125, 281, 0}, /* sleep */
+        {289, 145, 281, 19} /* hand */
     };
     return captive_copy_control_icons(framebuffer, width, height, icons, buttons,
                                        sizeof(buttons) / sizeof(buttons[0]));

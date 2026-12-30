@@ -452,6 +452,10 @@ def main():
                     print("Native center-button interaction was not verified")
                     return 1
                 if (name == "native flow" and option == "--captive-flow-check" and
+                        "Native dungeon sleep icon and wake verified" not in result.stdout):
+                    print("Native dungeon sleep icon and wake were not verified")
+                    return 1
+                if (name == "native flow" and option == "--captive-flow-check" and
                         "Native dungeon monitor selection and return verified" not in result.stdout):
                     print("Native dungeon monitor selection and return was not verified")
                     return 1

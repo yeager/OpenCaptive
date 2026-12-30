@@ -18754,6 +18754,10 @@ static bool captive_dungeon_center_at(float x, float y) {
 }
 
 /* The map provides a pointer-accessible alternative to the sleep key. */
+static bool captive_dungeon_sleep_icon_at(float x, float y) {
+    return x >= 289.0f && x < 307.0f && y >= 125.0f && y < 143.0f;
+}
+
 static bool captive_sleep_button_at(float x, float y) {
     return x >= 216.0f && x < 312.0f && y >= 180.0f && y < 198.0f;
 }
@@ -21672,6 +21676,7 @@ int main(int argc, char *argv[]) {
     bool captive_flow_touch_panel_checked = false;
     bool captive_flow_center_use_checked = false;
     bool captive_flow_monitor_checked = false;
+    bool captive_flow_sleep_icon_checked = false;
     static Droid captive_flow_saved_droids[4];
     int captive_flow_saved_selected = 0, captive_flow_item_x = 0, captive_flow_item_y = 0;
     uint8_t captive_flow_saved_item = 0u;
@@ -21979,6 +21984,25 @@ int main(int argc, char *argv[]) {
                 captive_flow_monitor_checked = true;
                 captive_flow_check_stage = 3u;
                 printf("Native dungeon monitor selection and return verified\n");
+            } else if (!captive_continue_check_requested && !captive_flow_sleep_icon_checked &&
+                       captive_flow_check_stage == 3u && gs.mode == STATE_GAME &&
+                       captive_native_dungeon_present(&gs)) {
+                if (!captive_dungeon_sleep_icon_at(289, 125) ||
+                    captive_dungeon_sleep_icon_at(307, 125) ||
+                    captive_dungeon_sleep_icon_at(289, 143)) {
+                    running = false; exit_status = 1; break;
+                }
+                pushed = captive_flow_push_canvas_click(&renderer, 298.0f, 134.0f);
+                if (pushed) captive_flow_check_stage = 332u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 332u &&
+                       captive_sleeping) {
+                pushed = captive_flow_push_canvas_click(&renderer, 298.0f, 134.0f);
+                if (pushed) captive_flow_check_stage = 333u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 333u &&
+                       !captive_sleeping && gs.mode == STATE_GAME) {
+                captive_flow_sleep_icon_checked = true;
+                captive_flow_check_stage = 3u;
+                printf("Native dungeon sleep icon and wake verified\n");
             } else if (!captive_continue_check_requested && captive_touch_pause_enabled() &&
                 !captive_flow_touch_panel_checked && captive_flow_check_stage == 3u &&
                 gs.mode == STATE_GAME && captive_native_dungeon_present(&gs)) {
@@ -27958,6 +27982,21 @@ int main(int argc, char *argv[]) {
                 continue;
             }
 
+            if (captive_native_dungeon_present(&gs) && !gs.map_overlay &&
+                gs.mode == STATE_GAME && !gs.paused && !runtime_popup.open &&
+                !captive_disk_dialog.open && !captive_computer.panel &&
+                captive_password_dialog.result != CAPTIVE_DIALOG_OPEN &&
+                !custom.replay_record && !custom.replay_playback &&
+                event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                event.button.button == SDL_BUTTON_LEFT) {
+                float x, y;
+                if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y) &&
+                    captive_dungeon_sleep_icon_at(x, y)) {
+                    memset(&event, 0, sizeof(event));
+                    event.type = SDL_EVENT_KEY_DOWN;
+                    event.key.key = SDLK_Z;
+                }
+            }
             if (captive_native_dungeon_present(&gs) &&
                 gs.mode == STATE_GAME && !gs.paused && !runtime_popup.open &&
                 captive_password_dialog.result != CAPTIVE_DIALOG_OPEN &&

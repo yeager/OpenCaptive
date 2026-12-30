@@ -70,7 +70,7 @@ typedef struct {
  * 320x200 game-screen canvas. The center button belongs to GAMESCRN.PL5. */
 bool holamap_draw_navigation_icons(uint32_t *framebuffer, int width, int height,
                                     const uint32_t *icons);
-/* Copy the dungeon's movement, turn and save/load buttons. */
+/* Copy the dungeon's movement, turn, sleep and utility buttons. */
 bool holamap_draw_dungeon_control_icons(uint32_t *framebuffer, int width,
                                           int height, const uint32_t *icons);
 /* Set the optional 320x200 original game-screen shell. The caller retains
