@@ -4930,3 +4930,11 @@ A saved probe animation must use the same normalized map offsets that the
 navigation view restores. The native loader rejects a checkpoint with aliased
 or out-of-bounds offsets before replacing the current session. Tests cover
 the view bounds at every scale and rejection through the native save loader.
+
+### Save destinations
+
+Save replacement rejects directories, special files and symbolic links on
+POSIX systems. Windows also rejects directories and reparse points. Existing
+checkpoints remain in place when replacement is rejected. Legacy reads without
+a profile directory reject nonregular paths. The save tests exercise a pipe
+and a symbolic link on POSIX.

@@ -11,6 +11,7 @@
 #include <windows.h>
 #else
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -44,6 +45,22 @@ static inline bool save_file_sync(FILE *stream) {
  * cannot be synced on this filesystem. */
 static inline bool save_replace_file(const char *temporary, const char *path) {
     if (!temporary || !path || !*path) return false;
+#ifdef _WIN32
+    DWORD attributes = GetFileAttributesA(path);
+    if (attributes != INVALID_FILE_ATTRIBUTES &&
+        (attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) {
+        errno = EINVAL;
+        return false;
+    }
+#else
+    /* A save slot must never replace a directory, device, pipe or symlink. */
+    struct stat destination;
+    if (lstat(path, &destination) == 0) {
+        if (!S_ISREG(destination.st_mode)) { errno = EINVAL; return false; }
+    } else if (errno != ENOENT) {
+        return false;
+    }
+#endif
 #ifdef _WIN32
     /* A reader or file scanner can briefly hold the destination without
      * delete sharing. Retry only transient Windows sharing failures. */

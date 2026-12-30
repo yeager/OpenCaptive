@@ -72,8 +72,14 @@ bool save_path_for_read(const char *directory, const char *leaf,
         return path_join(directory, leaf, path, capacity);
 
     struct stat legacy;
-    if (stat(leaf, &legacy) == 0 && S_ISREG(legacy.st_mode))
-        return path_join(NULL, leaf, path, capacity);
+    if (stat(leaf, &legacy) == 0) {
+        if (S_ISREG(legacy.st_mode)) return path_join(NULL, leaf, path, capacity);
+        /* With no preferred directory the legacy path is the requested path.
+         * Never hand a directory or special file to a save reader. */
+        if (!directory || !directory[0]) return false;
+    } else if ((!directory || !directory[0]) && errno != ENOENT) {
+        return false;
+    }
 
     return path_join(directory, leaf, path, capacity);
 }

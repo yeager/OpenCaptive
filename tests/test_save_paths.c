@@ -19,6 +19,11 @@ int main(void) {
     assert(!save_paths_init(output, 2));
     assert(save_path_for_write(nested, "slot.sav", output, sizeof(output)));
     assert(!save_path_for_read(nested, NULL, output, sizeof(output)));
+    /* A legacy path without a profile directory must also be a regular file. */
+    assert(!save_path_for_read(NULL, root, output, sizeof(output)));
+    assert(!save_path_for_read("", root, output, sizeof(output)));
+    assert(save_path_for_read(NULL, "missing-save.sav", output, sizeof(output)));
+    assert(strcmp(output, "missing-save.sav") == 0);
 
     /* A legacy file must not leak into an explicitly isolated profile. */
     char legacy_leaf[160], preferred[256];

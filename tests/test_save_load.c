@@ -21,6 +21,7 @@
 #define test_process_id _getpid
 #else
 #include <signal.h>
+#include <sys/stat.h>
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -510,6 +511,20 @@ static void test_atomic_game_save_failure(void) {
     test_game_state_init_with_droids(&state, GAME_CAPTIVE, 1);
     assert(game_state_new_captive_mission_at_landing(&state, 1, 0, 0, 2, 0));
     assert(save_game(&state, &creatures, &puzzles, path));
+    /* A slot name occupied by another kind of filesystem object must survive
+     * a failed save, including a symlink to a valid checkpoint. */
+    char special[160];
+    struct stat info;
+    snprintf(special, sizeof(special), "%s/pipe.sav", directory);
+    assert(mkfifo(special, 0600) == 0);
+    assert(!save_game(&state, &creatures, &puzzles, special));
+    assert(lstat(special, &info) == 0 && S_ISFIFO(info.st_mode));
+    assert(unlink(special) == 0);
+    snprintf(special, sizeof(special), "%s/link.sav", directory);
+    assert(symlink("checkpoint.sav", special) == 0);
+    assert(!save_game(&state, &creatures, &puzzles, special));
+    assert(lstat(special, &info) == 0 && S_ISLNK(info.st_mode));
+    assert(unlink(special) == 0);
     Direction original_direction = state.party_dir;
     state.party_dir = DIR_EAST;
     if (original_direction == DIR_EAST) state.party_dir = DIR_WEST;
