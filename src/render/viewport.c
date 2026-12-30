@@ -1204,7 +1204,7 @@ typedef struct {
     unsigned iris_pressed;
 } ForegroundSprite;
 
-#define CAPTIVE_FOREGROUND_SPRITE_COUNT (CAPTIVE_VISIBLE_CELL_COUNT * 4 + 10)
+#define CAPTIVE_FOREGROUND_SPRITE_COUNT (CAPTIVE_VISIBLE_CELL_COUNT * 4 + 11)
 
 /* Side ornaments are drawn after their wall panel and can extend beyond
  * its descriptor. Include their opaque pixels in the same foreground pass. */
@@ -1294,6 +1294,21 @@ static int foreground_sprites(const CaptiveViewWindow *window, const TextureAtla
     /* The descriptor view also draws objects beneath the party. Their
      * opaque pixels cover more distant sprites just like other floor objects. */
     const MapCell *party_cell = visible_cell_at(window, 0, 0);
+    const MapCell *front_cell = visible_cell_at(window, 1, 0);
+    /* The floor ornament is drawn after the depth passes when the front
+     * cell is open. Its opaque pixels also cover more distant sprites. */
+    if (party_cell && (!front_cell || (front_cell->type != CELL_WALL &&
+            !captive_iris_is_locked(front_cell->type))) && icons && icons->indices &&
+        icons->pixels && count < CAPTIVE_FOREGROUND_SPRITE_COUNT) {
+        unsigned ornament = party_cell->ornament[window->facing];
+        if (ornament > ORNAMENT_NONE && ornament <= ORNAMENT_PANEL) {
+            ForegroundSprite sprite = {.texture = icons, .forward = 0,
+                .source_x = ((int)ornament - 1) * 32, .source_y = 0,
+                .source_width = 32, .source_height = 32};
+            party_floor_ornament_bounds(&sprite.x, &sprite.y, &sprite.width, &sprite.height);
+            sprites[count++] = sprite;
+        }
+    }
     if (party_cell && objects && objects->indices && objects->pixels) {
         const RangeParams *rp = &range_params[0];
         int width = (rp->right_x - rp->left_x + 1) / 3;

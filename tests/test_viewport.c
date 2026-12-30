@@ -436,6 +436,31 @@ static void test_front_ornament_occludes_distant_sprite(const TextureAtlas *atla
         if (depth_sorted[i] != 0xFF010203u && framebuffer[i] == 0xFF010203u) covered = true;
     assert(covered);
     memset(icon_indices, 0, sizeof(icon_indices));
+
+    /* A floor ornament in the party cell is drawn last when the front is
+     * open. It must mask only opaque pixels of a sprite one cell ahead. */
+    state.levels[0].cells[10][9].type = CELL_FLOOR;
+    state.levels[0].cells[10][9].ornament[DIR_NORTH] = ORNAMENT_NONE;
+    creatures.creatures[0].x = 10;
+    creatures.creatures[0].y = 9;
+    for (size_t i = 0; i < bytes / sizeof(*framebuffer); ++i) framebuffer[i] = 0xFF010203u;
+    viewport_render_creatures_original(&state, &creatures, &test_atlas, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    memcpy(depth_sorted, framebuffer, bytes);
+    state.levels[0].cells[10][10].ornament[DIR_NORTH] = ORNAMENT_BUTTON;
+    for (size_t i = 0; i < bytes / sizeof(*framebuffer); ++i) framebuffer[i] = 0xFF010203u;
+    viewport_render_creatures_original(&state, &creatures, &test_atlas, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(memcmp(depth_sorted, framebuffer, bytes) == 0);
+    memset(icon_indices, 1, sizeof(icon_indices));
+    for (size_t i = 0; i < bytes / sizeof(*framebuffer); ++i) framebuffer[i] = 0xFF010203u;
+    viewport_render_creatures_original(&state, &creatures, &test_atlas, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    covered = false;
+    for (size_t i = 0; i < bytes / sizeof(*framebuffer); ++i)
+        if (depth_sorted[i] != 0xFF010203u && framebuffer[i] == 0xFF010203u) covered = true;
+    assert(covered);
+    memset(icon_indices, 0, sizeof(icon_indices));
 }
 
 static void test_incomplete_viewport_sheets(const TextureAtlas *atlas,

@@ -4987,6 +4987,11 @@ The touch dungeon USE button is inactive while the map overlay hides the
 dungeon pad. The SDL flow check covers the visible button bounds and the
 hidden state so a map tap cannot trigger a dungeon interaction.
 
+The native descriptor view draws the party cell's forward floor ornament
+after the depth passes when the front cell is open. The sprite depth check
+uses the same bounds and sheet indices to preserve its opaque pixels.
+Viewport tests cover both transparent and opaque ornament pixels.
+
 ### Sealed interior save checks
 
 The landing audit now saves and reloads the actual sealed interior before
