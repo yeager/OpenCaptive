@@ -11,6 +11,8 @@ def main():
     parser.add_argument("cappo", type=Path)
     parser.add_argument("helper", type=Path)
     parser.add_argument("--mode", choices=("setup", "dungeon"), default="setup")
+    parser.add_argument("--all-sources", action="store_true",
+                        help="compare every origin cell code, including unusual combinations")
     args = parser.parse_args()
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
     from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CX,
@@ -20,9 +22,12 @@ def main():
     if image[0x6284:0x6288] != bytes.fromhex("53518aeb") or image[0x233f:0x2342] != bytes.fromhex("b83f0e"):
         raise ValueError("unexpected CAPPO movement helper")
     image[0x2340:0x2342] = bytes.fromhex("0030")
-    native = list(map(int, subprocess.check_output(
-        [str(args.helper.resolve()), f"--{args.mode}-direct"], text=True).split()))
-    if len(native) != 4 * 128 * 4 * 2:
+    command = [str(args.helper.resolve()), f"--{args.mode}-direct"]
+    if args.all_sources:
+        command.append("--all-sources")
+    native = list(map(int, subprocess.check_output(command, text=True).split()))
+    sources = range(128) if args.all_sources else (0, 0x38, 0x39, 0x3a)
+    if len(native) != len(sources) * 128 * 4 * 2:
         raise ValueError("invalid native result count")
     cpu = Uc(UC_ARCH_X86, UC_MODE_16)
     cpu.mem_map(0, 0x200000)
@@ -35,7 +40,7 @@ def main():
     cpu.mem_write(data + 0x5e97, bytes([255]) * 80)
     origin = 10 * 64 + 10
     differences = index = 0
-    for source in (0, 0x38, 0x39, 0x3a):
+    for source in sources:
         cpu.mem_write(data + 0x7cb3 + origin, bytes([source]))
         for code in range(128):
             for direction, (dx, dy) in enumerate(((0, -1), (-1, 0), (0, 1), (1, 0))):

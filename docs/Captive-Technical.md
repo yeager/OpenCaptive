@@ -53,6 +53,14 @@ outcomes, preserves unmarked `0x10..13` door cells as native doors, and blocks
 position-list-dependent codes until their records are available. This remains
 a partial cell-step port, not a verified imported-runtime movement match.
 
+For a broader local comparison, run `tools/verify_captive_setup_steps.py` with
+the local CAPPO executable, the `captive_step_fingerprint` build target,
+`--mode setup` or `--mode dungeon`, and `--all-sources`. Each mode compares
+131,072 combinations of origin code, destination code, direction and live
+marker against the original step helper. This checks direct terrain outcomes
+with fresh position records, and does not establish record-dependent behavior
+or a complete playable mission. The executable stays on the local machine.
+
 A local Mission 0001 runtime snapshot now has a second, explicitly weaker import
 path. CAPPO's generic active-map region and player-position bytes were in the
 active segment `0x1663`, while the statically documented GM DGROUP

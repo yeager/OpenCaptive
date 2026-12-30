@@ -362,7 +362,8 @@ int main(int argc, char **argv) {
         putchar('\n');
         return 0;
     }
-    if (argc == 2 && (!strcmp(argv[1], "--setup-direct") ||
+    if ((argc == 2 || (argc == 3 && !strcmp(argv[2], "--all-sources"))) &&
+                     (!strcmp(argv[1], "--setup-direct") ||
                       !strcmp(argv[1], "--dungeon-direct"))) {
         static GameState gs;
         game_state_init(&gs, GAME_CAPTIVE, 1);
@@ -374,11 +375,12 @@ int main(int argc, char **argv) {
         captive_step_records_init(&gs.captive_step_records);
         static const int dx[] = {0, -1, 0, 1}, dy[] = {-1, 0, 1, 0};
         static const unsigned sources[] = {0u, 0x38u, 0x39u, 0x3au};
-        for (unsigned s = 0; s < 4u; ++s)
+        for (unsigned s = 0; s < (argc == 3 ? 128u : 4u); ++s)
             for (unsigned code = 0; code < 128u; ++code)
                 for (unsigned dir = 0; dir < 4u; ++dir)
                     for (unsigned marker = 0; marker < 2u; ++marker) {
-                        gs.levels[0].cells[10][10].captive_code = (uint8_t)sources[s];
+                        gs.levels[0].cells[10][10].captive_code =
+                            (uint8_t)(argc == 3 ? s : sources[s]);
                         MapCell *cell = &gs.levels[0].cells[10 + dy[dir]][10 + dx[dir]];
                         cell->gm_source_type = 0u;
                         cell->captive_code = (uint8_t)code;
