@@ -344,12 +344,14 @@ bool droid_ui_drop_chip_on_head(DroidUIState *ui, const GameState *gs,
     if (!ui || !gs || !ui->active || ui->entering_name ||
         gs->game_type != GAME_CAPTIVE || ui->chip_slot >= 0 || ui->probe_droid >= 0 ||
         source_droid < 0 || source_droid >= 4 || ui->droid_idx != source_droid ||
-        source_slot < 0 || source_slot >= 10 || !droid_ui_head_socket_at(x, y))
+        source_slot < 0 || source_slot >= 10 + (int)CAPTIVE_CARRIED_SLOT_COUNT ||
+        !droid_ui_head_socket_at(x, y))
         return false;
     const Droid *d = &gs->droids[source_droid];
     if (!captive_droid_chip_available(d, (unsigned)source_slot)) return false;
     ui->chip_slot = source_slot;
     ui->ui_mode = DROID_UI_EQUIP;
+    ui->inventory_page = 0;
     ui->cursor = 0;
     ui->entering_name = true;
     ui->name_entry[0] = '\0';

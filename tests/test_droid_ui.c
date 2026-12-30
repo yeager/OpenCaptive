@@ -247,6 +247,23 @@ static void test_captive_chip_drop_on_head(void) {
     assert(droid_ui_name_key(&ui, &gs, 0x0d));
     assert(gs.droids[0].chip_installed && !gs.droids[0].items[3]);
     assert(!droid_ui_drop_chip_on_head(&ui, &gs, 0, 3, 30, 48));
+
+    /* A chip moved to a carried-inventory page can still be connected
+     * directly by dragging it to the head socket. */
+    Droid *other = &gs.droids[1];
+    other->captive_components_valid = true;
+    assert(captive_carried_item_record(ITEM_ID_DROID_CHIP, other->captive_carried_extra[22]));
+    droid_ui_init(&ui, 1);
+    ui.inventory_page = 3;
+    assert(!droid_ui_drop_chip_on_head(&ui, &gs, 1, 33, 30, 48));
+    assert(droid_ui_drop_chip_on_head(&ui, &gs, 1, 32, 30, 48));
+    assert(ui.chip_slot == 32 && ui.inventory_page == 0 && ui.entering_name);
+    assert(droid_ui_name_key(&ui, &gs, 0x1b));
+    assert(other->captive_carried_extra[22][1] == 99u && !other->chip_installed);
+    assert(droid_ui_drop_chip_on_head(&ui, &gs, 1, 32, 30, 48));
+    assert(droid_ui_name_key(&ui, &gs, 'b'));
+    assert(droid_ui_name_key(&ui, &gs, 0x0d));
+    assert(other->chip_installed && !other->captive_carried_extra[22][1]);
 }
 
 static void test_touch_name_keyboard(void) {

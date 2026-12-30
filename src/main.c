@@ -28844,7 +28844,7 @@ int main(int argc, char *argv[]) {
                             if (target >= 0 && droid_ui.inventory_page)
                                 target += 10 + (droid_ui.inventory_page - 1) * 10;
                             if (target >= 10 + (int)CAPTIVE_CARRIED_SLOT_COUNT) target = -1;
-                            if (unchanged && source < 10 &&
+                            if (unchanged &&
                                 droid_ui_drop_chip_on_head(&droid_ui, &gs, di, source, (int)cx, (int)cy))
                                 break;
                             unsigned clipboard_index;
