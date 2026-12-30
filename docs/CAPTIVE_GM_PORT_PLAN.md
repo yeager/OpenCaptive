@@ -4685,3 +4685,14 @@ If a dungeon probe is animating during a point-table rebuild, the native
 flow commits the consumed probe's discovery and closes the overlay.
 The old reveal trajectory and orbit checkpoint are discarded. The SDL
 flow check exercises this transition with a local synthetic reset.
+
+### Recovery hints on the dungeon map
+
+When the return or probe-computer guide has no route, explored frontier or
+approach, the map now displays the available pause recovery. Active waypoints
+and valid routes retain their own hints. The retained-orbit recovery fixture
+checks these conditions.
+
+A strict natural-reentry check on seed 1, route 88 reached the return edge
+but could not initiate a natural reentry. This remains a failed strict check.
+The pause hint does not establish a natural return.

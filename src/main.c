@@ -6290,6 +6290,15 @@ static bool captive_pause_can_leave_dungeon(const GameState *gs) {
         captive_can_abandon_to_map(gs);
 }
 
+static const char *captive_map_guide_recovery_hint(const GameState *gs, unsigned guide,
+    bool waypoint, bool route_found, bool frontier_found, bool approach_found) {
+    if (waypoint || route_found || frontier_found || approach_found ||
+        (guide != 1u && guide != 3u) || !captive_pause_can_leave_dungeon(gs))
+        return NULL;
+    return captive_can_abandon_dungeon(gs) ? _("Pause to return to orbit.")
+                                          : _("Pause to return to map.");
+}
+
 /* Keep the visible pause rows and their mouse hit areas in sync. */
 static bool captive_native_dungeon_present(const GameState *gs) {
     return gs && gs->game_type == GAME_CAPTIVE && gs->num_levels > 0 &&
@@ -7692,6 +7701,13 @@ static bool captive_check_retained_orbit_recovery(const GameState *source,
         !probe->captive_saved_probe_view && !probe->captive_saved_retained_orbit;
     *probe = *source;
     *saved_map = captive_holamap;
+    bool guide_hint_ok =
+        captive_map_guide_recovery_hint(source, 1u, false, false, false, false) &&
+        captive_map_guide_recovery_hint(source, 3u, false, false, false, false) &&
+        !captive_map_guide_recovery_hint(source, 1u, true, false, false, false) &&
+        !captive_map_guide_recovery_hint(source, 3u, false, true, false, false) &&
+        !captive_map_guide_recovery_hint(source, 1u, false, false, true, false) &&
+        !captive_map_guide_recovery_hint(source, 1u, false, false, false, true);
     CaptiveNavigationFlight flight = captive_native_flight;
     bool active = captive_native_flight_active, arrived = captive_orbit_arrived;
     bool path = captive_flight_path_set, requested = captive_landing_requested;
@@ -7715,7 +7731,7 @@ static bool captive_check_retained_orbit_recovery(const GameState *source,
     captive_abandon_confirmation = false;
     probe->mode = STATE_PAUSE;
     probe->paused = true;
-    bool ok = cleared_dungeon_input && !captive_pause_abandon_dungeon(probe, NULL, NULL, NULL) &&
+    bool ok = guide_hint_ok && cleared_dungeon_input && !captive_pause_abandon_dungeon(probe, NULL, NULL, NULL) &&
         captive_abandon_confirmation &&
         captive_pause_abandon_dungeon(probe, NULL, NULL, NULL) &&
         probe->mode == STATE_ORBIT && captive_orbit_arrived &&
@@ -32201,6 +32217,12 @@ int main(int argc, char *argv[]) {
                                 guide_text = _(directions[passage_facing]);
                             }
                         }
+                        /* The return guide can exhaust the explored component
+                         * without finding a passage or a frontier. Keep the
+                         * available recovery visible while the map is open. */
+                        const char *recovery_hint = captive_map_guide_recovery_hint(&gs,
+                            captive_map_guide, waypoint, route_found, frontier_found, approach_found);
+                        if (recovery_hint) guide_text = recovery_hint;
                         if (!waypoint && captive_map_guide >= 2u && route_found &&
                             first_direction >= 0 && first_direction < 4) {
                             static const char *steps[] = {
