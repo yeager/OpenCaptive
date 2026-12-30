@@ -24,10 +24,18 @@ def main():
     parser.add_argument("data", type=Path, help="local Captive data directory")
     parser.add_argument("--seed", type=int, action="append",
                         help="mission seed to check, 0–65535; repeat for multiple seeds")
+    parser.add_argument("--seed-range", type=int, nargs=2, metavar=("FIRST", "LAST"),
+                        help="also check every seed in this inclusive range")
     args = parser.parse_args()
     if args.seed and any(not 0 <= seed <= 65535 for seed in args.seed):
         parser.error("seeds must be between 0 and 65535")
-    for seed in args.seed or [None]:
+    if args.seed_range and not 0 <= args.seed_range[0] <= args.seed_range[1] <= 65535:
+        parser.error("seed range must satisfy 0 <= FIRST <= LAST <= 65535")
+    seeds = list(args.seed or [])
+    if args.seed_range:
+        seeds.extend(range(args.seed_range[0], args.seed_range[1] + 1))
+    # Preserve the requested order without repeating overlapping ranges.
+    for seed in list(dict.fromkeys(seeds)) or [None]:
         with tempfile.TemporaryDirectory(prefix="opencaptive-flight-sweep-") as directory:
             env = isolated_environment(directory)
             command = [str(args.game.resolve()), "--data", str(args.data.resolve()),
@@ -41,7 +49,9 @@ def main():
         restored = re.search(r"Native flight presentation restored: (\d+) transit, (\d+) orbit",
                              run.stdout)
         if run.returncode or not match or not restored:
-            raise SystemExit(f"Native flight sweep failed or did not complete (seed {seed})")
+            diagnostics = "\n".join(run.stdout.splitlines()[-12:])
+            raise SystemExit(f"Native flight sweep failed or did not complete (seed {seed})\n"
+                             f"{diagnostics}")
         visits, updates, checkpoints = map(int, match.groups())
         # Each visit saves phases 1–6 and two points on a complete orbit.
         transit, orbit = map(int, restored.groups())
@@ -49,7 +59,8 @@ def main():
                 not 0 < transit <= visits or not 0 < orbit <= visits):
             raise SystemExit(f"Native flight sweep coverage was incomplete (seed {seed})")
         print(f"Seed {seed}: verified {visits} route visits, {updates} updates, "
-              f"{checkpoints} save checkpoints, {transit} transit and {orbit} orbit presentations.")
+              f"{checkpoints} save checkpoints, {transit} transit and {orbit} orbit presentations.",
+              flush=True)
 
 
 if __name__ == "__main__":

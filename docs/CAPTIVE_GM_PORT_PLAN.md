@@ -1635,6 +1635,15 @@ click handler and verifies movement on a copy before declaring a landing
 isolated. Its save/load and setup checks pass. Pending runtime events remain
 open for seed 22 route 23 and seed 30 route 8.
 
+### Flight seed range audit
+
+The local flight sweep accepts an inclusive seed range, for example
+`python3 tools/verify_captive_flight_sweep.py GAME LOCAL_DATA --seed-range 0 109`.
+It checks route simulation, orbit and save checkpoints for each seed using
+isolated temporary saves. Seeds 0–109 passed locally. This exercises navigation
+seed variation, with the game initialized in Mission 0001. It does not verify
+campaign mission transitions or authenticate later mission state.
+
 ### Native flight sweep
 
 Run `opencaptive --data LOCAL_DATA --captive-flight-sweep --captive-audit-seed N`
