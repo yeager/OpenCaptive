@@ -25,6 +25,40 @@ static inline unsigned long save_process_id(void) {
 #endif
 }
 
+/* Slot inspection runs on the UI thread. Opening a FIFO for ordinary
+ * buffered reading can wait indefinitely for a writer. */
+static inline FILE *save_open_regular_read(const char *path, bool reject_link) {
+    if (!path || !*path) { errno = EINVAL; return NULL; }
+#ifdef _WIN32
+    DWORD attributes = GetFileAttributesA(path);
+    if (attributes == INVALID_FILE_ATTRIBUTES ||
+        (attributes & FILE_ATTRIBUTE_DIRECTORY) ||
+        (reject_link && (attributes & FILE_ATTRIBUTE_REPARSE_POINT))) {
+        errno = EINVAL;
+        return NULL;
+    }
+    return fopen(path, "rb");
+#else
+    struct stat info;
+    if ((reject_link ? lstat(path, &info) : stat(path, &info)) != 0) return NULL;
+    if (!S_ISREG(info.st_mode)) { errno = EINVAL; return NULL; }
+    int flags = O_RDONLY | O_NONBLOCK;
+#ifdef O_NOFOLLOW
+    if (reject_link) flags |= O_NOFOLLOW;
+#endif
+    int fd = open(path, flags);
+    if (fd < 0) return NULL;
+    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode)) {
+        close(fd);
+        errno = EINVAL;
+        return NULL;
+    }
+    FILE *stream = fdopen(fd, "rb");
+    if (!stream) { int error = errno; close(fd); errno = error; }
+    return stream;
+#endif
+}
+
 /* Flush a temporary save before replacing the previous checkpoint.
  * The caller still owns the stream and must check fclose as well. */
 static inline bool save_file_sync(FILE *stream) {

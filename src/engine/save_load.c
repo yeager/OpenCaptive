@@ -2090,7 +2090,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
      * active configuration while replacing the gameplay state below; this
      * keeps F10 settings and the selected data root intact after loading. */
     OpenCaptiveConfig active_config = gs->config;
-    FILE *f = fopen(path, "rb");
+    FILE *f = save_open_regular_read(path, false);
     if (!f) return false;
 
     SaveHeader hdr;
