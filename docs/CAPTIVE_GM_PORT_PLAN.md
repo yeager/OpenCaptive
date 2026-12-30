@@ -4701,3 +4701,10 @@ The recovery hint on the dungeon map now opens the pause menu when clicked
 or tapped. The click is consumed before the pause menu receives input.
 Ordinary guide footer clicks still cycle the guide. The recovery fixture
 checks the footer bounds and rejects a stale hint after a guide change.
+
+### Touch controls on the dungeon map
+
+The dungeon movement pad is hidden while the map is open so its buttons
+do not cover waypoint targets. Opening the map also releases a held pad
+control. The map and pause buttons remain available. The native flow check
+covers pad availability across the map toggle.

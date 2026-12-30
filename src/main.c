@@ -18877,6 +18877,13 @@ static bool captive_dungeon_center_at(float x, float y) {
     return x >= 218.0f && x < 236.0f && y >= 85.0f && y < 103.0f;
 }
 
+/* The map uses this area for waypoint selection. A held dungeon pad must
+ * also stop as soon as the map opens. */
+static bool captive_touch_dungeon_pad_available(const GameState *gs) {
+    return gs && gs->game_type == GAME_CAPTIVE && gs->mode == STATE_GAME &&
+        !gs->paused && !gs->map_overlay && captive_native_dungeon_present(gs);
+}
+
 /* The map provides a pointer-accessible alternative to the sleep key. */
 static bool captive_dungeon_sleep_icon_at(float x, float y) {
     return x >= 289.0f && x < 307.0f && y >= 125.0f && y < 143.0f;
@@ -26489,11 +26496,13 @@ int main(int argc, char *argv[]) {
                 unsigned selected_guide = captive_map_guide;
                 game_handle_input(&gs, &map_key, &automap_state);
                 bool guide_closed = !gs.map_overlay && captive_map_guide == selected_guide;
+                bool pad_on_dungeon = captive_touch_dungeon_pad_available(&gs);
                 game_handle_input(&gs, &map_key, &automap_state);
                 bool guide_reopened = gs.map_overlay && captive_map_guide == selected_guide;
+                bool pad_hidden_on_map = !captive_touch_dungeon_pad_available(&gs);
                 captive_map_guide = old_guide;
                 ++captive_map_guide_generation;
-                if (!guide_closed || !guide_reopened) {
+                if (!guide_closed || !guide_reopened || !pad_on_dungeon || !pad_hidden_on_map) {
                     fprintf(stderr, "Native map guide continuity failed\n");
                     running = false; exit_status = 1; break;
                 }
@@ -28815,7 +28824,7 @@ int main(int argc, char *argv[]) {
                         int map_x, map_y, face;
                         unsigned corner;
                         CaptiveNavigationAction touch_action = CAPTIVE_NAV_ACTION_NONE;
-                        if (!runtime_popup.open && !captive_disk_dialog.open &&
+                        if (!gs.map_overlay && !runtime_popup.open && !captive_disk_dialog.open &&
                             window_to_canvas(&renderer, event.button.x, event.button.y,
                                              &canvas_x, &canvas_y) &&
                             game_state_captive_passage_click(&gs, (int)canvas_x, (int)canvas_y)) {
@@ -28867,6 +28876,11 @@ int main(int argc, char *argv[]) {
                                 (int)canvas_x, (int)canvas_y, &map_x, &map_y)) {
                             captive_select_map_waypoint(&gs, &automap_state, custom.reveal_map,
                                                         map_x, map_y);
+                        } else if (gs.map_overlay) {
+                            /* Unhandled map clicks must not reach viewport or
+                             * dungeon pad controls underneath the map. */
+                            native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
+                            continue;
                         } else if (window_to_canvas(&renderer, event.button.x, event.button.y,
                                              &canvas_x, &canvas_y) &&
                             !gs.map_overlay && !runtime_popup.open && !captive_disk_dialog.open &&
@@ -29042,7 +29056,7 @@ int main(int argc, char *argv[]) {
                             captive_open_passage_pause(&gs, &creatures, canvas_x, canvas_y)) {
                             native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
                         } else if (captive_touch_pause_enabled() &&
-                            captive_native_dungeon_present(&gs) &&
+                            captive_touch_dungeon_pad_available(&gs) &&
                             captive_navigation_mouse_action(&renderer, &event.button, &touch_action) &&
                             captive_native_dungeon_control_key(touch_action)) {
                             SDL_Event control = {0};
@@ -30630,7 +30644,7 @@ int main(int argc, char *argv[]) {
         if (native_dungeon_held != CAPTIVE_NAV_ACTION_NONE) {
             float mouse_x, mouse_y, canvas_x, canvas_y;
             SDL_MouseButtonFlags buttons = SDL_GetMouseState(&mouse_x, &mouse_y);
-            if (gs.game_type != GAME_CAPTIVE || gs.mode != STATE_GAME || gs.paused ||
+            if (!captive_touch_dungeon_pad_available(&gs) ||
                 captive_live_session_active || runtime_popup.open || captive_computer.panel ||
                 captive_password_dialog.result == CAPTIVE_DIALOG_OPEN || custom.replay_playback ||
                 SDL_GetMouseFocus() != renderer.window ||
@@ -32469,7 +32483,8 @@ int main(int argc, char *argv[]) {
             !captive_disk_dialog.open && !captive_probe_dungeon_overlay)
         {
             captive_draw_touch_pause(framebuffer);
-            captive_draw_touch_dungeon_controls(framebuffer);
+            if (captive_touch_dungeon_pad_available(&gs))
+                captive_draw_touch_dungeon_controls(framebuffer);
             captive_draw_touch_panel_button(framebuffer, 160, 62, "DROIDS");
         }
         if (captive_touch_pause_enabled() && gs.game_type == GAME_CAPTIVE &&
