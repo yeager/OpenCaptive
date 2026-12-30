@@ -831,6 +831,11 @@ def audit_seed(args, seed):
                         r"(?:, (?:original|native) minimum blocked steps=\d+)*",
                         static_comparison)
                     else "setup waypoint unreachable")
+            elif (run.returncode == 0 and
+                  f"Native point {index} has no surface; landing rejection verified" in lines):
+                # The native check succeeds when an empty surface is rejected.
+                # No dungeon or save checkpoint exists for this route.
+                reason = "no landing marker"
             elif run.returncode == 0:
                 reason = ("save/load not verified" if args.check_saves and index not in saves
                           else "passed")

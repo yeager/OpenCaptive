@@ -740,6 +740,19 @@ class LandingAuditTests(unittest.TestCase):
         self.assertEqual(goal['motion'], dict(flags=25, direction=1, special=0, mobile=1))
         self.assertEqual(goal['approach'], dict(direction=1, target=76, iris_open=1, status=252))
 
+    def test_verified_empty_surface_needs_no_walk_or_save(self):
+        result = subprocess.CompletedProcess(
+            [], 0, 'Native point 2 has no surface; landing rejection verified\n')
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '2',
+                '--check-interior', '--check-every-step', '--json']), \
+             patch('subprocess.run', return_value=result), contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 0)
+        report = json.loads(output.getvalue())['seeds'][0]
+        self.assertEqual(report['outcomes'], {'no landing marker': [2]})
+        self.assertEqual(report['live_setup'], [])
+        self.assertEqual(report['save_load'], [])
+
     def test_timeout_does_not_skip_later_routes(self):
         visited = []
 

@@ -1694,3 +1694,16 @@ number of parent transitions, including a terminal entrance step.
 The native map clears only its 144×112 work window on GAMESCRN. This
 preserves the lower rows of the console frames above the map. A synthetic
 shell test checks that every pixel outside the work window remains unchanged.
+
+### Landing audit and empty surfaces
+
+The audit recognizes the native check's successful rejection of an empty
+surface. Such a route has no dungeon walk or save checkpoint to verify.
+An exit failure or a conflicting route failure still fails the audit.
+
+The full forward audit with per-step saves covered all 150 points for seeds
+0, 1, 2 and 7. Each seed had 140 points without a landing marker. Seeds 1
+and 2 passed all ten marked routes. Seed 0 passed seven and reached a sealed
+interior after the bounded wait on routes 68, 108 and 136. Seed 7 passed nine
+and reached that boundary on route 138. These four routes remain forward
+walk gaps. Pause recovery does not establish a successful interior walk.
