@@ -1230,6 +1230,12 @@ static void test_import_live_captive_dungeon_snapshot(void) {
     assert(gs->levels[0].cells[17][21].captive_code == 0x80);
     assert(gs->levels[0].cells[18][21].type == CELL_FLOOR);
     assert(gs->levels[0].cells[18][21].captive_code == 0x1E);
+    /* A live sidestep can place the player on an occupied 26h cell. */
+    memory[base + CAPTIVE_DOS_MAP_OFFSET + 16 * MAP_WIDTH + 20] = 0xA6;
+    assert(game_state_new_captive_dos_snapshot(gs, memory, memory_size, ds));
+    assert(gs->party_x == 20 && gs->party_y == 16 &&
+           gs->levels[0].cells[16][20].type == CELL_FLOOR);
+    memory[base + CAPTIVE_DOS_MAP_OFFSET + 16 * MAP_WIDTH + 20] = 0xAC;
     /* CAPPO stores horizontal headings in the opposite order to native. */
     static const Direction expected_facing[4] = {
         DIR_NORTH, DIR_WEST, DIR_SOUTH, DIR_EAST

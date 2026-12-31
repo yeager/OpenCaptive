@@ -263,6 +263,7 @@ bool captive_dos_dungeon_snapshot_decode(const uint8_t *memory,
         (size_t)map->player_y * CAPTIVE_DOS_MAP_WIDTH + map->player_x];
     bool player_cell_known = player_cell == 0x20u || player_cell == 0x21u ||
                              player_cell == 0xA0u || player_cell == 0xA1u ||
+                             player_cell == 0xA6u ||
                              player_cell == 0x2Cu || player_cell == 0x2Eu ||
                              player_cell == 0x80u || player_cell == 0xACu ||
                              player_cell == 0xAEu;

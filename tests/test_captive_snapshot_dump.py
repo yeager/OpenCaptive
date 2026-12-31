@@ -33,7 +33,7 @@ class SnapshotDumpTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("player=(20,16) facing=2 raw=AC", result.stdout)
             self.assertNotEqual(run("--dungeon-handoff-at").returncode, 0)
-            for cell in (0xA0, 0xA1):
+            for cell in (0xA0, 0xA1, 0xA6):
                 memory[map_at + 64 * 16 + 20] = cell
                 result = run("--dungeon-snapshot-at")
                 self.assertEqual(result.returncode, 0, result.stderr)

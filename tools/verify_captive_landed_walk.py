@@ -49,13 +49,13 @@ def main():
     parser.add_argument("segment")
     parser.add_argument("map_helper")
     parser.add_argument("walk_helper")
-    parser.add_argument("scans", help="comma-separated 48 and 50 scan bytes")
+    parser.add_argument("scans", help="comma-separated movement scans 47,49,48,50,4B,4D")
     parser.add_argument("--checkpoint", action="append", default=[],
                         help="original dump after each scan, in order")
     args = parser.parse_args()
-    scans = args.scans.split(",")
-    if not scans or any(scan not in ("48", "50") for scan in scans):
-        parser.error("only forward and backward scans 48 and 50 are supported")
+    scans = [scan.upper() for scan in args.scans.split(",")]
+    if not scans or any(scan not in ("47", "49", "48", "50", "4B", "4D") for scan in scans):
+        parser.error("only movement scans 47, 49, 48, 50, 4B and 4D are supported")
     start = snapshot_position(args.map_helper, args.start, args.segment)
     end = snapshot_position(args.map_helper, args.end, args.segment)
     output = subprocess.check_output(

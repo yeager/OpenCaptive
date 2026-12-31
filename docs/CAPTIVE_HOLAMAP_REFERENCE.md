@@ -1783,6 +1783,11 @@ For the locally checked first landing, both implementations reached
 (23,20) after two forward scans and (23,19) after a backward scan, starting
 at (23,18). This verifies that sequence only.
 
+The walk probe also accepts the original turn scans 47 and 49 and the
+sidestep scans 4B and 4D. A local comparison of
+47,49,4B,4D,48,50 matched each position and facing. The sidestep exposed
+an occupied 26h cell (A6h) that the snapshot decoder now accepts.
+
 ### Retaining routes at the search limit
 
 When a map contains many one-use links, the route search can reach its

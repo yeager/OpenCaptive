@@ -76,13 +76,20 @@ int main(int argc, char **argv) {
         printf("start %d %d %u\n", gs->party_x, gs->party_y,
                captive_raw_direction(gs->party_dir));
         for (int i = 4; i < argc; ++i) {
-            if (strcmp(argv[i], "48") && strcmp(argv[i], "50")) {
+            bool moved;
+            if (!strcmp(argv[i], "47") || !strcmp(argv[i], "49")) {
+                moved = game_state_turn_party(gs, !strcmp(argv[i], "47") ? -1 : 1);
+            } else if (!strcmp(argv[i], "48") || !strcmp(argv[i], "50") ||
+                       !strcmp(argv[i], "4B") || !strcmp(argv[i], "4D")) {
+                unsigned offset = !strcmp(argv[i], "50") ? 2u :
+                                  !strcmp(argv[i], "4B") ? 3u :
+                                  !strcmp(argv[i], "4D") ? 1u : 0u;
+                unsigned direction = ((unsigned)gs->party_dir + offset) % 4u;
+                moved = game_state_move_party(gs, dx[direction], dy[direction]);
+            } else {
                 free(gs);
                 return 2;
             }
-            unsigned direction = ((unsigned)gs->party_dir +
-                                  (!strcmp(argv[i], "50") ? 2u : 0u)) % 4u;
-            bool moved = game_state_move_party(gs, dx[direction], dy[direction]);
             printf("%s %u %d %d %u\n", argv[i], (unsigned)moved,
                    gs->party_x, gs->party_y, captive_raw_direction(gs->party_dir));
         }
