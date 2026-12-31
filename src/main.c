@@ -6824,6 +6824,10 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
             /* An orbit belongs to the old coordinates. A new flight must
              * establish a route against the regenerated point table. */
             game_state_clear_navigation_probes(gs);
+            /* The holomap can still be open over a live dungeon. Its
+             * selected probe no longer exists after D7CC clears the banks. */
+            captive_probe_droid = captive_probe_slot = -1;
+            captive_probe_dragging = false;
             gs->captive_saved_orbit_valid = 0u;
             memset(&gs->captive_saved_orbit, 0, sizeof(gs->captive_saved_orbit));
             captive_native_clear_flight();
@@ -13724,6 +13728,9 @@ static bool captive_check_native_carving(const GameState *gs,
                                                             uint64_t saved_ms = captive_native_flight_update_ms;
                                                             uint64_t saved_failure = captive_landing_failure_until_ms;
                                                             uint16_t saved_target = captive_holamap.flight_target_index;
+                                                            int saved_probe_droid = captive_probe_droid;
+                                                            int saved_probe_slot = captive_probe_slot;
+                                                            bool saved_probe_dragging = captive_probe_dragging;
                                                             special->captive_route_index = 0u;
                                                             special->captive_runtime.return_context = 0u;
                                                             special->captive_runtime.navigation_dirty = 0xffu;
@@ -13731,6 +13738,9 @@ static bool captive_check_native_carving(const GameState *gs,
                                                             uint16_t rebuilt_seed =
                                                                 (uint16_t)(special->mission_seed + 1u);
                                                             special->droids[0].items[0] = ITEM_ID_PLANET_PROBE;
+                                                            captive_probe_droid = 0;
+                                                            captive_probe_slot = 0;
+                                                            captive_probe_dragging = true;
                                                             special->droids[1].captive_components_valid = true;
                                                             memcpy(special->droids[1].captive_carried_extra[22],
                                                                 (uint8_t[]){0, 0x5b, 0, 0}, 4u);
@@ -13743,6 +13753,9 @@ static bool captive_check_native_carving(const GameState *gs,
                                                                 !entered && special->mission_seed == rebuilt_seed &&
                                                                 !special->droids[0].items[0] &&
                                                                 !special->droids[1].captive_carried_extra[22][1] &&
+                                                                captive_probe_droid == -1 &&
+                                                                captive_probe_slot == -1 &&
+                                                                !captive_probe_dragging &&
                                                                 special->captive_runtime.return_context == UINT16_MAX &&
                                                                 special->captive_navigation_snapshot.valid &&
                                                                 special->captive_navigation_snapshot.map_seed == rebuilt_seed &&
@@ -13756,6 +13769,9 @@ static bool captive_check_native_carving(const GameState *gs,
                                                             captive_native_flight_update_ms = saved_ms;
                                                             captive_landing_failure_until_ms = saved_failure;
                                                             captive_holamap.flight_target_index = saved_target;
+                                                            captive_probe_droid = saved_probe_droid;
+                                                            captive_probe_slot = saved_probe_slot;
+                                                            captive_probe_dragging = saved_probe_dragging;
                                                         }
                                                         if (ok) puts("Native ten-cycle navigation reset and save continuity verified");
                                                     }

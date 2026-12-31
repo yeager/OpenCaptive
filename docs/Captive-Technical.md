@@ -1133,6 +1133,9 @@ comparison exercises all 97 slots through the original initializer. Native
 layout regeneration clears carried planet probes in the corresponding UI
 inventory representation while preserving other records. The native UI
 does not model the held event as a separate packed record.
+If the dungeon's holomap is open when the layout changes, the native UI also
+releases its selected probe and drag state. This prevents a selection pointing
+at a cleared inventory slot.
 
 A separate orbit-stage DOS mouse probe distinguishes pointer delivery from
 CAPPO's hit test. Its first INT 33h request `(454,188)` was outside the
