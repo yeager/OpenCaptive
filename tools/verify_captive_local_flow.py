@@ -396,6 +396,10 @@ def main():
                     print("Native retained orbit and retarget flow was not verified")
                     return 1
                 if (name == "native flow" and option == "--captive-flow-check" and
+                        "Flow check: sidestep save and facing restored" not in result.stdout):
+                    print("Native sidestep save and facing were not restored")
+                    return 1
+                if (name == "native flow" and option == "--captive-flow-check" and
                         "Flow check: native turns and sidesteps verified" not in result.stdout):
                     print("Native turns and sidesteps were not verified")
                     return 1

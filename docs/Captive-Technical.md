@@ -5019,3 +5019,5 @@ states.
 The SDL flow check also turns left and right and takes both sidesteps
 from the first-base approach. It verifies position and facing after each
 input, then resumes the existing save and navigation checks.
+The SDL check saves and reloads at the sidestep checkpoint while facing
+east, and verifies both position and facing before the next step.

@@ -25547,6 +25547,23 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 9601u && gs.party_dir == DIR_EAST &&
                        gs.party_x == 22 && gs.party_y == 19 && gs.move_cooldown == 0u) {
+                captive_save_notice[0] = '\0';
+                const SDL_Keycode keys[] = {SDLK_F5};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 9604u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 9604u &&
+                       strcmp(captive_save_notice, _("Game saved")) == 0) {
+                captive_save_notice[0] = '\0';
+                const SDL_Keycode keys[] = {SDLK_F9};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 9605u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 9605u &&
+                       strcmp(captive_save_notice, _("Game loaded")) == 0 &&
+                       gs.mode == STATE_GAME && gs.party_dir == DIR_EAST &&
+                       gs.party_x == 22 && gs.party_y == 19 && gs.move_cooldown == 0u) {
+                printf("Flow check: sidestep save and facing restored\n");
                 const SDL_Keycode keys[] = {SDLK_KP_6};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 9602u;
