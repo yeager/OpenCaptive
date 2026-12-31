@@ -5015,3 +5015,7 @@ The waypoint hint requires both an active actor record and the cell's
 occupancy marker. A retained actor record in an unmarked cell must not
 advertise a blocking interaction. The local flow check exercises both
 states.
+
+The SDL flow check also turns left and right and takes both sidesteps
+from the first-base approach. It verifies position and facing after each
+input, then resumes the existing save and navigation checks.

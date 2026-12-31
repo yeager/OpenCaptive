@@ -182,6 +182,7 @@ class FlowEnvironmentTests(unittest.TestCase):
                 "Native dungeon probe view saved for process restart\n"
                 "Native probe view restart and dungeon return verified\n"
                 "Native waypoint obstacle clicks verified\n"
+                "Flow check: native turns and sidesteps verified\n"
                 "Native passage guide clicks verified\n"
                 "Native orbit browse and find clicks verified\n"
                 "Native holomap chip shortcut verified\n"

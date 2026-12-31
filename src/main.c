@@ -25535,6 +25535,31 @@ int main(int argc, char *argv[]) {
                        captive_flow_check_stage == 66u && gs.party_x == 22 &&
                        gs.party_y == 20 && gs.move_cooldown == 0u &&
                        gs.party_dir == DIR_SOUTH) {
+                const SDL_Keycode keys[] = {SDLK_KP_7};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 9600u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 9600u && gs.party_dir == DIR_EAST &&
+                       gs.party_x == 22 && gs.party_y == 20 && gs.move_cooldown == 0u) {
+                const SDL_Keycode keys[] = {SDLK_KP_4};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 9601u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 9601u && gs.party_dir == DIR_EAST &&
+                       gs.party_x == 22 && gs.party_y == 19 && gs.move_cooldown == 0u) {
+                const SDL_Keycode keys[] = {SDLK_KP_6};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 9602u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 9602u && gs.party_dir == DIR_EAST &&
+                       gs.party_x == 22 && gs.party_y == 20 && gs.move_cooldown == 0u) {
+                const SDL_Keycode keys[] = {SDLK_KP_9};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 9603u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 9603u && gs.party_dir == DIR_SOUTH &&
+                       gs.party_x == 22 && gs.party_y == 20 && gs.move_cooldown == 0u) {
+                printf("Flow check: native turns and sidesteps verified\n");
                 const SDL_Keycode keys[] = {SDLK_F10};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 160u;
