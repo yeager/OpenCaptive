@@ -5072,3 +5072,8 @@ before the ordering is used. Individual panels within each cell and side
 panels still follow the native approximation.
 The SDL check saves and reloads at the sidestep checkpoint while facing
 east, and verifies both position and facing before the next step.
+
+Foreground wall occlusion now follows the same split-copy plan and
+descriptor state as the native viewport pass. Synthetic tests check that
+a foreground panel hides only the covered part of a distant creature.
+Full pixel parity still requires comparison with the live DOS dispatch.

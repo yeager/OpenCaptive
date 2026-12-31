@@ -339,6 +339,55 @@ static void test_original_draw_cell_order(const TextureAtlas *atlas, uint32_t *f
     load_test_descriptors();
 }
 
+static void test_split_panel_depth(const TextureAtlas *atlas) {
+    static GameState gs;
+    static CreatureList actors;
+    static uint32_t open_view[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+    static uint32_t wall_view[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+    TextureAtlas test_atlas = *atlas;
+    memset(&gs, 0, sizeof(gs));
+    memset(&actors, 0, sizeof(actors));
+    gs.game_type = GAME_CAPTIVE;
+    gs.num_levels = 1;
+    gs.party_x = gs.party_y = 10;
+    gs.party_dir = DIR_NORTH;
+    for (int y = 0; y < MAP_HEIGHT; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x) gs.levels[0].cells[y][x].type = CELL_FLOOR;
+    actors.num_creatures = 1;
+    actors.creatures[0] = (Creature){.type = CREATURE_ALIEN1, .active = true,
+        .level = 0, .x = 10, .y = 8};
+    for (int i = 0; i < 6; ++i) test_atlas.alien_sheets[i] = 0;
+    for (int i = 0; i < 5; ++i) test_atlas.wall_sheets[i] = 0;
+    CaptiveDosDescriptor saved = captive_cappo_descriptors[18];
+    captive_cappo_descriptors[18] = (CaptiveDosDescriptor){
+        .destination_offset = 25 * 160, .width_bytes = 18, .height = 64, .flags = 0x18
+    };
+    for (size_t i = 0; i < sizeof(open_view) / sizeof(open_view[0]); ++i)
+        open_view[i] = wall_view[i] = 0xff010203u;
+    viewport_render_creatures_original(&gs, &actors, &test_atlas, open_view,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    gs.levels[0].cells[9][11].type = CELL_WALL;
+    viewport_render_creatures_original(&gs, &actors, &test_atlas, wall_view,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    unsigned covered = 0, visible = 0;
+    for (int y = 0; y < CAPTIVE_ORIGINAL_HEIGHT; ++y)
+        for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x) {
+            size_t at = (size_t)y * CAPTIVE_ORIGINAL_WIDTH + x;
+            if (open_view[at] == 0xff010203u) continue;
+            bool panel = x >= CAPTIVE_VIEWPORT_X && x < CAPTIVE_VIEWPORT_X + 144 &&
+                y >= CAPTIVE_VIEWPORT_Y + 25 && y < CAPTIVE_VIEWPORT_Y + 73;
+            if (panel) {
+                assert(wall_view[at] == 0xff010203u);
+                ++covered;
+            } else {
+                assert(wall_view[at] == open_view[at]);
+                ++visible;
+            }
+        }
+    assert(covered && visible);
+    captive_cappo_descriptors[18] = saved;
+}
+
 static void test_original_view_current_cell_objects(const TextureAtlas *atlas,
                                                       uint32_t *framebuffer) {
     TextureAtlas test_atlas = *atlas;
@@ -1466,6 +1515,7 @@ int main(void) {
     test_front_ornament_occludes_distant_sprite(&atlas, framebuffer);
     test_incomplete_viewport_sheets(&atlas, framebuffer);
     test_original_draw_cell_order(&atlas, framebuffer);
+    test_split_panel_depth(&atlas);
 
     return 0;
 }

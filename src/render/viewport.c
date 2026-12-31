@@ -1155,38 +1155,69 @@ void viewport_render(const CaptiveViewWindow *window,
 typedef struct {
     const CaptiveDosDescriptor *descriptor;
     const Texture *texture;
+    CaptiveDosCopyPlan plan;
     int forward;
 } ForegroundPanel;
 
 #define CAPTIVE_FOREGROUND_PANEL_COUNT (CAPTIVE_VISIBLE_CELL_COUNT + 8)
 
+/* Advance the same copy state as descriptor_blit_sheet, including copies
+ * that do not themselves form a foreground wall. */
+static const Texture *foreground_plan(const CaptiveDosDescriptor *d,
+    const TextureAtlas *atlas, int sheet, CaptiveDosCopyState *state,
+    CaptiveDosCopyPlan *plan) {
+    if (!d || !atlas || !d->width_bytes || !d->height) return NULL;
+    if (sheet < 0) sheet = viewport_descriptor_source_sheet(atlas, d->source_bank);
+    const Texture *tex = gfx_get(&atlas->gfx, sheet);
+    int x, y;
+    if (!tex || !tex->indices || !tex->pixels ||
+        !captive_dos_descriptor_destination_xy(d->destination_offset, &x, &y))
+        return NULL;
+    if (!(tex->packed && tex->width == PL5_WIDTH && tex->height == PL5_HEIGHT) &&
+        d->source_offset % 5u) return NULL;
+    if (!captive_dos_copy_plan(d, state, plan) ||
+        !captive_dos_descriptor_destination_xy(plan->destination_offset, &x, &y))
+        return NULL;
+    return tex;
+}
+
 static int foreground_panels(const CaptiveViewWindow *window, const TextureAtlas *atlas,
                              ForegroundPanel panels[CAPTIVE_FOREGROUND_PANEL_COUNT]) {
     if (!atlas || !captive_cappo_descriptors_ready()) return 0;
     int count = 0;
-    for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
-        int forward = captive_visible_cell_positions[i].forward;
-        if (window->hidden[i] || forward < 1) continue;
-        CellType type = window->visible[i].type;
-        if (type != CELL_WALL && type != CELL_DOOR && type != CELL_DOOR_LOCKED &&
-            !captive_iris_is_locked(type)) continue;
-        int id = original_wall_descriptor(forward, captive_visible_cell_positions[i].lateral);
-        unsigned wall_set = window->visible[i].wall_tex[(window->facing + 2) & 3];
-        if (id < 0 || wall_set >= 5u) wall_set = 0u;
-        if (id < 0) continue;
-        const CaptiveDosDescriptor *desc = &captive_cappo_descriptors[id];
-        const Texture *tex = gfx_get(&atlas->gfx, atlas->wall_sheets[wall_set]);
-        if (!tex || !tex->indices || !desc->width_bytes || !desc->height) continue;
-        panels[count++] = (ForegroundPanel){desc, tex, forward};
-    }
-    for (int range = 0; range < 4; ++range) {
+    CaptiveDosCopyState state = {0};
+    CaptiveDosCopyPlan plan;
+    int order[CAPTIVE_VISIBLE_CELL_COUNT];
+    original_cell_order(order);
+    (void)foreground_plan(&captive_cappo_descriptors[0], atlas, -1, &state, &plan);
+    for (int range = 4; range >= 0; --range) {
+        for (int n = 0; range > 0 && n < CAPTIVE_VISIBLE_CELL_COUNT; ++n) {
+            int i = order[n];
+            CaptiveViewCellPosition p = captive_visible_cell_positions[i];
+            if (window->hidden[i] || p.forward != range) continue;
+            int floor_id = original_floor_descriptor(range, p.lateral);
+            if (floor_id >= 0)
+                (void)foreground_plan(&captive_cappo_descriptors[floor_id], atlas,
+                                      -1, &state, &plan);
+            CellType type = window->visible[i].type;
+            if (type != CELL_WALL && type != CELL_DOOR && type != CELL_DOOR_LOCKED &&
+                !captive_iris_is_locked(type)) continue;
+            int id = original_wall_descriptor(range, p.lateral);
+            if (id < 0) continue;
+            unsigned wall_set = window->visible[i].wall_tex[(window->facing + 2) & 3];
+            if (wall_set >= 5u) wall_set = 0u;
+            const CaptiveDosDescriptor *desc = &captive_cappo_descriptors[id];
+            const Texture *tex = foreground_plan(desc, atlas, atlas->wall_sheets[wall_set],
+                                                  &state, &plan);
+            if (tex) panels[count++] = (ForegroundPanel){desc, tex, plan, range};
+        }
         for (int side = 0; side < 2; ++side) {
             unsigned wall_set;
             const CaptiveDosDescriptor *desc = original_side_panel(window, range, side, &wall_set);
-            if (!desc || !desc->width_bytes || !desc->height) continue;
-            const Texture *tex = gfx_get(&atlas->gfx, atlas->wall_sheets[wall_set]);
-            if (!tex || !tex->indices) continue;
-            panels[count++] = (ForegroundPanel){desc, tex, range - 1};
+            if (!desc) continue;
+            const Texture *tex = foreground_plan(desc, atlas, atlas->wall_sheets[wall_set],
+                                                  &state, &plan);
+            if (tex) panels[count++] = (ForegroundPanel){desc, tex, plan, range - 1};
         }
     }
     return count;
@@ -1197,29 +1228,28 @@ static bool foreground_panel_covers(const ForegroundPanel *panels, int count,
     for (int i = 0; i < count; ++i) {
         if (panels[i].forward >= forward) continue;
         const CaptiveDosDescriptor *d = panels[i].descriptor;
+        const CaptiveDosCopyPlan *plan = &panels[i].plan;
         const Texture *tex = panels[i].texture;
-        int dx = x - d->destination_offset % CAPTIVE_DOS_VIEW_STRIDE;
-        int dy = y - d->destination_offset / CAPTIVE_DOS_VIEW_STRIDE;
+        int dx = x - plan->destination_offset % CAPTIVE_DOS_VIEW_STRIDE;
+        int dy = y - plan->destination_offset / CAPTIVE_DOS_VIEW_STRIDE;
         int width = d->width_bytes * 8;
-        if (dx < 0 || dx >= width || dy < 0 || dy >= d->height) continue;
-        int source_x = (d->flags & CAPTIVE_DESC_FLAG_MIRROR_H) ? width - 1 - dx : dx;
-        int source_y = (d->flags & CAPTIVE_DESC_FLAG_MIRROR_V) ? d->height - 1 - dy : dy;
+        if (dx < 0 || dx >= width || dy < 0 || dy >= plan->height) continue;
+        int source_x = (plan->flags & CAPTIVE_DESC_FLAG_MIRROR_H) ? width - 1 - dx : dx;
+        uint16_t source_row = (uint16_t)(plan->source_offset + dy * plan->source_stride);
         uint8_t index;
         if (tex->packed && tex->width == PL5_WIDTH && tex->height == PL5_HEIGHT) {
-            size_t at = (size_t)d->source_offset + (size_t)source_y *
-                CAPTIVE_DOS_PACKED_SOURCE_STRIDE + (size_t)(source_x / 8) * 5u;
+            size_t at = (uint16_t)(source_row + (source_x / 8) * 5u);
             if (at > PL5_FILE_SIZE - 5u) continue;
             uint8_t group[8];
             pl5_decode_group(tex->packed + at, group);
             index = group[source_x % 8];
         } else {
-            if (d->source_offset % 5u) continue;
-            int sx = (d->source_offset % 200u) * 8 / 5 + source_x;
-            int sy = d->source_offset / 200u + source_y;
+            int sx = (plan->source_offset % CAPTIVE_DOS_PACKED_SOURCE_STRIDE) * 8 / 5 + source_x;
+            int sy = source_row / 200u;
             if (sx < 0 || sx >= tex->width || sy < 0 || sy >= tex->height) continue;
             index = tex->indices[sy * tex->width + sx];
         }
-        if ((d->flags & CAPTIVE_DESC_FLAG_MASK_ZERO) && !index) continue;
+        if ((plan->flags & CAPTIVE_DESC_FLAG_MASK_ZERO) && !index) continue;
         return true;
     }
     return false;
