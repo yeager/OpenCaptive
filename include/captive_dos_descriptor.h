@@ -20,8 +20,9 @@ typedef struct {
 } CaptiveDosDescriptor;
 
 typedef enum {
-    CAPTIVE_DESC_FLAG_MIRROR_H = 0x80,
-    CAPTIVE_DESC_FLAG_MIRROR_V = 0x40,
+    CAPTIVE_DESC_FLAG_MIRROR_H = 0x01,
+    CAPTIVE_DESC_FLAG_MASK_ZERO = 0x04,
+    CAPTIVE_DESC_FLAG_MIRROR_V = 0x08,
 } CaptiveDescriptorFlag;
 
 #define CAPTIVE_DOS_PACKED_SOURCE_STRIDE 200U

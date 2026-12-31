@@ -5048,5 +5048,13 @@ west than for north and south. The native view now samples one canonical
 5×5 window with the party at row 4, column 2 and derives the 19 visible
 cells from that same sample. Tests cover each facing and every sample
 position. Out-of-map cells remain explicit in the raw analysis.
+
+The ordinary 2DDD descriptor copy was compared with the original CPU
+routine in a local emulator using synthetic packed rows for all 16 low
+flag combinations. Bit 0 reverses horizontal pixels, bit 3 reverses rows,
+and bit 2 preserves the destination for palette index zero. With bit 2
+clear, zero overwrites the destination. The native compositor and
+foreground occlusion now use these rules. Runtime flag adjustments and
+the scaled copy paths still require separate verification.
 The SDL check saves and reloads at the sidestep checkpoint while facing
 east, and verifies both position and facing before the next step.

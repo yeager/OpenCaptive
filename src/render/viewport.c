@@ -583,7 +583,7 @@ static void descriptor_blit_sheet(const CaptiveDosDescriptor *desc,
             int dx = dst_x + x;
             if (dx < 0 || dx >= CAPTIVE_VIEWPORT_WIDTH) continue;
             uint8_t idx = tex->indices[sy * tex->width + sx];
-            if (idx == 0) continue;
+            if ((desc->flags & CAPTIVE_DESC_FLAG_MASK_ZERO) && idx == 0) continue;
             vp_buf[dy * vp_stride + dx] = tex->pixels[sy * tex->width + sx];
         }
     }
@@ -1192,7 +1192,7 @@ static bool foreground_panel_covers(const ForegroundPanel *panels, int count,
             if (sx < 0 || sx >= tex->width || sy < 0 || sy >= tex->height) continue;
             index = tex->indices[sy * tex->width + sx];
         }
-        if (!index) continue;
+        if ((d->flags & CAPTIVE_DESC_FLAG_MASK_ZERO) && !index) continue;
         return true;
     }
     return false;

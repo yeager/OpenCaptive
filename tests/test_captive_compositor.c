@@ -84,5 +84,32 @@ int main(void) {
     assert(captive_compositor_blit_packed(view, CAPTIVE_DOS_VIEW_STRIDE,
         packed, sizeof(packed), &descriptor, palette));
     assert(view[CAPTIVE_VIEWPORT_WIDTH - 2] == 0);
+
+    /* CAPPO 2DDD: exercise all ordinary copy flag combinations. The high
+     * bits alone do not mirror the source. Zero is opaque unless bit 2 is set. */
+    uint8_t rows[205] = {0};
+    const uint8_t top[5] = {1, 0, 0x63, 4, 5};
+    const uint8_t bottom[5] = {6, 7, 0x82, 9, 10};
+    memcpy(rows, top, 5);
+    memcpy(rows + 200, bottom, 5);
+    uint8_t decoded[2][8];
+    pl5_decode_group(top, decoded[0]);
+    pl5_decode_group(bottom, decoded[1]);
+    for (unsigned flags = 0; flags < 16; ++flags) {
+        descriptor = (CaptiveDosDescriptor){
+            .width_bytes = 1, .height = 2, .flags = (uint8_t)flags
+        };
+        memset(view, 0x55, sizeof(view));
+        assert(captive_compositor_blit_packed(view, CAPTIVE_DOS_VIEW_STRIDE,
+                                               rows, sizeof(rows), &descriptor, palette));
+        for (int y = 0; y < 2; ++y)
+            for (int x = 0; x < 8; ++x) {
+                uint8_t index = decoded[(flags & 8) ? 1 - y : y]
+                                       [(flags & 1) ? 7 - x : x];
+                uint32_t expected = ((flags & 4) && index == 0)
+                    ? 0x55555555u : palette[index];
+                assert(view[y * CAPTIVE_DOS_VIEW_STRIDE + x] == expected);
+            }
+    }
     return 0;
 }

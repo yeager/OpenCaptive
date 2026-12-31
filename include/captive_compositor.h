@@ -45,10 +45,9 @@ bool captive_compositor_blit_packed(uint32_t *view, int stride,
     const uint8_t *packed, size_t packed_size, const CaptiveDosDescriptor *descriptor,
     const uint32_t palette[CAPTIVE_COMPOSITOR_PALETTE_SIZE]);
 
-/* Execute a decoded DOS descriptor panel. Flags are the original CAPPO
- * flags: 0x80 mirrors horizontally and 0x40 mirrors vertically. Palette
- * index zero is always transparent. destination_offset uses the 160-byte DOS view
- * work-buffer layout. */
+/* Execute a decoded DOS descriptor panel. CAPPO bit 0 mirrors horizontally,
+ * bit 3 reverses rows, and bit 2 preserves destination pixels for index zero.
+ * The ordinary unscaled copy uses the 160-byte DOS work-buffer layout. */
 bool captive_compositor_blit_indices(
     uint32_t *view, int stride, const uint8_t *indices,
     int source_width, int source_height,

@@ -87,7 +87,9 @@ bool captive_compositor_blit_packed(uint32_t *view, int stride,
             for (int pixel = 0; pixel < 8; ++pixel) {
                 int x = group * 8 + pixel;
                 int dx = dst_x + ((d->flags & CAPTIVE_DESC_FLAG_MIRROR_H) ? width - 1 - x : x);
-                if (dx >= CAPTIVE_VIEWPORT_WIDTH || indices[pixel] == 0) continue;
+                if (dx >= CAPTIVE_VIEWPORT_WIDTH ||
+                    ((d->flags & CAPTIVE_DESC_FLAG_MASK_ZERO) && indices[pixel] == 0))
+                    continue;
                 view[(size_t)(dst_y + y) * (size_t)stride + (size_t)dx] = palette[indices[pixel]];
             }
         }
@@ -124,7 +126,7 @@ bool captive_compositor_blit_indices(
             int source_y = (flags & CAPTIVE_DESC_FLAG_MIRROR_V) ? source_height - 1 - y : y;
             size_t source = (size_t)source_y * (size_t)source_width + (size_t)source_x;
             uint8_t index = indices[source];
-            if (index == 0) continue;
+            if ((flags & CAPTIVE_DESC_FLAG_MASK_ZERO) && index == 0) continue;
             size_t dx = (size_t)(destination_x + x);
             view[dy * (size_t)stride + dx] = palette[index &
                                               (CAPTIVE_COMPOSITOR_PALETTE_SIZE - 1)];
