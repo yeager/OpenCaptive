@@ -88,7 +88,11 @@ bool captive_compositor_blit_packed_with_state(uint32_t *view, int stride,
         return false;
     int width = (int)d->width_bytes * 8;
     for (int y = 0; y < plan.height && dst_y + y < (int)CAPTIVE_DOS_VIEW_HEIGHT; ++y) {
-        uint16_t source_row = (uint16_t)(plan.source_offset + y * plan.source_stride);
+        /* 2DE5 tests the descriptor byte directly. The copy-plan XOR
+         * controls split geometry and must not invert this test. */
+        int source_y = (d->flags & CAPTIVE_DESC_FLAG_MIRROR_V)
+            ? plan.height - 1 - y : y;
+        uint16_t source_row = (uint16_t)(plan.source_offset + source_y * plan.source_stride);
         for (int group = 0; group < d->width_bytes; ++group) {
             size_t at = (uint16_t)(source_row + group * 5u);
             if (at > packed_size || packed_size - at < 5u) continue;
@@ -97,8 +101,7 @@ bool captive_compositor_blit_packed_with_state(uint32_t *view, int stride,
             for (int pixel = 0; pixel < 8; ++pixel) {
                 int x = group * 8 + pixel;
                 int dx = dst_x + ((plan.flags & CAPTIVE_DESC_FLAG_MIRROR_H) ? width - 1 - x : x);
-                if (dx >= CAPTIVE_VIEWPORT_WIDTH ||
-                    ((plan.flags & CAPTIVE_DESC_FLAG_MASK_ZERO) && indices[pixel] == 0))
+                if (dx >= CAPTIVE_VIEWPORT_WIDTH || indices[pixel] == 0)
                     continue;
                 view[(size_t)(dst_y + y) * (size_t)stride + (size_t)dx] = palette[indices[pixel]];
             }
@@ -136,7 +139,7 @@ bool captive_compositor_blit_indices(
             int source_y = (flags & CAPTIVE_DESC_FLAG_MIRROR_V) ? source_height - 1 - y : y;
             size_t source = (size_t)source_y * (size_t)source_width + (size_t)source_x;
             uint8_t index = indices[source];
-            if ((flags & CAPTIVE_DESC_FLAG_MASK_ZERO) && index == 0) continue;
+            if (index == 0) continue;
             size_t dx = (size_t)(destination_x + x);
             view[dy * (size_t)stride + dx] = palette[index &
                                               (CAPTIVE_COMPOSITOR_PALETTE_SIZE - 1)];

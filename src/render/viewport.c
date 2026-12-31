@@ -576,7 +576,9 @@ static void descriptor_blit_sheet(const CaptiveDosDescriptor *desc,
     int src_col = (int)((plan.source_offset % CAPTIVE_DOS_PACKED_SOURCE_STRIDE) * 8U / 5U);
 
     for (int y = 0; y < (int)plan.height; y++) {
-        int sy = (uint16_t)(plan.source_offset + y * plan.source_stride) /
+        int source_y = (desc->flags & CAPTIVE_DESC_FLAG_MIRROR_V)
+            ? plan.height - 1 - y : y;
+        int sy = (uint16_t)(plan.source_offset + source_y * plan.source_stride) /
                  CAPTIVE_DOS_PACKED_SOURCE_STRIDE;
         int dy = dst_y + y;
         if (sy < 0 || sy >= tex->height || dy < 0 || dy >= (int)CAPTIVE_DOS_VIEW_HEIGHT)
@@ -587,7 +589,7 @@ static void descriptor_blit_sheet(const CaptiveDosDescriptor *desc,
             int dx = dst_x + x;
             if (dx < 0 || dx >= CAPTIVE_VIEWPORT_WIDTH) continue;
             uint8_t idx = tex->indices[sy * tex->width + sx];
-            if ((plan.flags & CAPTIVE_DESC_FLAG_MASK_ZERO) && idx == 0) continue;
+            if (idx == 0) continue;
             vp_buf[dy * vp_stride + dx] = tex->pixels[sy * tex->width + sx];
         }
     }
@@ -1235,7 +1237,9 @@ static bool foreground_panel_covers(const ForegroundPanel *panels, int count,
         int width = d->width_bytes * 8;
         if (dx < 0 || dx >= width || dy < 0 || dy >= plan->height) continue;
         int source_x = (plan->flags & CAPTIVE_DESC_FLAG_MIRROR_H) ? width - 1 - dx : dx;
-        uint16_t source_row = (uint16_t)(plan->source_offset + dy * plan->source_stride);
+        int source_y = (d->flags & CAPTIVE_DESC_FLAG_MIRROR_V)
+            ? plan->height - 1 - dy : dy;
+        uint16_t source_row = (uint16_t)(plan->source_offset + source_y * plan->source_stride);
         uint8_t index;
         if (tex->packed && tex->width == PL5_WIDTH && tex->height == PL5_HEIGHT) {
             size_t at = (uint16_t)(source_row + (source_x / 8) * 5u);
@@ -1249,7 +1253,7 @@ static bool foreground_panel_covers(const ForegroundPanel *panels, int count,
             if (sx < 0 || sx >= tex->width || sy < 0 || sy >= tex->height) continue;
             index = tex->indices[sy * tex->width + sx];
         }
-        if ((plan->flags & CAPTIVE_DESC_FLAG_MASK_ZERO) && !index) continue;
+        if (!index) continue;
         return true;
     }
     return false;

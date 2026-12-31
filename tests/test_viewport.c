@@ -176,7 +176,7 @@ static void test_unaligned_descriptor_source(const TextureAtlas *atlas, uint32_t
     CaptiveDosDescriptor saved = captive_cappo_descriptors[0];
     captive_cappo_descriptors[0] = (CaptiveDosDescriptor){
         .source_offset = 1, .width_bytes = 1, .height = 2,
-        .flags = CAPTIVE_DESC_FLAG_MIRROR_H | CAPTIVE_DESC_FLAG_MASK_ZERO,
+        .flags = CAPTIVE_DESC_FLAG_MIRROR_H,
         .source_bank = 0
     };
     CaptiveViewWindow window = {0};

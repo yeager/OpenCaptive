@@ -4643,6 +4643,12 @@ routines. The current matrix covers 120 combinations of flags and dimensions. Th
 comparison calls the same packed-panel compositor used by the live viewport.
 Full frame composition and scene selection remain separate checks.
 
+The live packed compositor now uses bits 80h and 40h for horizontal and
+vertical mirroring respectively. Palette index zero is always transparent.
+Vertical selection tests the original descriptor byte before the split-copy
+state is applied, matching the test at 2DE5. The foreground occlusion pass uses
+the same source coordinates and transparency rule.
+
 ### Actor-aware waypoint walking
 
 Ordinary waypoint routes now avoid visible occupied cells, including the
