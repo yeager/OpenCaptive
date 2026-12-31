@@ -111,5 +111,60 @@ int main(void) {
                 assert(view[y * CAPTIVE_DOS_VIEW_STRIDE + x] == expected);
             }
     }
+    /* 2E50 splits a copy and carries the XOR and row count to the next
+     * descriptor. Exercise all branches with an eight-row source. */
+    static const struct {
+        uint8_t flags, height;
+        uint16_t source, destination, split;
+        uint8_t next_xor;
+    } cases[] = {
+        {0x18, 6, 400, 0x800, 2, 0x78},
+        {0x38, 4, 800, 0x800, 0, 0},
+        {0x58, 2, 1200, 0x800, 0, 0},
+        {0x78, 8, 0, 0x800, 0, 0},
+        {0x98, 7, 200, 0x800, 0, 0},
+        {0xb8, 8, 0, 0x800, 0, 0}
+    };
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        CaptiveDosCopyState state = {0};
+        CaptiveDosCopyPlan plan;
+        descriptor = (CaptiveDosDescriptor){
+            .destination_offset = 0x800, .width_bytes = 1, .height = 8,
+            .flags = cases[i].flags
+        };
+        assert(captive_dos_copy_plan(&descriptor, &state, &plan));
+        assert(plan.height == cases[i].height && plan.source_offset == cases[i].source);
+        assert(plan.destination_offset == cases[i].destination && plan.source_stride == 200);
+        assert(state.split_rows == cases[i].split && state.flag_xor == cases[i].next_xor);
+        if (cases[i].flags == 0x18) {
+            descriptor.flags = 0;
+            assert(captive_dos_copy_plan(&descriptor, &state, &plan));
+            assert(plan.flags == 0x78 && plan.destination_offset == 0x6c0);
+            assert(state.split_rows == 0);
+        }
+    }
+    CaptiveDosCopyState state = {0};
+    CaptiveDosCopyPlan plan;
+    descriptor = (CaptiveDosDescriptor){.width_bytes = 1, .height = 8, .flags = 8};
+    assert(captive_dos_copy_plan(&descriptor, &state, &plan));
+    assert(plan.source_offset == 1400 && plan.source_stride == -200 && plan.height == 8);
+    uint8_t split_source[1405] = {0};
+    for (unsigned y = 0; y < 8; ++y) {
+        split_source[y * 200] = (uint8_t)(y + 1);
+        palette[y + 1] = y + 100;
+    }
+    descriptor = (CaptiveDosDescriptor){
+        .destination_offset = 0x800, .width_bytes = 1, .height = 8, .flags = 0x18
+    };
+    memset(view, 0x55, sizeof(view));
+    state = (CaptiveDosCopyState){0};
+    assert(captive_compositor_blit_packed_with_state(view, CAPTIVE_DOS_VIEW_STRIDE,
+        split_source, sizeof(split_source), &descriptor, palette, &state));
+    assert(view[0x800] == palette[3] && view[0x800 + 5 * 160] == palette[8]);
+    descriptor.flags = 0;
+    assert(captive_compositor_blit_packed_with_state(view, CAPTIVE_DOS_VIEW_STRIDE,
+        split_source, sizeof(split_source), &descriptor, palette, &state));
+    assert(view[0x6c0] == palette[1] && view[0x6c0 + 7 * 160] == palette[8]);
+    assert(state.split_rows == 0);
     return 0;
 }

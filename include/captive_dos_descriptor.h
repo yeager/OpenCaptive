@@ -29,6 +29,22 @@ typedef enum {
 #define CAPTIVE_DOS_VIEW_STRIDE 160U
 #define CAPTIVE_DOS_VIEW_HEIGHT 112U
 
+/* CAPPO 2E50 carries the split-row count and flag XOR between copies.
+ * The caller owns this state and resets it at the original call boundary. */
+typedef struct {
+    uint8_t flag_xor;
+    uint16_t split_rows;
+} CaptiveDosCopyState;
+
+typedef struct {
+    uint16_t source_offset, destination_offset;
+    int16_t source_stride;
+    uint8_t height, flags;
+} CaptiveDosCopyPlan;
+
+bool captive_dos_copy_plan(const CaptiveDosDescriptor *descriptor,
+    CaptiveDosCopyState *state, CaptiveDosCopyPlan *plan);
+
 /* The DOS renderer builds the active view in a 160-byte row buffer.  The
  * display copy exposes only the first 144 pixels of each row.  Descriptor
  * destination offsets are byte offsets in that work buffer (CAPPO.EXE:

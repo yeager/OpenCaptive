@@ -543,7 +543,8 @@ int viewport_descriptor_source_sheet(const TextureAtlas *atlas,
 static void descriptor_blit_sheet(const CaptiveDosDescriptor *desc,
                                   const TextureAtlas *atlas,
                                   int source_sheet,
-                                  uint32_t *vp_buf, int vp_stride) {
+                                  uint32_t *vp_buf, int vp_stride,
+                                  CaptiveDosCopyState *copy_state) {
     if (!desc || !atlas || !vp_buf || desc->width_bytes == 0 || desc->height == 0)
         return;
     int sheet = source_sheet >= 0 ? source_sheet
@@ -553,8 +554,6 @@ static void descriptor_blit_sheet(const CaptiveDosDescriptor *desc,
     if (!tex || !tex->indices || !tex->pixels) return;
 
     int pixel_w = (int)desc->width_bytes * 8;
-    bool mirror = (desc->flags & CAPTIVE_DESC_FLAG_MIRROR_H) != 0;
-    bool reverse_rows = (desc->flags & CAPTIVE_DESC_FLAG_MIRROR_V) != 0;
     int dst_x, dst_y;
     if (!captive_dos_descriptor_destination_xy(desc->destination_offset, &dst_x, &dst_y))
         return;
@@ -563,17 +562,22 @@ static void descriptor_blit_sheet(const CaptiveDosDescriptor *desc,
      * five-byte PL5 group, where slicing the decoded sheet changes the colors.
      * Decode from the actual byte address when the original bytes are present. */
     if (tex->packed && tex->width == PL5_WIDTH && tex->height == PL5_HEIGHT) {
-        (void)captive_compositor_blit_packed(vp_buf, vp_stride, tex->packed,
-            PL5_FILE_SIZE, desc, pl5_default_palette);
+        (void)captive_compositor_blit_packed_with_state(vp_buf, vp_stride, tex->packed,
+            PL5_FILE_SIZE, desc, pl5_default_palette, copy_state);
         return;
     }
     /* Synthetic textures without packed bytes can represent aligned groups. */
     if (desc->source_offset % 5u != 0u) return;
-    int src_row = (int)(desc->source_offset / CAPTIVE_DOS_PACKED_SOURCE_STRIDE);
-    int src_col = (int)((desc->source_offset % CAPTIVE_DOS_PACKED_SOURCE_STRIDE) * 8U / 5U);
+    CaptiveDosCopyPlan plan;
+    if (!captive_dos_copy_plan(desc, copy_state, &plan) ||
+        !captive_dos_descriptor_destination_xy(plan.destination_offset, &dst_x, &dst_y))
+        return;
+    bool mirror = (plan.flags & CAPTIVE_DESC_FLAG_MIRROR_H) != 0;
+    int src_col = (int)((plan.source_offset % CAPTIVE_DOS_PACKED_SOURCE_STRIDE) * 8U / 5U);
 
-    for (int y = 0; y < (int)desc->height; y++) {
-        int sy = src_row + (reverse_rows ? desc->height - 1 - y : y);
+    for (int y = 0; y < (int)plan.height; y++) {
+        int sy = (uint16_t)(plan.source_offset + y * plan.source_stride) /
+                 CAPTIVE_DOS_PACKED_SOURCE_STRIDE;
         int dy = dst_y + y;
         if (sy < 0 || sy >= tex->height || dy < 0 || dy >= (int)CAPTIVE_DOS_VIEW_HEIGHT)
             continue;
@@ -583,7 +587,7 @@ static void descriptor_blit_sheet(const CaptiveDosDescriptor *desc,
             int dx = dst_x + x;
             if (dx < 0 || dx >= CAPTIVE_VIEWPORT_WIDTH) continue;
             uint8_t idx = tex->indices[sy * tex->width + sx];
-            if ((desc->flags & CAPTIVE_DESC_FLAG_MASK_ZERO) && idx == 0) continue;
+            if ((plan.flags & CAPTIVE_DESC_FLAG_MASK_ZERO) && idx == 0) continue;
             vp_buf[dy * vp_stride + dx] = tex->pixels[sy * tex->width + sx];
         }
     }
@@ -591,8 +595,9 @@ static void descriptor_blit_sheet(const CaptiveDosDescriptor *desc,
 
 static void descriptor_blit(const CaptiveDosDescriptor *desc,
                             const TextureAtlas *atlas,
-                            uint32_t *vp_buf, int vp_stride) {
-    descriptor_blit_sheet(desc, atlas, -1, vp_buf, vp_stride);
+                            uint32_t *vp_buf, int vp_stride,
+                            CaptiveDosCopyState *copy_state) {
+    descriptor_blit_sheet(desc, atlas, -1, vp_buf, vp_stride, copy_state);
 }
 
 static int original_wall_descriptor(int range, int lateral) {
@@ -670,13 +675,13 @@ static void side_ornament_bounds(int range, int side, int *x, int *y,
 
 static void render_original_side_panels(const CaptiveViewWindow *window,
                                          const TextureAtlas *atlas, int range,
-                                         uint32_t *work) {
+                                         uint32_t *work, CaptiveDosCopyState *copy_state) {
     for (int side = 0; side < 2; ++side) {
         unsigned wall_set;
         const CaptiveDosDescriptor *panel = original_side_panel(window, range, side, &wall_set);
         if (!panel) continue;
         descriptor_blit_sheet(panel, atlas, atlas->wall_sheets[wall_set],
-                              work, CAPTIVE_DOS_VIEW_STRIDE);
+                              work, CAPTIVE_DOS_VIEW_STRIDE, copy_state);
         const MapCell *center = visible_cell_at(window, range, 0);
         if (!center) continue;
         int face = (window->facing + (side == 0 ? 3 : 1)) & 3;
@@ -792,11 +797,12 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
 
     uint32_t work[CAPTIVE_DOS_VIEW_STRIDE * CAPTIVE_DOS_VIEW_HEIGHT];
     memset(work, 0, sizeof(work));
+    CaptiveDosCopyState copy_state = {0};
 
     /* Runtime record 0 supplies the upper background. Depth-specific floor
      * panels below occupy the lower part of the work buffer. */
     descriptor_blit(&captive_cappo_descriptors[0], atlas, work,
-                    CAPTIVE_DOS_VIEW_STRIDE);
+                    CAPTIVE_DOS_VIEW_STRIDE, &copy_state);
 
     for (int range = 4; range >= 1; --range) {
         for (int lateral = -2; lateral <= 2; ++lateral) {
@@ -813,7 +819,7 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
             int floor_id = original_floor_descriptor(range, lateral);
             if (floor_id >= 0)
                 descriptor_blit(&captive_cappo_descriptors[floor_id], atlas,
-                                work, CAPTIVE_DOS_VIEW_STRIDE);
+                                work, CAPTIVE_DOS_VIEW_STRIDE, &copy_state);
 
             if (cell->type == CELL_WALL || cell->type == CELL_DOOR ||
                 cell->type == CELL_DOOR_LOCKED ||
@@ -826,7 +832,7 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
                     descriptor_blit_sheet(
                         &captive_cappo_descriptors[wall_id], atlas,
                         atlas->wall_sheets[wall_set], work,
-                        CAPTIVE_DOS_VIEW_STRIDE);
+                        CAPTIVE_DOS_VIEW_STRIDE, &copy_state);
                 }
                 if ((cell->type == CELL_WALL || captive_iris_is_locked(cell->type)) &&
                     (range != 1 || lateral != 0))
@@ -852,9 +858,9 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
             render_iris_cell(window, cell_index, atlas, work,
                              CAPTIVE_DOS_VIEW_STRIDE, CAPTIVE_DOS_VIEW_HEIGHT, 0, 0);
         }
-        render_original_side_panels(window, atlas, range, work);
+        render_original_side_panels(window, atlas, range, work, &copy_state);
     }
-    render_original_side_panels(window, atlas, 0, work);
+    render_original_side_panels(window, atlas, 0, work, &copy_state);
     const MapCell *party_cell = visible_cell_at(window, 0, 0);
     /* Objects on the party's own cell remain visible at their feet. The
      * descriptor pass above covers ranges one through four, so use the

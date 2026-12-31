@@ -44,6 +44,10 @@ bool captive_compositor_blit_all(uint32_t *view, int stride,
 bool captive_compositor_blit_packed(uint32_t *view, int stride,
     const uint8_t *packed, size_t packed_size, const CaptiveDosDescriptor *descriptor,
     const uint32_t palette[CAPTIVE_COMPOSITOR_PALETTE_SIZE]);
+/* Preserve CAPPO's split-copy state across successive descriptors. */
+bool captive_compositor_blit_packed_with_state(uint32_t *view, int stride,
+    const uint8_t *packed, size_t packed_size, const CaptiveDosDescriptor *descriptor,
+    const uint32_t palette[CAPTIVE_COMPOSITOR_PALETTE_SIZE], CaptiveDosCopyState *state);
 
 /* Execute a decoded DOS descriptor panel. CAPPO bit 0 mirrors horizontally,
  * bit 3 reverses rows, and bit 2 preserves destination pixels for index zero.

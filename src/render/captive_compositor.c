@@ -70,25 +70,35 @@ bool captive_compositor_blit_all(uint32_t *view, int stride,
 bool captive_compositor_blit_packed(uint32_t *view, int stride,
     const uint8_t *packed, size_t packed_size, const CaptiveDosDescriptor *d,
     const uint32_t palette[CAPTIVE_COMPOSITOR_PALETTE_SIZE]) {
+    CaptiveDosCopyState state = {0};
+    return captive_compositor_blit_packed_with_state(view, stride, packed,
+                                                     packed_size, d, palette, &state);
+}
+
+bool captive_compositor_blit_packed_with_state(uint32_t *view, int stride,
+    const uint8_t *packed, size_t packed_size, const CaptiveDosDescriptor *d,
+    const uint32_t palette[CAPTIVE_COMPOSITOR_PALETTE_SIZE], CaptiveDosCopyState *state) {
     int dst_x, dst_y;
     if (!view || !packed || !d || !palette || !d->width_bytes || !d->height ||
-        !view_stride_valid(stride, CAPTIVE_DOS_VIEW_STRIDE) ||
-        !captive_dos_descriptor_destination_xy(d->destination_offset, &dst_x, &dst_y))
+        !state || !view_stride_valid(stride, CAPTIVE_DOS_VIEW_STRIDE))
+        return false;
+    CaptiveDosCopyPlan plan;
+    if (!captive_dos_copy_plan(d, state, &plan) ||
+        !captive_dos_descriptor_destination_xy(plan.destination_offset, &dst_x, &dst_y))
         return false;
     int width = (int)d->width_bytes * 8;
-    for (int y = 0; y < d->height && dst_y + y < (int)CAPTIVE_DOS_VIEW_HEIGHT; ++y) {
-        int source_y = (d->flags & CAPTIVE_DESC_FLAG_MIRROR_V) ? d->height - 1 - y : y;
+    for (int y = 0; y < plan.height && dst_y + y < (int)CAPTIVE_DOS_VIEW_HEIGHT; ++y) {
+        uint16_t source_row = (uint16_t)(plan.source_offset + y * plan.source_stride);
         for (int group = 0; group < d->width_bytes; ++group) {
-            size_t at = (size_t)d->source_offset +
-                (size_t)source_y * CAPTIVE_DOS_PACKED_SOURCE_STRIDE + (size_t)group * 5u;
+            size_t at = (uint16_t)(source_row + group * 5u);
             if (at > packed_size || packed_size - at < 5u) continue;
             uint8_t indices[8];
             pl5_decode_group(packed + at, indices);
             for (int pixel = 0; pixel < 8; ++pixel) {
                 int x = group * 8 + pixel;
-                int dx = dst_x + ((d->flags & CAPTIVE_DESC_FLAG_MIRROR_H) ? width - 1 - x : x);
+                int dx = dst_x + ((plan.flags & CAPTIVE_DESC_FLAG_MIRROR_H) ? width - 1 - x : x);
                 if (dx >= CAPTIVE_VIEWPORT_WIDTH ||
-                    ((d->flags & CAPTIVE_DESC_FLAG_MASK_ZERO) && indices[pixel] == 0))
+                    ((plan.flags & CAPTIVE_DESC_FLAG_MASK_ZERO) && indices[pixel] == 0))
                     continue;
                 view[(size_t)(dst_y + y) * (size_t)stride + (size_t)dx] = palette[indices[pixel]];
             }

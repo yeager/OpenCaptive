@@ -15,6 +15,59 @@ static uint16_t read_le16(const uint8_t *bytes) {
     return (uint16_t)(bytes[0] | ((uint16_t)bytes[1] << 8));
 }
 
+bool captive_dos_copy_plan(const CaptiveDosDescriptor *d,
+    CaptiveDosCopyState *state, CaptiveDosCopyPlan *plan) {
+    if (!d || !state || !plan || !d->width_bytes || !d->height) return false;
+    CaptiveDosCopyPlan p = {
+        .source_offset = d->source_offset,
+        .destination_offset = d->destination_offset,
+        .source_stride = CAPTIVE_DOS_PACKED_SOURCE_STRIDE,
+        .height = d->height,
+        .flags = (uint8_t)(d->flags ^ state->flag_xor)
+    };
+    /* 2E25 calls 2E50 only when bit 3 is set. Its arithmetic uses
+     * 16-bit offsets and an 8-bit height. */
+    if (p.flags & 8u) {
+        if (!(p.flags & 0x10u)) {
+            p.source_offset = (uint16_t)(p.source_offset +
+                CAPTIVE_DOS_PACKED_SOURCE_STRIDE * (p.height - 1u));
+            p.source_stride = -(int16_t)CAPTIVE_DOS_PACKED_SOURCE_STRIDE;
+        } else {
+            unsigned skip = 0;
+            switch (p.flags & 0xe0u) {
+                case 0x00:
+                    skip = p.height >> 2u;
+                    state->split_rows = (uint16_t)skip;
+                    state->flag_xor = 0x78u;
+                    break;
+                case 0x20:
+                    skip = p.height >> 1u;
+                    state->split_rows = 0;
+                    break;
+                case 0x40:
+                    skip = 3u * (p.height >> 2u);
+                    state->split_rows = 0;
+                    break;
+                case 0x60:
+                    p.destination_offset = (uint16_t)(p.destination_offset -
+                        (uint32_t)state->split_rows * CAPTIVE_DOS_VIEW_STRIDE);
+                    state->split_rows = 0;
+                    break;
+                case 0x80:
+                    skip = 1u;
+                    break;
+                default:
+                    break;
+            }
+            p.source_offset = (uint16_t)(p.source_offset +
+                skip * CAPTIVE_DOS_PACKED_SOURCE_STRIDE);
+            p.height = (uint8_t)(p.height - skip);
+        }
+    }
+    *plan = p;
+    return true;
+}
+
 bool captive_dos_descriptor_destination_xy(uint16_t destination_offset,
                                            int *x, int *y) {
     if (!x || !y || destination_offset >=

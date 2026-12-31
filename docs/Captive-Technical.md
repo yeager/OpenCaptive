@@ -5056,5 +5056,12 @@ and bit 2 preserves the destination for palette index zero. With bit 2
 clear, zero overwrites the destination. The native compositor and
 foreground occlusion now use these rules. Runtime flag adjustments and
 the scaled copy paths still require separate verification.
+
+The 2E50 copy planner now implements the original row splits, source stride
+and destination adjustment, including the 5E8E/5E8F state carried between
+descriptors. The native descriptor pass retains this state for the frame.
+Local CPU-emulator checks covered the 18/38/58/78/98 and higher flag
+branches with synthetic rows. The descriptor pass still uses an approximate
+draw sequence, so these checks do not establish full viewport parity.
 The SDL check saves and reloads at the sidestep checkpoint while facing
 east, and verifies both position and facing before the next step.
