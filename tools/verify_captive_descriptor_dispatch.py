@@ -33,6 +33,9 @@ def main():
               for byte6 in (0, 12, 13, 127, 128, 255)]
     cases += [(raw, 1, 0, 0, 0, byte6) for raw in (0x18, 0x19)
               for byte6 in range(256)]
+    cases += [(raw, value, facing, 0, 0, 3) for raw in range(0x10, 0x18)
+              for value in (0, 1, 5, 6, 7, 12, 127, 128, 255)
+              for facing in range(4)]
     payload = "".join(" ".join(map(str, case)) + "\n" for case in cases)
     native = subprocess.run([str(args.native_check.resolve())], input=payload,
                             text=True, capture_output=True, check=True).stdout.splitlines()
@@ -52,6 +55,8 @@ def main():
             entry = 0x5EA3 if raw == 0x1B else 0x93AE
             cpu.mem_write(base + entry, bytes([0x34, 0x12, direction, 0]))
         cpu.mem_write(base + 0x9000, bytes([byte6]))
+        if 0x10 <= raw <= 0x17:
+            cpu.mem_write(base + 0x1279, bytes([bp]))
         cpu.mem_write(0x7FFFC, bytes([0, 0x80]))
         for reg, value in ((UC_X86_REG_CS, 0x3000), (UC_X86_REG_DS, 0x0E3F),
                 (UC_X86_REG_SS, 0x7000), (UC_X86_REG_SP, 0xFFFC),
@@ -72,13 +77,13 @@ def main():
             ip = address - 0x30000
             if ip in (0x2768, 0x42E2):
                 return_near()
-            elif ip == 0x1C90 and raw in (0x18, 0x19, 0x1B):
+            elif ip == 0x1C90 and raw < 0x30:
                 helper = True
                 return_near()
             elif ip == 0x2DD7:
                 operands.append(uc.reg_read(UC_X86_REG_AX))
                 return_near()
-            elif ip == 0x432D and raw == 0x19:
+            elif (ip == 0x432D and raw == 0x19) or (ip == 0x1F22 and 0x10 <= raw <= 0x17):
                 completed = True
                 uc.emu_stop()
             elif ip == (0x8000 if raw < 0x30 else 0x2738):
@@ -86,7 +91,8 @@ def main():
                 uc.emu_stop()
 
         cpu.hook_add(UC_HOOK_CODE, hook)
-        entry = {0x18: 0x1DFC, 0x19: 0x1E13, 0x1B: 0x1D72}.get(raw, 0x201C)
+        entry = {0x18: 0x1DFC, 0x19: 0x1E13, 0x1B: 0x1D72}.get(
+            raw, 0x1E35 if raw < 0x18 else 0x201C)
         cpu.emu_start(0x30000 + entry,
                       0xEFFFF, count=10000)
         expected = list(map(int, line.split()))

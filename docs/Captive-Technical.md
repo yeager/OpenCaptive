@@ -5092,3 +5092,10 @@ descriptor path. The 1DFC and 1E13 direct selectors use the original
 signed byte comparison. The isolated verifier covers these paths and 201C
 with 2,072 synthetic cases. It skips 1C90 rendering, 42E2 and the 432D
 continuation, so their additional drawing and state effects remain open.
+
+The 1E35 static descriptor prefix now selects its branch from bit 2 of
+the raw cell, and emits the second descriptor only at the original
+threshold. The 17E branch subtracts six before selecting its second
+descriptor. The isolated verifier now covers 2,360 cases, including
+both branches and their boundaries. It stops before the 1F22 continuation
+and does not verify the additional state-dependent drawing there.

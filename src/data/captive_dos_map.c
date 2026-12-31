@@ -1442,14 +1442,21 @@ bool captive_dos_dispatch_descriptor_operands(
                                 CAPTIVE_DOS_FACING_OFFSET] & 3U;
         if (((uint8_t)(raw - 0x12U - orientation - facing) & 3U) != 0U)
             return true;
-        if (record->byte_at_5 & 0x04U) {
+        if (raw & 0x04U) {
             out->descriptor_id[0] = (uint16_t)(table_value + 0x17EU);
-            out->descriptor_id[1] = (uint16_t)(table_value + 0x18BU);
+            out->descriptor_count = 1;
+            if (table_value >= 6U) {
+                out->descriptor_id[1] = (uint16_t)(table_value - 6U + 0x18BU);
+                out->descriptor_count = 2;
+            }
         } else {
             out->descriptor_id[0] = (uint16_t)(table_value + 0x192U);
-            out->descriptor_id[1] = (uint16_t)(table_value + 0x199U);
+            out->descriptor_count = 1;
+            if (table_value > 6U) {
+                out->descriptor_id[1] = (uint16_t)(table_value + 0x199U);
+                out->descriptor_count = 2;
+            }
         }
-        out->descriptor_count = 2;
         return true;
     }
 

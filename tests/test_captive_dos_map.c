@@ -656,6 +656,19 @@ int main(void) {
     assert(operands.handler_address == 0x1E35);
     assert(operands.descriptor_id[0] == 0x01DC);
     assert(operands.descriptor_id[1] == 0x01E3);
+    memory[base + 0x1276 + 3] = 5;
+    assert(captive_dos_dispatch_descriptor_operands(
+        memory, 0x100000u, ds, &record, 0x10, &operands));
+    assert(operands.descriptor_count == 1 && operands.descriptor_id[0] == 0x197);
+    assert(captive_dos_dispatch_descriptor_operands(
+        memory, 0x100000u, ds, &record, 0x14, &operands));
+    assert(operands.descriptor_count == 1 && operands.descriptor_id[0] == 0x183);
+    memory[base + 0x1276 + 3] = 6;
+    assert(captive_dos_dispatch_descriptor_operands(
+        memory, 0x100000u, ds, &record, 0x14, &operands));
+    assert(operands.descriptor_count == 2 && operands.descriptor_id[0] == 0x184 &&
+           operands.descriptor_id[1] == 0x18B);
+    memory[base + 0x1276 + 3] = 0x4A;
     record.byte_at_4 = 3;
     record.byte_at_5 = 0x08;
     memory[base + 0x8CFD] = 3;
