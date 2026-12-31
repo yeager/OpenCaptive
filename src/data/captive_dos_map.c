@@ -1017,24 +1017,25 @@ bool captive_dos_view_window_build(const CaptiveDosMapState *state,
         for (int col = 0; col < 5; ++col) {
             int x = state->player_x;
             int y = state->player_y;
-            /* The four branches in CAPPO 0x1818 write the same 5x5
-             * neighbourhood in different traversal orders. */
+            /* CAPPO 1818 writes a fixed 5x5 buffer. For east/west
+             * the inner loop walks map rows, for north/south columns.
+             * Each outer iteration skips three buffer padding bytes. */
             switch (state->facing) {
                 case 0:
-                    x -= 2 + row;
-                    y -= 4 - col;
+                    x += col - 2;
+                    y += row - 4;
                     break;
                 case 1:
-                    x -= 4 - row;
+                    x += row - 4;
                     y += 2 - col;
                     break;
                 case 2:
-                    x += 2 - row;
-                    y += 4 - col;
+                    x += 2 - col;
+                    y += 4 - row;
                     break;
                 case 3:
                     x += 4 - row;
-                    y -= 2 - col;
+                    y += col - 2;
                     break;
                 default:
                     return false;

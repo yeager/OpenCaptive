@@ -9,10 +9,14 @@
  * rotated into a fixed forward-facing order before visibility cleanup and
  * screen-space drawing. */
 #define CAPTIVE_VIEW_WINDOW_SIZE 5
-#define CAPTIVE_VIEW_WINDOW_ORIGIN 2
+#define CAPTIVE_VIEW_WINDOW_CENTER_COLUMN 2
+#define CAPTIVE_VIEW_WINDOW_PARTY_ROW 4
 #define CAPTIVE_VISIBLE_CELL_COUNT 19
 
 typedef struct {
+    /* Canonical view coordinates, far row first. The party is at [4][2].
+     * DOS rotates this buffer for east/west; native rendering uses this
+     * orientation for all four facings. */
     MapCell cells[CAPTIVE_VIEW_WINDOW_SIZE][CAPTIVE_VIEW_WINDOW_SIZE];
     MapCell visible[CAPTIVE_VISIBLE_CELL_COUNT];
     Direction facing;

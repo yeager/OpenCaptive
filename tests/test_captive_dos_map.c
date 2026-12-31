@@ -572,6 +572,25 @@ int main(void) {
     assert(window.raw[0][4] == (uint8_t)(7 * 64 + 8));
     assert(window.raw[4][0] == (uint8_t)(3 * 64 + 4));
     assert(window.raw[4][4] == (uint8_t)(7 * 64 + 4));
+    /* Give each map location a non-periodic test value across this window. */
+    for (int i = 0; i < CAPTIVE_DOS_MAP_SIZE; ++i)
+        state.cells[i] = (uint8_t)((i * 73 + i / 64 * 19) & 255);
+    static const int corners[4][4][2] = {
+        {{2,1},{6,1},{2,5},{6,5}},
+        {{0,7},{0,3},{4,7},{4,3}},
+        {{6,9},{2,9},{6,5},{2,5}},
+        {{8,3},{8,7},{4,3},{4,7}}
+    };
+    for (unsigned facing = 0; facing < 4; ++facing) {
+        state.facing = (uint8_t)facing;
+        assert(captive_dos_view_window_build(&state, &window));
+        for (unsigned corner = 0; corner < 4; ++corner) {
+            int row = corner / 2 * 4, col = corner % 2 * 4;
+            int x = corners[facing][corner][0], y = corners[facing][corner][1];
+            assert(!window.outside[row][col]);
+            assert(window.raw[row][col] == state.cells[y * 64 + x]);
+        }
+    }
 
     state.player_x = 0;
     state.player_y = 0;

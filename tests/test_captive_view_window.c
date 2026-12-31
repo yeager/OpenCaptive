@@ -38,16 +38,41 @@ int main(void) {
     CaptiveViewWindow window;
     state.party_dir = DIR_NORTH;
     captive_view_window_build(&state, &window);
-    assert(window.cells[4][2].type == CELL_GENERATOR);
-    assert(window.cells[2][4].type == CELL_SHOP);
+    assert(window.cells[2][2].type == CELL_GENERATOR);
+    assert(window.cells[4][4].type == CELL_SHOP);
     assert(window.visible[11].type == CELL_GENERATOR); /* two forward */
     assert(window.visible[17].type == CELL_WALL);      /* current cell */
 
     state.party_dir = DIR_EAST;
     captive_view_window_build(&state, &window);
-    assert(window.cells[4][2].type == CELL_SHOP);
-    assert(window.cells[2][4].type == CELL_TERMINAL);
+    assert(window.cells[2][2].type == CELL_SHOP);
+    assert(window.cells[4][4].type == CELL_TERMINAL);
     assert(window.visible[11].type == CELL_SHOP);
+
+    /* Every visible cell comes from the same forward-facing 5x5 sample,
+     * including the far rows and the lateral cells at the party. */
+    static const int fx[] = {0, 1, 0, -1}, fy[] = {-1, 0, 1, 0};
+    for (int y = 0; y < MAP_HEIGHT; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x)
+            state.levels[0].cells[y][x].captive_code = (uint8_t)(x + 17 * y);
+    for (int dir = 0; dir < 4; ++dir) {
+        state.party_dir = (Direction)dir;
+        captive_view_window_build(&state, &window);
+        for (int row = 0; row < 5; ++row)
+            for (int col = 0; col < 5; ++col) {
+                int f = 4 - row, l = col - 2;
+                int x = 10 + f * fx[dir] + l * fx[(dir + 1) & 3];
+                int y = 10 + f * fy[dir] + l * fy[(dir + 1) & 3];
+                assert(window.cells[row][col].captive_code ==
+                       state.levels[0].cells[y][x].captive_code);
+            }
+        for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
+            CaptiveViewCellPosition p = captive_visible_cell_positions[i];
+            assert(memcmp(&window.visible[i], &window.cells[4 - p.forward][2 + p.lateral],
+                          sizeof(MapCell)) == 0);
+        }
+    }
+    state.party_dir = DIR_EAST;
 
     /* A return-frame camera must not relocate the actual party. */
     CaptiveViewWindow projected, expected;

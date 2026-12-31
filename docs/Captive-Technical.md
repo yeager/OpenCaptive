@@ -5041,5 +5041,12 @@ DS:5FF9 or the matching state record at DS:6025.
 The dump tool reports the helper operand separately from the handler
 operands. These results remain analysis inputs until the full live
 dispatch sequence and its pixel output have been compared with DOS.
+
+The 1818 copy routine was also checked in a local CPU emulator for all
+four facings. Its raw 5×5 buffer has a different traversal for east and
+west than for north and south. The native view now samples one canonical
+5×5 window with the party at row 4, column 2 and derives the 19 visible
+cells from that same sample. Tests cover each facing and every sample
+position. Out-of-map cells remain explicit in the raw analysis.
 The SDL check saves and reloads at the sidestep checkpoint while facing
 east, and verifies both position and facing before the next step.

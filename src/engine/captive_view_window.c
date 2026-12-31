@@ -139,14 +139,13 @@ void captive_view_window_build_at(const GameState *gs, int camera_x, int camera_
     int rx = forward_x[(direction + 1) & 3];
     int ry = forward_y[(direction + 1) & 3];
 
-    for (int forward = -CAPTIVE_VIEW_WINDOW_ORIGIN;
-         forward <= CAPTIVE_VIEW_WINDOW_ORIGIN; ++forward) {
-        for (int lateral = -CAPTIVE_VIEW_WINDOW_ORIGIN;
-             lateral <= CAPTIVE_VIEW_WINDOW_ORIGIN; ++lateral) {
+    for (int row = 0; row < CAPTIVE_VIEW_WINDOW_SIZE; ++row) {
+        int forward = CAPTIVE_VIEW_WINDOW_PARTY_ROW - row;
+        for (int col = 0; col < CAPTIVE_VIEW_WINDOW_SIZE; ++col) {
+            int lateral = col - CAPTIVE_VIEW_WINDOW_CENTER_COLUMN;
             int x = camera_x + forward * fx + lateral * rx;
             int y = camera_y + forward * fy + lateral * ry;
-            MapCell *out = &window->cells[forward + CAPTIVE_VIEW_WINDOW_ORIGIN]
-                                           [lateral + CAPTIVE_VIEW_WINDOW_ORIGIN];
+            MapCell *out = &window->cells[row][col];
             if (x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT) {
                 *out = level->cells[y][x];
             } else {
@@ -158,13 +157,8 @@ void captive_view_window_build_at(const GameState *gs, int camera_x, int camera_
     for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
         int forward = captive_visible_cell_positions[i].forward;
         int lateral = captive_visible_cell_positions[i].lateral;
-        int x = camera_x + forward * fx + lateral * rx;
-        int y = camera_y + forward * fy + lateral * ry;
-        if (x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT) {
-            window->visible[i] = level->cells[y][x];
-        } else {
-            window->visible[i].type = CELL_WALL;
-        }
+        window->visible[i] = window->cells[CAPTIVE_VIEW_WINDOW_PARTY_ROW - forward]
+                                         [CAPTIVE_VIEW_WINDOW_CENTER_COLUMN + lateral];
     }
     captive_view_window_hide_occluded(window);
 }
