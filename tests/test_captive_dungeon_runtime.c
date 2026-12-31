@@ -1,5 +1,6 @@
 #include "captive_dungeon_runtime.h"
 #include "captive_dungeon_bridge.h"
+#include "captive_dos_map_load.h"
 #include "captive_cappo_spawn_data.h"
 #include "captive_iris.h"
 #include "captive_actor.h"
@@ -1185,6 +1186,22 @@ static void test_return_map_bridge(void) {
     cell->captive_code = 0x1fu;
     assert(game_state_captive_redraw_party_cell(gs, module, 0x19000u));
     assert(cell->captive_code == 0x1eu);
+    /* A redraw must update the type used by collision and save validation,
+     * even if the previous cell was classified differently. */
+    const uint8_t redraw_codes[] = {0x1fu, 0xa1u, 0x25u, 0xa7u, 0x29u,
+                                    0x35u, 0x37u, 0xe1u};
+    for (size_t i = 0u; i < sizeof(redraw_codes); ++i) {
+        uint8_t raw = redraw_codes[i];
+        cell->captive_code = raw;
+        cell->type = CELL_DOOR;
+        cell->gm_source_type = 123u;
+        cell->flags = 0x81u;
+        assert(game_state_captive_redraw_party_cell(gs, module, 0x19000u));
+        assert(cell->captive_code == (raw & 0xfeu));
+        assert(cell->type == (captive_gm_output_cell_is_blocked(raw & 0x7eu)
+                              ? CELL_WALL : CELL_FLOOR));
+        assert(cell->gm_source_type == 123u && cell->flags == 0x81u);
+    }
     /* Matching passage records generate additional placements in table order. */
     assert(captive_cappo_placement_reset(&gs->captive_runtime.slots, 0u));
     gs->captive_runtime.passages[0] = (CaptivePassageRecord){0x0a0au, 1u, 2u, 1u};

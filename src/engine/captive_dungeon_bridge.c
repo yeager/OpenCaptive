@@ -253,7 +253,13 @@ bool game_state_captive_redraw_party_cell(GameState *gs, const uint8_t *module, 
     }
     uint8_t before = cell->captive_code;
     cell->captive_code = captive_landing_redraw_cell(before);
-    if (cell->captive_code != before) gs->captive_runtime.map_carved = true;
+    if (cell->captive_code != before) {
+        /* Redraw can change the terrain classification as well as the raw
+         * byte. Collision and save validation both use the native type. */
+        cell->type = captive_gm_output_cell_is_blocked(cell->captive_code & 0x7fu)
+            ? CELL_WALL : CELL_FLOOR;
+        gs->captive_runtime.map_carved = true;
+    }
     return true;
 }
 
