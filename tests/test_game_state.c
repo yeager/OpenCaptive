@@ -137,6 +137,32 @@ static void test_captive_generated_link_step(void) {
     free(gs);
 }
 
+static void test_captive_navigation_probe_reset(void) {
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(gs);
+    game_state_init(gs, GAME_CAPTIVE, 1);
+    for (unsigned d = 0; d < 4; ++d) {
+        Droid *droid = &gs->droids[d];
+        droid->captive_components_valid = true;
+        droid->items[0] = ITEM_ID_PLANET_PROBE;
+        droid->items[1] = ITEM_ID_DROID_CHIP;
+        memcpy(droid->captive_components[2], (uint8_t[]){1, 0x5b, 3, 4}, 4);
+        memcpy(droid->captive_components[3], (uint8_t[]){1, 0x5c, 3, 4}, 4);
+        memcpy(droid->captive_carried_extra[22], (uint8_t[]){0, 0x5b, 0, 0}, 4);
+        memcpy(droid->captive_carried_extra[0], (uint8_t[]){0, 0x63, 0, 0}, 4);
+    }
+    game_state_clear_navigation_probes(gs);
+    for (unsigned d = 0; d < 4; ++d) {
+        const Droid *droid = &gs->droids[d];
+        assert(!droid->items[0] && droid->items[1] == ITEM_ID_DROID_CHIP);
+        assert(!memcmp(droid->captive_components[2], (uint8_t[4]){0}, 4));
+        assert(!memcmp(droid->captive_components[3], (uint8_t[]){1, 0x5c, 3, 4}, 4));
+        assert(!memcmp(droid->captive_carried_extra[22], (uint8_t[4]){0}, 4));
+        assert(droid->captive_carried_extra[0][1] == 0x63);
+    }
+    free(gs);
+}
+
 static void test_captive_probe_discovery(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs);
@@ -5612,6 +5638,7 @@ int main(void) {
     test_captive_generated_link_step();
     test_live_steps_without_gm_provenance();
     test_optional_local_cappo_handoff();
+    test_captive_navigation_probe_reset();
     test_captive_probe_discovery();
     test_captive_landing_recovery_uses_generated_position();
     test_captive_generated_waypoint_matches_map();

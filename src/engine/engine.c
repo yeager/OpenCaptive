@@ -374,6 +374,24 @@ bool game_state_begin_planet_probe(GameState *gs, unsigned droid, unsigned slot,
     return true;
 }
 
+void game_state_clear_navigation_probes(GameState *gs) {
+    if (!gs || gs->game_type != GAME_CAPTIVE) return;
+    for (unsigned d = 0u; d < 4u; ++d) {
+        Droid *droid = &gs->droids[d];
+        for (unsigned slot = 0u; slot < CAPTIVE_PROBE_PRIMARY_SLOTS; ++slot) {
+            if (droid->items[slot] == ITEM_ID_PLANET_PROBE)
+                droid->items[slot] = 0u;
+            if (droid->captive_components_valid &&
+                droid->captive_components[slot][1] == 0x5bu)
+                memset(droid->captive_components[slot], 0, 4u);
+        }
+        if (droid->captive_components_valid)
+            for (unsigned slot = 0u; slot < CAPTIVE_CARRIED_SLOT_COUNT; ++slot)
+                if (droid->captive_carried_extra[slot][1] == 0x5bu)
+                    memset(droid->captive_carried_extra[slot], 0, 4u);
+    }
+}
+
 bool game_state_drop_planet_probe(GameState *gs, unsigned droid, unsigned slot,
                                   uint8_t *marker_type) {
     if (!game_state_begin_planet_probe(gs, droid, slot, marker_type)) return false;

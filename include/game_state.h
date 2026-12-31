@@ -421,6 +421,8 @@ bool game_state_captive_near_landing(const GameState *gs);
  * type without changing discovery until the flight completes. */
 bool game_state_begin_planet_probe(GameState *gs, unsigned droid, unsigned slot,
                                    uint8_t *marker_type);
+/* CAPPO D7CC clears probe records when the navigation layout is rebuilt. */
+void game_state_clear_navigation_probes(GameState *gs);
 /* Drop a carried probe and immediately reveal its marker (diagnostic helper). */
 bool game_state_drop_planet_probe(GameState *gs, unsigned droid, unsigned slot,
                                   uint8_t *marker_type);

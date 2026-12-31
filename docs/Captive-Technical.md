@@ -1118,7 +1118,7 @@ the map action without revealing a marker.
 A fresh 2,400-original-tick point-1 run reached authentic orbit phase 6 and
 preserved a local memory dump for static record inspection. The initializer at
 `CS:D7CC` walks 24 four-byte event slots in each of the three records beginning
-at `DS:8DC7`, `DS:8ED5`, and `DS:8FE3`; its helper at `CS:D84E` clears a slot only
+at `DS:8DC7`, `DS:8ED5`, `DS:8FE3`, and `DS:90F1`; its helper at `CS:D84E` clears a slot only
 when its event word's high byte is `0x5B`. In the live `DS=0x1663` orbit dump,
 only slot 0 of each record was nonzero (`0x6300`); none contained `0x5Bxx`, and
 the selected-component and component-record pointers remained zero. Thus this
@@ -1127,6 +1127,12 @@ checkpoint. The global rectangle table still has no live component base, and
 the input that delivers `0x5B` to the zoom-in reveal branch remains unknown.
 The probe used only the user's local CAPPO.EXE; the dump stayed in a temporary
 local directory and was not added to the repository.
+
+The initializer also checks the held event at `DS:92CE`. A local Unicorn
+comparison exercises all 97 slots through the original initializer. Native
+layout regeneration clears carried planet probes in the corresponding UI
+inventory representation while preserving other records. The native UI
+does not model the held event as a separate packed record.
 
 A separate orbit-stage DOS mouse probe distinguishes pointer delivery from
 CAPPO's hit test. Its first INT 33h request `(454,188)` was outside the

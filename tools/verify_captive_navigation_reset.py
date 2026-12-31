@@ -148,13 +148,44 @@ def verify_dispatch_reset(image):
     return len(cases)
 
 
+def verify_probe_reset(image):
+    """Run D7CC through its four record banks and the held-event slot."""
+    from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
+    from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS,
+        UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_IP)
+
+    cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+    cpu.mem_map(0, 0x100000)
+    code, data = 0x40000, 0x0e3f0
+    cpu.mem_write(code, image[:0x10000])
+    for reg, value in ((UC_X86_REG_CS, 0x4000), (UC_X86_REG_DS, 0x0e3f),
+                       (UC_X86_REG_SS, 0x9000), (UC_X86_REG_SP, 0xfffc)):
+        cpu.reg_write(reg, value)
+    cpu.mem_write(0x9fffc, b"\x00\xff")
+    slots = [0x8dc7 + d * 0x10e + 0x36 + s * 4
+             for d in range(4) for s in range(24)] + [0x92ce]
+    expected = []
+    for i, offset in enumerate(slots):
+        record = bytes((i, 0x5b if i % 2 == 0 else 0x5c, 3, 4))
+        cpu.mem_write(data + offset, record)
+        expected.append(bytes(4) if record[1] == 0x5b else record)
+    cpu.emu_start(code + 0xd7cc, code + 0xd81e, count=10000)
+    if cpu.reg_read(UC_X86_REG_IP) != 0xd81e:
+        raise AssertionError("probe reset did not reach the generation boundary")
+    for offset, record in zip(slots, expected):
+        if bytes(cpu.mem_read(data + offset, 4)) != record:
+            raise AssertionError("probe reset differs")
+    return len(slots)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cappo_exe", type=Path)
     args = parser.parse_args()
     image = unpack_lzexe(args.cappo_exe.read_bytes())
     print(f"CAPPO reset continuation cases={verify(image)}, "
-          f"combined dispatcher cases={verify_dispatch_reset(image)}, differences=0")
+          f"combined dispatcher cases={verify_dispatch_reset(image)}, "
+          f"probe slots={verify_probe_reset(image)}, differences=0")
 
 
 if __name__ == "__main__":

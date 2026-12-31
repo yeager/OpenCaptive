@@ -6823,6 +6823,7 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
         if (rebuild_points) {
             /* An orbit belongs to the old coordinates. A new flight must
              * establish a route against the regenerated point table. */
+            game_state_clear_navigation_probes(gs);
             gs->captive_saved_orbit_valid = 0u;
             memset(&gs->captive_saved_orbit, 0, sizeof(gs->captive_saved_orbit));
             captive_native_clear_flight();
@@ -13729,6 +13730,10 @@ static bool captive_check_native_carving(const GameState *gs,
                                                             special->captive_runtime.special_counter = 40u;
                                                             uint16_t rebuilt_seed =
                                                                 (uint16_t)(special->mission_seed + 1u);
+                                                            special->droids[0].items[0] = ITEM_ID_PLANET_PROBE;
+                                                            special->droids[1].captive_components_valid = true;
+                                                            memcpy(special->droids[1].captive_carried_extra[22],
+                                                                (uint8_t[]){0, 0x5b, 0, 0}, 4u);
                                                             CaptiveNavigationPointSets rebuilt;
                                                             ok = captive_navigation_points_generate(
                                                                 rebuilt_seed, captive_navigation_displacements,
@@ -13736,6 +13741,8 @@ static bool captive_check_native_carving(const GameState *gs,
                                                                 captive_native_dispatch_special(special,
                                                                     &seed_actors, &seed_puzzles, NULL, &entered) &&
                                                                 !entered && special->mission_seed == rebuilt_seed &&
+                                                                !special->droids[0].items[0] &&
+                                                                !special->droids[1].captive_carried_extra[22][1] &&
                                                                 special->captive_runtime.return_context == UINT16_MAX &&
                                                                 special->captive_navigation_snapshot.valid &&
                                                                 special->captive_navigation_snapshot.map_seed == rebuilt_seed &&
