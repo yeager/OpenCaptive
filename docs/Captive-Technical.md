@@ -5028,5 +5028,18 @@ states.
 The SDL flow check also turns left and right and takes both sidesteps
 from the first-base approach. It verifies position and facing after each
 input, then resumes the existing save and navigation checks.
+
+### Shared viewport descriptor helper
+
+The raw CAPPO dispatcher analysis now follows the fallthrough from DL=1
+to the DL=3 neighbour test in 1C90. The helper resolves its own descriptor
+operand using the parity words at DS:5E88 and DS:5E8A. The 1DC9 handler
+also resolves its subsequent descriptor from the signed record-byte
+comparison. The 1DF2 handler checks DS:12DC before entering the helper.
+The 1D17 handler selects its descriptor band from the cached index at
+DS:5FF9 or the matching state record at DS:6025.
+The dump tool reports the helper operand separately from the handler
+operands. These results remain analysis inputs until the full live
+dispatch sequence and its pixel output have been compared with DOS.
 The SDL check saves and reloads at the sidestep checkpoint while facing
 east, and verifies both position and facing before the next step.

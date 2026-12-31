@@ -1109,21 +1109,21 @@ CaptiveDos1c90Result captive_dos_1c90_evaluate(
     uint8_t neighbour = 0;
     switch (record->byte_at_5) {
         case 1:
-            /* `raw == 1A || [di+9] > 1A`. */
-            if (raw == 0x1AU) return CAPTIVE_DOS_1C90_PASS;
-            if (window_relative_byte(window, record->window_index, 9,
-                                     &neighbour) != CAPTIVE_DOS_1C90_PASS)
-                return CAPTIVE_DOS_1C90_UNKNOWN;
-            return neighbour > 0x1AU ? CAPTIVE_DOS_1C90_PASS
-                                     : CAPTIVE_DOS_1C90_FAIL;
         case 3:
-            /* `raw == 1C || [di+1] > 1A`. */
-            if (raw == 0x1CU) return CAPTIVE_DOS_1C90_PASS;
-            if (window_relative_byte(window, record->window_index, 1,
-                                     &neighbour) != CAPTIVE_DOS_1C90_PASS)
-                return CAPTIVE_DOS_1C90_UNKNOWN;
-            return neighbour > 0x1AU ? CAPTIVE_DOS_1C90_PASS
-                                     : CAPTIVE_DOS_1C90_FAIL;
+            /* DL=1 falls through to the DL=3 test at 1CB0. */
+            if (record->byte_at_5 == 1U && raw != 0x1AU) {
+                if (window_relative_byte(window, record->window_index, 9,
+                                         &neighbour) != CAPTIVE_DOS_1C90_PASS)
+                    return CAPTIVE_DOS_1C90_UNKNOWN;
+                if (neighbour <= 0x1AU) return CAPTIVE_DOS_1C90_FAIL;
+            }
+            if (raw != 0x1CU) {
+                if (window_relative_byte(window, record->window_index, 1,
+                                         &neighbour) != CAPTIVE_DOS_1C90_PASS)
+                    return CAPTIVE_DOS_1C90_UNKNOWN;
+                if (neighbour <= 0x1AU) return CAPTIVE_DOS_1C90_FAIL;
+            }
+            return CAPTIVE_DOS_1C90_PASS;
         case 2:
             /* `raw == 22 || [di+7] > 1A`, then
              * `raw == 24 || [di-1] > 1A`. */
@@ -1145,6 +1145,28 @@ CaptiveDos1c90Result captive_dos_1c90_evaluate(
     }
 }
 
+CaptiveDos1c90Result captive_dos_1c90_operand(
+    const uint8_t *memory, size_t memory_size, uint16_t ds_segment,
+    const CaptiveDosViewWindow *window,
+    const CaptiveDosDispatchRecord *record, uint8_t raw, uint16_t *descriptor) {
+    size_t base = (size_t)ds_segment * 16U;
+    if (!memory || !descriptor || !record ||
+        !range_inside(base + 0x5E88U, 4, memory_size))
+        return CAPTIVE_DOS_1C90_UNKNOWN;
+    CaptiveDos1c90Result result = captive_dos_1c90_evaluate(window, record, raw);
+    if (result != CAPTIVE_DOS_1C90_PASS) return result;
+    unsigned parity;
+    if (record->byte_at_5 == 2U) {
+        parity = (memory[base + 0x5E88U] + 1U) & 1U;
+    } else if (record->byte_at_5 == 3U) {
+        parity = memory[base + 0x5E8AU] & 1U;
+    } else {
+        parity = memory[base + 0x5E88U] & 1U;
+    }
+    *descriptor = (uint16_t)(record->byte_at_4 + parity);
+    return CAPTIVE_DOS_1C90_PASS;
+}
+
 bool captive_dos_dispatch_descriptor_operands(
     const uint8_t *memory, size_t memory_size, uint16_t ds_segment,
     const CaptiveDosDispatchRecord *record, uint8_t raw,
@@ -1158,7 +1180,37 @@ bool captive_dos_dispatch_descriptor_operands(
         ? captive_dos_cell_route(raw)
         : captive_dos_cell_route_normal(raw);
     out->handler_address = route_address(route);
-    out->calls_1c90_first = out->handler_address != 0;
+    /* Only these entries unconditionally enter the shared helper before
+     * their own descriptor work. Other handlers may call it conditionally
+     * or use a different rendering path. */
+    out->calls_1c90_first = route == CAPTIVE_DOS_CELL_ROUTE_1C90 ||
+        route == CAPTIVE_DOS_CELL_ROUTE_1D17 ||
+        route == CAPTIVE_DOS_CELL_ROUTE_1E35 ||
+        route == CAPTIVE_DOS_CELL_ROUTE_1DFC ||
+        route == CAPTIVE_DOS_CELL_ROUTE_1E13 ||
+        route == CAPTIVE_DOS_CELL_ROUTE_1DC9 ||
+        route == CAPTIVE_DOS_CELL_ROUTE_1DF2 ||
+        route == CAPTIVE_DOS_CELL_ROUTE_445A;
+
+    /* 1DC9 calls the shared helper, then draws 2AF + the record's
+     * byte at SI when its signed comparison with 10h succeeds. */
+    if (route == CAPTIVE_DOS_CELL_ROUTE_1DC9) {
+        uint8_t value = record->byte_at_6;
+        if (value <= 0x10U || value >= 0x80U) {
+            out->descriptor_id[0] = (uint16_t)(0x2AFU + value);
+            out->descriptor_count = 1;
+        }
+        return true;
+    }
+
+    /* 1DF2 either returns when DS:12DC is nonzero or tail-calls
+     * 1C90. It has no additional descriptor after the helper. */
+    if (route == CAPTIVE_DOS_CELL_ROUTE_1DF2) {
+        size_t at = (size_t)ds_segment * 16U + 0x12DCU;
+        if (!range_inside(at, 2, memory_size)) return false;
+        out->calls_1c90_first = memory[at] == 0 && memory[at + 1U] == 0;
+        return true;
+    }
 
     /* CAPPO 0x2103 calls 0x2761, then selects 0x2E6 or 0x2EF from the real
      * planet/state parity before entering 0x20E4.  0x20E4 rejects BP=0, BP>10
@@ -1295,6 +1347,7 @@ bool captive_dos_dispatch_descriptor_operands(
                                     ((uint16_t)memory[base + 0x5E96U] << 8));
         uint16_t cached = (uint16_t)(memory[base + 0x5FF7U] |
                                      ((uint16_t)memory[base + 0x5FF8U] << 8));
+        uint8_t table_index = memory[base + 0x5FF9U];
         bool cache_match = state == cached;
         if (!cache_match) {
             for (size_t i = 0; i < 100U; ++i) {
@@ -1304,12 +1357,13 @@ bool captive_dos_dispatch_descriptor_operands(
                                           ((uint16_t)memory[entry + 1] << 8));
                 if (key == state) {
                     cache_match = true;
+                    table_index = memory[entry + 2U];
                     break;
                 }
             }
         }
         if (!cache_match) return true;
-        size_t table = base + 0x5CC2u + (size_t)direction * 2U;
+        size_t table = base + 0x5CC2u + (size_t)table_index * 2U;
         if (!range_inside(table, 2, memory_size)) return false;
         uint16_t adjustment = (uint16_t)(memory[table] |
                                           ((uint16_t)memory[table + 1] << 8));

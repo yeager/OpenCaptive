@@ -610,6 +610,7 @@ int main(void) {
     memory[base + CAPTIVE_DOS_FACING_OFFSET] = 1;
     memory[base + 0x5CC2 + 4] = 0x03;
     memory[base + 0x5CC2 + 5] = 0x04;
+    memory[base + 0x5FF9] = 2; /* cached descriptor table index */
     memory[base + 0x1276 + 3] = 0x4A;
     memory[base + 0x1296 + 3] = 0x15;
     memory[base + 0x144E] = 0xFF;
@@ -620,6 +621,15 @@ int main(void) {
     assert(operands.handler_address == 0x1D17);
     assert(operands.descriptor_count == 1);
     assert(operands.descriptor_id[0] == 0x0406);
+    memory[base + 0x5E95] = 0x56;
+    memory[base + 0x6025] = 0x56;
+    memory[base + 0x6027] = 3;
+    memory[base + 0x5CC2 + 6] = 0x20;
+    memory[base + 0x5CC2 + 7] = 0x04;
+    assert(captive_dos_dispatch_descriptor_operands(
+        memory, 0x100000u, ds, &record, 0x03, &operands));
+    assert(operands.descriptor_count == 1 && operands.descriptor_id[0] == 0x0423);
+    memory[base + 0x5E95] = 0;
     record.byte_at_5 = 0x03;
     assert(captive_dos_dispatch_descriptor_operands(
         memory, 0x100000u, ds, &record, 0x10, &operands));
@@ -733,6 +743,60 @@ int main(void) {
     record.window_index = 4;
     assert(captive_dos_1c90_evaluate(
                &window, &record, 0x10) == CAPTIVE_DOS_1C90_UNKNOWN);
+    /* DL=1 runs both neighbour tests, including the DL=3 fallthrough. */
+    record.window_index = 0;
+    record.byte_at_4 = 7;
+    record.byte_at_5 = 1;
+    window.outside[1][1] = false;
+    window.raw[1][1] = 0x1B;
+    window.raw[0][1] = 0x1A;
+    assert(captive_dos_1c90_evaluate(&window, &record, 0x10) ==
+           CAPTIVE_DOS_1C90_FAIL);
+    window.raw[0][1] = 0x1B;
+    memory[base + 0x5E88] = 1;
+    memory[base + 0x5E8A] = 0;
+    uint16_t helper_id = 0;
+    assert(captive_dos_1c90_operand(memory, 0x100000u, ds, &window,
+           &record, 0x10, &helper_id) == CAPTIVE_DOS_1C90_PASS);
+    assert(helper_id == 8);
+    record.byte_at_5 = 3;
+    assert(captive_dos_1c90_operand(memory, 0x100000u, ds, &window,
+           &record, 0x10, &helper_id) == CAPTIVE_DOS_1C90_PASS);
+    assert(helper_id == 7);
+    record.byte_at_5 = 2;
+    window.outside[0][1] = false;
+    window.raw[0][1] = 0x1B;
+    /* Raw 22 bypasses +7, raw 24 bypasses -1. */
+    assert(captive_dos_1c90_operand(memory, 0x100000u, ds, &window,
+           &record, 0x24, &helper_id) == CAPTIVE_DOS_1C90_UNKNOWN);
+    record.window_index = 1;
+    window.raw[0][0] = 0x1B;
+    window.outside[0][0] = false;
+    window.raw[1][0] = 0x1B;
+    window.outside[1][0] = false;
+    assert(captive_dos_1c90_operand(memory, 0x100000u, ds, &window,
+           &record, 0x24, &helper_id) == CAPTIVE_DOS_1C90_PASS);
+    assert(helper_id == 7);
+    record.byte_at_5 = 0;
+    record.byte_at_6 = 0x10;
+    assert(captive_dos_dispatch_descriptor_operands(
+        memory, 0x100000u, ds, &record, 0x1A, &operands));
+    assert(operands.descriptor_count == 1 && operands.descriptor_id[0] == 0x2BF);
+    record.byte_at_6 = 0x11;
+    assert(captive_dos_dispatch_descriptor_operands(
+        memory, 0x100000u, ds, &record, 0x1A, &operands));
+    assert(operands.descriptor_count == 0);
+    record.byte_at_6 = 0x80;
+    assert(captive_dos_dispatch_descriptor_operands(
+        memory, 0x100000u, ds, &record, 0x1A, &operands));
+    assert(operands.descriptor_id[0] == 0x32F);
+    assert(captive_dos_dispatch_descriptor_operands(
+        memory, 0x100000u, ds, &record, 0x3E, &operands));
+    assert(operands.calls_1c90_first);
+    memory[base + 0x12DC] = 1;
+    assert(captive_dos_dispatch_descriptor_operands(
+        memory, 0x100000u, ds, &record, 0x3E, &operands));
+    assert(!operands.calls_1c90_first && operands.descriptor_count == 0);
     assert(!captive_dos_map_decode(memory, 0xFFFFFu, ds, &state));
     free(memory);
     return 0;

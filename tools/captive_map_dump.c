@@ -298,11 +298,14 @@ int main(int argc, char **argv) {
                            descriptor.flags, descriptor.source_bank, sentinel);
                 }
             }
-            CaptiveDos1c90Result guard =
-                captive_dos_1c90_evaluate(&window, &record, raw);
-            printf("   1C90-helper: %s\n",
+            uint16_t helper_id = 0;
+            CaptiveDos1c90Result guard = captive_dos_1c90_operand(
+                memory, 0x100000u, ds, &window, &record, raw, &helper_id);
+            printf("   1C90-helper: %s",
                    guard == CAPTIVE_DOS_1C90_PASS ? "would-draw" :
                    guard == CAPTIVE_DOS_1C90_FAIL ? "no-draw" : "unknown");
+            if (guard == CAPTIVE_DOS_1C90_PASS) printf(" descriptor=%04X", helper_id);
+            putchar('\n');
         }
     }
     for (int y = 0; y < CAPTIVE_DOS_MAP_HEIGHT; ++y) {

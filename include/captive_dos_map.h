@@ -407,6 +407,13 @@ CaptiveDos1c90Result captive_dos_1c90_evaluate(
     const CaptiveDosViewWindow *window,
     const CaptiveDosDispatchRecord *record, uint8_t raw);
 
+/* Resolve the descriptor operand drawn by 1C90 itself. The parity words
+ * are read from the caller's DS, and the output is valid only on PASS. */
+CaptiveDos1c90Result captive_dos_1c90_operand(
+    const uint8_t *memory, size_t memory_size, uint16_t ds_segment,
+    const CaptiveDosViewWindow *window,
+    const CaptiveDosDispatchRecord *record, uint8_t raw, uint16_t *descriptor);
+
 /* Apply CAPPO's proven `raw & 0x7f` dispatch gate from 0x1A93. */
 CaptiveDosCellRoute captive_dos_cell_route(uint8_t raw);
 
