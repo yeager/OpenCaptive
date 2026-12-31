@@ -80,8 +80,9 @@ static bool captive_2089_operands(
         uint16_t key = (uint16_t)(memory[entry] |
                                   ((uint16_t)memory[entry + 1U] << 8));
         if (key != state) continue;
+        /* 2089 switches to DGROUP before reading the facing byte. */
         uint8_t direction = (uint8_t)((memory[entry + 2U] -
-                                       record->byte_at_5) & 3U);
+                                       memory[base + 0x5E84U]) & 3U);
         uint8_t bp;
         if (captive_bp_20e4(record->byte_at_4, &bp)) {
             if (!captive_descriptor_append(out,
@@ -1290,6 +1291,30 @@ bool captive_dos_dispatch_descriptor_operands(
         return true;
     }
 
+    /* 201C branches on the raw cell byte retained in AL across 2768.
+     * 20F3 accepts BP=0 and values above 10, unlike 20E4. */
+    if (route == CAPTIVE_DOS_CELL_ROUTE_201C) {
+        uint8_t bp;
+        if (!record->byte_at_4)
+            return captive_2089_operands(memory, memory_size, record, out);
+        if (raw <= 0x32U && captive_bp_20f3(record->byte_at_4, &bp) &&
+            !captive_descriptor_append(out, (uint16_t)(0x08FU + bp)))
+            return false;
+        if (raw != 0x30U && raw <= 0x32U &&
+            captive_bp_20e4(record->byte_at_4, &bp) &&
+            !captive_descriptor_append(out, (uint16_t)(0x140U + bp)))
+            return false;
+        if (raw > 0x31U) {
+            if (captive_bp_20f3(record->byte_at_4, &bp) &&
+                !captive_descriptor_append(out, (uint16_t)(0x09BU + bp)))
+                return false;
+            if (raw != 0x33U && captive_bp_20e4(record->byte_at_4, &bp) &&
+                !captive_descriptor_append(out, (uint16_t)(0x137U + bp)))
+                return false;
+        }
+        return captive_2089_operands(memory, memory_size, record, out);
+    }
+
     if (route == CAPTIVE_DOS_CELL_ROUTE_2065 ||
         route == CAPTIVE_DOS_CELL_ROUTE_21A0) {
         return captive_2089_operands(memory, memory_size, record, out);
@@ -1438,7 +1463,7 @@ CaptiveDosCellRoute captive_dos_cell_route(uint8_t raw) {
         case 0x28: return CAPTIVE_DOS_CELL_ROUTE_2103;
         case 0x2C: return CAPTIVE_DOS_CELL_ROUTE_206A;
         case 0x2E: return CAPTIVE_DOS_CELL_ROUTE_20C7;
-        case 0x2F: case 0x30: case 0x31: case 0x32:
+        case 0x30: case 0x31: case 0x32:
         case 0x33: case 0x34:
             return CAPTIVE_DOS_CELL_ROUTE_201C;
         case 0x36: return CAPTIVE_DOS_CELL_ROUTE_218C;

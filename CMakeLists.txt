@@ -342,6 +342,9 @@ add_executable(test_captive_dos_map tests/test_captive_dos_map.c
     src/data/captive_dos_map.c)
 target_include_directories(test_captive_dos_map PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME captive_dos_map COMMAND test_captive_dos_map)
+add_executable(captive_dispatch_check tools/captive_dispatch_check.c
+    src/data/captive_dos_map.c)
+target_include_directories(captive_dispatch_check PRIVATE ${CMAKE_SOURCE_DIR}/include)
 
 add_executable(test_captive_dos_generator tests/test_captive_dos_generator.c
     src/data/captive_dos_generator.c)

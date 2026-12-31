@@ -599,6 +599,7 @@ int main(void) {
     assert(captive_dos_cell_route(0x10) == CAPTIVE_DOS_CELL_ROUTE_1E35);
     assert(captive_dos_cell_route_address(0x10) == 0x1E35);
     assert(captive_dos_cell_route(0x90) == CAPTIVE_DOS_CELL_ROUTE_1E35);
+    assert(captive_dos_cell_route(0x2F) == CAPTIVE_DOS_CELL_ROUTE_NONE);
     assert(captive_dos_cell_route(0x34) == CAPTIVE_DOS_CELL_ROUTE_201C);
     assert(captive_dos_cell_route_address(0x34) == 0x201C);
     assert(captive_dos_cell_route(0x5F) == CAPTIVE_DOS_CELL_ROUTE_21A9);
@@ -694,14 +695,35 @@ int main(void) {
     memory[0x0E3FU * 16U + 0x93AEU] = 0x34;
     memory[0x0E3FU * 16U + 0x93AFU] = 0x12;
     memory[0x0E3FU * 16U + 0x93B0U] = 0x02;
+    memory[0x0E3FU * 16U + 0x5E84U] = 0;
     record.byte_at_4 = 3;
     record.byte_at_5 = 9; /* CAPPO overlay dispatch: DL bit 3 is set. */
     assert(captive_dos_dispatch_descriptor_operands(
         memory, 0x100000u, ds, &record, 0x3E, &operands));
     assert(operands.handler_address == 0x2065);
     assert(operands.descriptor_count == 2);
-    assert(operands.descriptor_id[0] == 0x030D);
+    assert(operands.descriptor_id[0] == 0x0316);
     assert(operands.descriptor_id[1] == 0x02FB);
+    /* 2089 uses DGROUP facing, independent of the dispatch record's DL. */
+    memory[0x0E3FU * 16U + 0x5E84U] = 1;
+    assert(captive_dos_dispatch_descriptor_operands(
+        memory, 0x100000u, ds, &record, 0x3E, &operands));
+    assert(operands.descriptor_id[0] == 0x030D);
+    memory[0x0E3FU * 16U + 0x5E84U] = 0;
+    for (unsigned raw = 0x30; raw <= 0x34; ++raw) {
+        assert(captive_dos_dispatch_descriptor_operands(
+            memory, 0x100000u, ds, &record, (uint8_t)raw, &operands));
+        assert(operands.handler_address == 0x201C);
+        const uint16_t expected[5][6] = {
+            {0x092, 0x316, 0x2FB}, {0x092, 0x143, 0x316, 0x2FB},
+            {0x092, 0x143, 0x09E, 0x13A, 0x316, 0x2FB},
+            {0x09E, 0x316, 0x2FB}, {0x09E, 0x13A, 0x316, 0x2FB}
+        };
+        unsigned count = raw == 0x32 ? 6 : raw == 0x31 || raw == 0x34 ? 4 : 3;
+        assert(operands.descriptor_count == count);
+        for (unsigned j = 0; j < count; ++j)
+            assert(operands.descriptor_id[j] == expected[raw - 0x30][j]);
+    }
     memory[(size_t)ds * 16U + 0x5E8CU] = 4;
     memory[(size_t)ds * 16U + 0x5E8DU] = 0;
     assert(captive_dos_dispatch_descriptor_operands(
@@ -709,7 +731,7 @@ int main(void) {
     assert(operands.handler_address == 0x26F8);
     assert(operands.descriptor_count == 3);
     assert(operands.descriptor_id[0] == 0x0057);
-    assert(operands.descriptor_id[1] == 0x030D);
+    assert(operands.descriptor_id[1] == 0x0316);
     assert(operands.descriptor_id[2] == 0x02FB);
     memory[(size_t)ds * 16U + 0x5EF4U] = 1;
     assert(captive_dos_dispatch_descriptor_operands(
