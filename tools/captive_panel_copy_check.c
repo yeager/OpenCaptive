@@ -14,7 +14,9 @@ int main(void) {
     if (_setmode(_fileno(stdin), _O_BINARY) < 0 ||
         _setmode(_fileno(stdout), _O_BINARY) < 0) return 1;
 #endif
-    unsigned char header[3], packed[1 + 200 * 32];
+    /* A split can advance beyond the supplied rows. The synthetic source
+     * segment is zero-filled, as in the emulator fixture. */
+    unsigned char header[3], packed[65536] = {0};
     uint32_t view[CAPTIVE_DOS_VIEW_STRIDE * CAPTIVE_DOS_VIEW_HEIGHT];
     uint32_t palette[CAPTIVE_COMPOSITOR_PALETTE_SIZE];
     if (fread(header, 1, sizeof(header), stdin) != sizeof(header)) return 1;
@@ -28,8 +30,12 @@ int main(void) {
         .height = (uint8_t)height, .flags = header[2]
     };
     if (!captive_compositor_blit_packed(view, CAPTIVE_DOS_VIEW_STRIDE, packed,
-        1u + 200u * height, &descriptor, palette)) return 1;
-    for (unsigned y = 0; y < height; ++y)
+        sizeof(packed), &descriptor, palette)) return 1;
+    unsigned rows = height;
+    if (height == 1u && (header[2] & 0x18u) == 0x18u &&
+        (header[2] & 0xe0u) == 0x80u)
+        rows = CAPTIVE_DOS_VIEW_HEIGHT;
+    for (unsigned y = 0; y < rows; ++y)
         for (unsigned x = 0; x < groups * 8; ++x)
             if (putchar((int)view[y * CAPTIVE_DOS_VIEW_STRIDE + x]) == EOF) return 1;
     return 0;

@@ -4632,22 +4632,23 @@ a separate verification requirement.
 
 ### Original panel-copy comparison
 
-Isolated CAPPO copy execution confirms that horizontal mirroring uses flag
-80h, vertical mirroring uses 40h, and palette index zero leaves the destination
-unchanged. The native viewport and foreground occlusion now use the same
-rules. The lower flag bits do not select transparency or horizontal mirroring.
+CAPPO's outer copy wrapper selects horizontal mirroring with bit 0, reverse
+row traversal with bit 3 when bit 4 is clear, and transparent copying with bit
+2. With bit 4 set, bit 3 instead selects split geometry. Testing the inner
+pixel routines alone with manually prepared strides does not establish these
+descriptor flag meanings. The viewport and foreground occlusion use the
+wrapper's descriptor rules.
 
 Run `python3 tools/verify_captive_panel_copy.py LOCAL_CAPPO BUILD_DIR`
 with Unicorn to compare synthetic packed panels against the original copy
-routines. The current matrix covers 120 combinations of flags and dimensions. The
+routines. The current matrix covers 348 combinations of flags and dimensions. The
 comparison calls the same packed-panel compositor used by the live viewport.
 Full frame composition and scene selection remain separate checks.
 
-The live packed compositor now uses bits 80h and 40h for horizontal and
-vertical mirroring respectively. Palette index zero is always transparent.
-Vertical selection tests the original descriptor byte before the split-copy
-state is applied, matching the test at 2DE5. The foreground occlusion pass uses
-the same source coordinates and transparency rule.
+The comparison now enters the outer 2C06 wrapper and exercises 348 combinations
+of flags, widths and heights, including split geometry. A zero-height split
+wraps the original byte counter to 256 rows. The native copy clips those rows
+to the visible work buffer and the comparison checks all visible rows.
 
 ### Actor-aware waypoint walking
 

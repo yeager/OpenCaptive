@@ -85,8 +85,8 @@ int main(void) {
         packed, sizeof(packed), &descriptor, palette));
     assert(view[CAPTIVE_VIEWPORT_WIDTH - 2] == 0);
 
-    /* CAPPO's copy routines mirror with bits 7 and 6. Index zero is always
-     * transparent, independently of the lower flag bits. */
+    /* CAPPO 2DDD: exercise all ordinary copy flag combinations. The high
+     * bits alone do not mirror the source. Zero is opaque unless bit 2 is set. */
     uint8_t rows[205] = {0};
     const uint8_t top[5] = {1, 0, 0x63, 4, 5};
     const uint8_t bottom[5] = {6, 7, 0x82, 9, 10};
@@ -95,9 +95,7 @@ int main(void) {
     uint8_t decoded[2][8];
     pl5_decode_group(top, decoded[0]);
     pl5_decode_group(bottom, decoded[1]);
-    const uint8_t copy_flags[] = {0, 1, 4, 5, 0x40, 0x44, 0x80, 0x84, 0xc0, 0xc4};
-    for (size_t f = 0; f < sizeof(copy_flags); ++f) {
-        unsigned flags = copy_flags[f];
+    for (unsigned flags = 0; flags < 16; ++flags) {
         descriptor = (CaptiveDosDescriptor){
             .width_bytes = 1, .height = 2, .flags = (uint8_t)flags
         };
@@ -106,9 +104,9 @@ int main(void) {
                                                rows, sizeof(rows), &descriptor, palette));
         for (int y = 0; y < 2; ++y)
             for (int x = 0; x < 8; ++x) {
-                uint8_t index = decoded[(flags & 0x40) ? 1 - y : y]
-                                       [(flags & 0x80) ? 7 - x : x];
-                uint32_t expected = index == 0
+                uint8_t index = decoded[(flags & 8) ? 1 - y : y]
+                                       [(flags & 1) ? 7 - x : x];
+                uint32_t expected = ((flags & 4) && index == 0)
                     ? 0x55555555u : palette[index];
                 assert(view[y * CAPTIVE_DOS_VIEW_STRIDE + x] == expected);
             }
@@ -168,5 +166,11 @@ int main(void) {
         split_source, sizeof(split_source), &descriptor, palette, &state));
     assert(view[0x6c0] == palette[1] && view[0x6c0 + 7 * 160] == palette[8]);
     assert(state.split_rows == 0);
+    /* A split that consumes its only row leaves CH=0. CAPPO's byte
+     * countdown then performs 256 iterations, clipped to the viewport. */
+    descriptor = (CaptiveDosDescriptor){.width_bytes = 1, .height = 1, .flags = 0x98};
+    state = (CaptiveDosCopyState){0};
+    assert(captive_dos_copy_plan(&descriptor, &state, &plan));
+    assert(plan.height == 256 && plan.source_offset == 200);
     return 0;
 }

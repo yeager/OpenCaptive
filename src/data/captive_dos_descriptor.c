@@ -61,7 +61,8 @@ bool captive_dos_copy_plan(const CaptiveDosDescriptor *d,
             }
             p.source_offset = (uint16_t)(p.source_offset +
                 skip * CAPTIVE_DOS_PACKED_SOURCE_STRIDE);
-            p.height = (uint8_t)(p.height - skip);
+            p.height = (uint16_t)(p.height - skip);
+            if (!p.height) p.height = 256u;
         }
     }
     *plan = p;
