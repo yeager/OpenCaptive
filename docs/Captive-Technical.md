@@ -5008,3 +5008,10 @@ handoff and its four initial movement checks. All three sealed interior
 checkpoints survived loading and exposed the pause exit. Their sustained
 interior walks still failed after the bounded wait. The original comparison
 does not establish later world-tick behavior or a natural return.
+
+### Waypoint occupancy hints
+
+The waypoint hint requires both an active actor record and the cell's
+occupancy marker. A retained actor record in an unmarked cell must not
+advertise a blocking interaction. The local flow check exercises both
+states.

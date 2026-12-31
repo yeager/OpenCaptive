@@ -3065,7 +3065,9 @@ static int captive_waypoint_blocker_direction(const GameState *gs,
     } else return -1;
     int dx = x - gs->party_x, dy = y - gs->party_y;
     if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
-        abs(dx) + abs(dy) != 1 || !combat_cell_occupied(actors, 0, x, y))
+        abs(dx) + abs(dy) != 1 ||
+        !(gs->levels[0].cells[y][x].flags & 0x80u) ||
+        !combat_cell_occupied(actors, 0, x, y))
         return -1;
     int direction = dx > 0 ? DIR_EAST : dx < 0 ? DIR_WEST :
                     dy > 0 ? DIR_SOUTH : DIR_NORTH;
@@ -12986,6 +12988,25 @@ static bool captive_check_frontier_guide(const GameState *gs) {
     captive_map_guide = guide;
     captive_waypoint_x = wx; captive_waypoint_y = wy;
     ++captive_map_guide_generation;
+    /* A retained actor record alone does not close a traversable cell. */
+    CreatureList *actors = calloc(1, sizeof(*actors));
+    if (!actors) { free(probe); return false; }
+    probe->game_type = GAME_CAPTIVE;
+    probe->captive_gm_cx = 2u;
+    probe->captive_route_index = 1u;
+    probe->captive_setup_x = 11;
+    probe->captive_setup_y = 10;
+    probe->party_x = probe->party_y = 10;
+    actors->num_creatures = 1;
+    actors->creatures[0].active = true;
+    actors->creatures[0].level = 0;
+    actors->creatures[0].x = 11;
+    actors->creatures[0].y = 10;
+    probe->levels[0].cells[10][11].flags |= 0x80u;
+    ok = ok && captive_waypoint_blocker_direction(probe, actors) == DIR_EAST;
+    probe->levels[0].cells[10][11].flags &= ~0x80u;
+    ok = ok && captive_waypoint_blocker_direction(probe, actors) == -1;
+    free(actors);
     free(probe);
     return ok;
 }
