@@ -28,3 +28,23 @@ class LandedWalkTest(unittest.TestCase):
         with patch.object(walk.subprocess, "check_output", return_value="invalid"):
             with self.assertRaises(ValueError):
                 walk.snapshot_position("map", "dump", "1663")
+
+    def test_intermediate_mismatch_fails_even_when_endpoint_matches(self):
+        positions = [(2, 3, 2), (2, 4, 2), (2, 3, 2)]
+        with patch.object(walk, "snapshot_position",
+                          side_effect=[(2, 5, 2), (2, 3, 2)]):
+            self.assertFalse(walk.compare_checkpoints(
+                "map", ["first", "second"], "1663", positions))
+
+    def test_all_checkpoints_required_in_order(self):
+        positions = [(2, 3, 2), (2, 4, 2), (2, 3, 2)]
+        with self.assertRaises(ValueError):
+            walk.compare_checkpoints("map", ["first"], "1663", positions)
+        with patch.object(walk, "snapshot_position",
+                          side_effect=[(2, 4, 2), (2, 3, 2)]):
+            self.assertTrue(walk.compare_checkpoints(
+                "map", ["first", "second"], "1663", positions))
+
+
+if __name__ == "__main__":
+    unittest.main()

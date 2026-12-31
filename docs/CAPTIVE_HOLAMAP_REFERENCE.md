@@ -1773,12 +1773,15 @@ snapshot decoder for reporting.
 The local DOSBox-X route verifier can compare a forward/backward walk with
 the native movement engine. Set `CAPPO_COMPARE_LANDED_WALK=1`,
 `CAPPO_REQUIRE_LANDING=1` and `CAPPO_PROBE_LANDED_SCANS=48,48`.
-The comparison requires a valid start and endpoint snapshot and checks
-position and facing. Intermediate captures may be transient. The native
-probe uses a powered test party and does not compare the full runtime.
+The comparison requires a valid snapshot after every scan and checks
+position and facing at each step. The native probe uses a powered test
+party and does not compare the full runtime. The snapshot decoder accepts
+the occupied forms of the known floor cells as well as their unoccupied
+forms.
 
-For the locally checked first landing, both endpoints reached (23,20)
-from (23,18) after two forward scans. This verifies that sequence only.
+For the locally checked first landing, both implementations reached
+(23,20) after two forward scans and (23,19) after a backward scan, starting
+at (23,18). This verifies that sequence only.
 
 ### Retaining routes at the search limit
 

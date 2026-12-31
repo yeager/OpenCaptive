@@ -2116,6 +2116,7 @@ PY
                     set -- ${CAPPO_PROBE_LANDED_SCANS}
                     set +f
                     IFS=$old_ifs
+                    walk_step=0
                     for scan in "$@"; do
                         case "$scan" in
                             [0-9A-Fa-f][0-9A-Fa-f]) ;;
@@ -2123,6 +2124,10 @@ PY
                         esac
                         echo "Probing original landed CAPPO movement scan $scan"
                         send_live_scan "$scan"
+                        if [ "${CAPPO_COMPARE_LANDED_WALK:-0}" = 1 ]; then
+                            walk_step=$((walk_step + 1))
+                            copy_runtime_dump "$tmp_dir/walk-step-$walk_step.BIN"
+                        fi
                         land_state_line=$(python3 tools/check_captive_navigation_phase.py \
                             "$tmp_dir/out/MEMDUMP.BIN")
                         if "$build_dir/captive_map_dump" --dungeon-snapshot-at \
@@ -2135,10 +2140,16 @@ PY
                         fi
                     done
                     if [ "${CAPPO_COMPARE_LANDED_WALK:-0}" = 1 ]; then
+                        set --
+                        step_index=1
+                        while [ "$step_index" -le "$walk_step" ]; do
+                            set -- "$@" --checkpoint "$tmp_dir/walk-step-$step_index.BIN"
+                            step_index=$((step_index + 1))
+                        done
                         python3 tools/verify_captive_landed_walk.py \
-                            "$tmp_dir/walk-start.BIN" "$tmp_dir/out/MEMDUMP.BIN" \
+                            "$tmp_dir/walk-start.BIN" "$tmp_dir/walk-step-$walk_step.BIN" \
                             "$navigation_ds" "$build_dir/captive_map_dump" \
-                            "$build_dir/captive_step_fingerprint" "$CAPPO_PROBE_LANDED_SCANS"
+                            "$build_dir/captive_step_fingerprint" "$CAPPO_PROBE_LANDED_SCANS" "$@"
                     fi
                 fi
             fi

@@ -30,6 +30,18 @@ def walk_positions(output, scans):
     return positions
 
 
+def compare_checkpoints(helper, checkpoints, segment, positions):
+    if len(checkpoints) != len(positions) - 1:
+        raise ValueError("one original checkpoint is required per scan")
+    matches = True
+    for index, (dump, native) in enumerate(zip(checkpoints, positions[1:]), 1):
+        original = snapshot_position(helper, dump, segment)
+        if original != native:
+            print(f"Step {index}: CAPPO={original}, native={native}")
+            matches = False
+    return matches
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("start")
@@ -38,6 +50,8 @@ def main():
     parser.add_argument("map_helper")
     parser.add_argument("walk_helper")
     parser.add_argument("scans", help="comma-separated 48 and 50 scan bytes")
+    parser.add_argument("--checkpoint", action="append", default=[],
+                        help="original dump after each scan, in order")
     args = parser.parse_args()
     scans = args.scans.split(",")
     if not scans or any(scan not in ("48", "50") for scan in scans):
@@ -50,7 +64,9 @@ def main():
     positions = walk_positions(output, scans)
     print(f"CAPPO start={start}, native start={positions[0]}")
     print(f"CAPPO endpoint={end}, native endpoint={positions[-1]}")
-    return int(start != positions[0] or end != positions[-1])
+    steps_match = compare_checkpoints(args.map_helper, args.checkpoint, args.segment,
+                                      positions) if args.checkpoint else True
+    return int(start != positions[0] or end != positions[-1] or not steps_match)
 
 
 if __name__ == "__main__":
