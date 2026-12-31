@@ -19325,6 +19325,11 @@ static void captive_disk_select_slot(int slot) {
     }
 }
 
+/* An existing file may fail the same full validation used by Load. */
+static bool captive_disk_selected_invalid(void) {
+    return captive_disk_dialog.slot_exists && !captive_disk_dialog.has_save;
+}
+
 static bool captive_disk_selected_path(char *path, size_t size) {
     char leaf[64];
     int slot = captive_disk_dialog.slot;
@@ -19419,8 +19424,11 @@ static void captive_disk_dialog_render(uint32_t *fb, int w, int h) {
                          slot == captive_disk_dialog.slot ? ">" : " ", 0xFFFFFF44, 1);
         draw_simple_text(fb, w, h, 66, 35 + i * 12, label,
                          slot == captive_disk_dialog.slot ? 0xFFFFFF44 : 0xFFBBBBBB, 1);
-        if (captive_disk_dialog.occupied[i])
-            draw_simple_text(fb, w, h, 133, 35 + i * 12, "X", 0xFF88CC99u, 1);
+        if (captive_disk_dialog.occupied[i]) {
+            bool invalid = slot == captive_disk_dialog.slot && captive_disk_selected_invalid();
+            draw_simple_text(fb, w, h, 133, 35 + i * 12, invalid ? "!" : "X",
+                             invalid ? 0xFFFF6666u : 0xFF88CC99u, 1);
+        }
     }
     if (captive_disk_dialog.has_save) {
         const CaptiveSaveSummary *summary = &captive_disk_dialog.summary;
@@ -19445,8 +19453,11 @@ static void captive_disk_dialog_render(uint32_t *fb, int w, int h) {
                         captive_disk_dialog.thumbnail[y * SAVE_THUMB_W + x];
     } else {
         draw_simple_text(fb, w, h, 175, 75,
-                         captive_disk_dialog.has_save ? _("NO PREVIEW") : _("NO VALID SAVE"),
-                         0xFF888888, 1);
+                         captive_disk_dialog.has_save ? _("NO PREVIEW") :
+                         captive_disk_selected_invalid() ? _("INVALID SAVE") : _("NO VALID SAVE"),
+                         captive_disk_selected_invalid() ? 0xFFFF6666u : 0xFF888888u, 1);
+        if (captive_disk_selected_invalid() && captive_disk_dialog.saving)
+            draw_simple_text(fb, w, h, 175, 87, _("Overwrite available"), 0xFFBBBBBBu, 1);
     }
     if (captive_disk_dialog.has_modified) {
         const SDL_DateTime *date = &captive_disk_dialog.modified;
@@ -24489,10 +24500,11 @@ int main(int argc, char *argv[]) {
                     captive_disk_select_slot(slot);
                     bool marked = captive_disk_dialog.occupied[slot + 1] &&
                         captive_disk_dialog.slot_exists && !captive_disk_dialog.has_save &&
-                        !captive_disk_dialog.has_modified;
+                        !captive_disk_dialog.has_modified && captive_disk_selected_invalid();
                     bool removed = remove(path) == 0;
                     captive_disk_open(true);
-                    if (!marked || !removed || captive_disk_dialog.occupied[slot + 1]) {
+                    if (!marked || !removed || captive_disk_dialog.occupied[slot + 1] ||
+                        captive_disk_selected_invalid()) {
                         fprintf(stderr, "Save slot occupancy display failed\n");
                         running = false; exit_status = 1; break;
                     }

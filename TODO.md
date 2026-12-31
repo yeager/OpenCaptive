@@ -1,5 +1,11 @@
 # OpenCaptive — TODO
 
+## Native save dialog
+
+- [x] Mark a selected invalid save with a red warning and explain that it
+      can be overwritten from Save. Load continues to require full validation.
+      The isolated SDL flow check covers an invalid file and an empty slot.
+
 ## Native linked doors
 
 - [x] Include the remote cell cleared by a linked door in route planning.
