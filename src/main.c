@@ -25019,6 +25019,32 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 530u && gs.mode == STATE_GAME &&
                        gs.map_overlay) {
+                int x = gs.party_x < MAP_WIDTH - 1 ? gs.party_x + 1 : gs.party_x - 1;
+                int scale = (CAPTIVE_ORIGINAL_WIDTH - 4) / MAP_WIDTH;
+                int sy = (CAPTIVE_ORIGINAL_HEIGHT - 4) / MAP_HEIGHT;
+                if (sy < scale) scale = sy;
+                if (scale > 8) scale = 8;
+                pushed = captive_flow_push_canvas_click(&renderer,
+                    (float)((CAPTIVE_ORIGINAL_WIDTH - MAP_WIDTH * scale) / 2 + x * scale) + 0.5f,
+                    (float)((CAPTIVE_ORIGINAL_HEIGHT - MAP_HEIGHT * scale) / 2 + gs.party_y * scale) + 0.5f);
+                if (pushed) captive_flow_check_stage = 650u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 650u && gs.mode == STATE_GAME) {
+                int x = gs.party_x < MAP_WIDTH - 1 ? gs.party_x + 1 : gs.party_x - 1;
+                if (!gs.map_overlay || captive_map_cursor_x != x ||
+                    captive_map_cursor_y != gs.party_y ||
+                    captive_map_cursor_session != captive_input_reset_generation) {
+                    fprintf(stderr, "Native map pointer cursor synchronization failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                pushed = captive_flow_push_shift_key(x > gs.party_x ? SDLK_LEFT : SDLK_RIGHT);
+                if (pushed) captive_flow_check_stage = 651u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 651u && gs.mode == STATE_GAME) {
+                if (captive_map_cursor_x != gs.party_x || captive_map_cursor_y != gs.party_y) {
+                    fprintf(stderr, "Native map keyboard cursor did not continue from click\n");
+                    running = false; exit_status = 1; break;
+                }
                 SDL_Keycode direction = gs.party_x < MAP_WIDTH - 1 ? SDLK_RIGHT : SDLK_LEFT;
                 pushed = captive_flow_push_shift_key(direction);
                 if (pushed) captive_flow_check_stage = 531u;
@@ -29230,6 +29256,12 @@ int main(int argc, char *argv[]) {
                                              &canvas_x, &canvas_y) &&
                             dungeon_map_cell_at(CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
                                 (int)canvas_x, (int)canvas_y, &map_x, &map_y)) {
+                            /* Pointer and keyboard share the same map cursor.
+                             * Continue from the clicked cell when Shift+arrows
+                             * is used next, even if the route is unavailable. */
+                            captive_map_cursor_x = map_x;
+                            captive_map_cursor_y = map_y;
+                            captive_map_cursor_session = captive_input_reset_generation;
                             captive_select_map_waypoint(&gs, &automap_state, custom.reveal_map,
                                                         map_x, map_y);
                         } else if (gs.map_overlay) {

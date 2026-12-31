@@ -478,6 +478,8 @@ render rates, with bounded catch-up after a delayed frame.
 On the native dungeon map, click a cell to select a route, or hold Shift
 and use the arrow keys to position the outlined cursor. Shift+Enter selects
 the cursor cell. Selecting the party's cell clears the waypoint.
+Clicking a cell also moves the keyboard cursor there, so you can continue
+positioning it with Shift and the arrow keys.
 Closing the map keeps the waypoint. The first-person view shows the next
 direction, how to open a door or iris, and the interaction needed at a selected passage.
 Click a walking hint to take one ordinary step toward the waypoint. Reopen the map
