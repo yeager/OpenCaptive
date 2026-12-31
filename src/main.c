@@ -6795,6 +6795,7 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
      * reach it without advancing the seed or entering a new map. */
     if (boundary == CAPTIVE_RETURN_RESET || boundary == CAPTIVE_RETURN_WAIT) {
         CaptiveNavigationPointSnapshot snapshot;
+        bool seed_advanced = gs->mission_seed != state.seed;
         /* 5500 calls D7CC when the reset context is empty. D7CC builds
          * the point tables from the new seed and 55BE marks the context
          * initialized. Otherwise the existing layout and flags survive. */
@@ -6835,6 +6836,10 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
         gs->captive_runtime.camera_preview = false;
         captive_holamap.navigation_points = points;
         captive_holamap.seed = state.seed;
+        /* Publish feedback only after the navigation transaction commits.
+         * The point layout can remain unchanged even when the seed advances. */
+        if (seed_advanced && gs->mode == STATE_GAME)
+            captive_show_notice(_("Navigation data updated."), 0xFFFFFF44);
         if (rebuild_points && captive_probe_dungeon_overlay && captive_native_reveal.active) {
             /* The consumed probe belongs to the old layout. Publish its
              * discovery without applying the obsolete camera trajectory. */
@@ -13700,6 +13705,8 @@ static bool captive_check_native_carving(const GameState *gs,
                                                                 &seed_actors, &seed_puzzles, NULL, &entered) &&
                                                                 !entered && special->mission_seed == (uint16_t)(before + 1u) &&
                                                                 captive_holamap.seed == special->mission_seed &&
+                                                                (special->mode != STATE_GAME ||
+                                                                 strcmp(captive_save_notice, _("Navigation data updated.")) == 0) &&
                                                                 special->captive_navigation_snapshot.valid &&
                                                                 special->captive_navigation_snapshot.map_seed == map_seed &&
                                                                 captive_route_check_save_roundtrip(special,

@@ -1153,3 +1153,6 @@ msgstr "Utforska västerut."
 
 msgid "Click here to connect a droid chip"
 msgstr "Klicka här för att ansluta ett droidchip"
+
+msgid "Navigation data updated."
+msgstr "Navigeringsdata har uppdaterats."

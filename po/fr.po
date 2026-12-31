@@ -1047,3 +1047,6 @@ msgstr ""
 
 #~ msgid "VIEW RECONSTRUCTION"
 #~ msgstr "VOIR LA RECONSTITUTION"
+
+msgid "Navigation data updated."
+msgstr "Données de navigation mises à jour."
