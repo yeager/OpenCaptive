@@ -18,6 +18,7 @@
 #include <string.h>
 #ifdef _WIN32
 #include <process.h>
+#include <windows.h>
 #define test_process_id _getpid
 #else
 #include <signal.h>
@@ -30,6 +31,19 @@
 
 /* Separate concurrent CTest runs sharing a build directory. */
 static char save_path[80];
+
+/* Windows can briefly deny deletion after a file has been closed, for
+ * example while a filesystem scanner has it open. Keep cleanup bounded. */
+static int remove_test_temporary(const char *path) {
+    int result = remove(path);
+#ifdef _WIN32
+    for (unsigned attempt = 0; result != 0 && errno == EACCES && attempt < 100; ++attempt) {
+        Sleep(20);
+        result = remove(path);
+    }
+#endif
+    return result;
+}
 
 /* Convert a new save with no selected bank probe to the v24 layout. */
 static void strip_bank_probe_view(unsigned char *bytes, size_t *length) {
@@ -477,10 +491,10 @@ static void test_save_preserves_other_writers_temporary_file(void) {
     assert(loaded.gold == previous_gold + 1);
     foreign = fopen(busy, "rb");
     assert(foreign && fgetc(foreign) == 'Y' && fclose(foreign) == 0);
-    assert(remove(busy) == 0);
+    assert(remove_test_temporary(busy) == 0);
     /* A freed ordinary name remains usable. */
     snprintf(busy, sizeof(busy), "%s.tmp.%u", save_path, 127u);
-    assert(remove(busy) == 0);
+    assert(remove_test_temporary(busy) == 0);
     assert(save_game(&state, &creatures, &puzzles, save_path));
     assert(save_game_is_captive_dungeon(save_path));
     CaptiveSaveSummary summary = {0};
@@ -493,7 +507,7 @@ static void test_save_preserves_other_writers_temporary_file(void) {
         snprintf(busy, sizeof(busy), "%s.tmp.%u", save_path, i);
         FILE *f = fopen(busy, "rb");
         assert(f && fgetc(f) == 'X' && fgetc(f) == EOF && fclose(f) == 0);
-        assert(remove(busy) == 0);
+        assert(remove_test_temporary(busy) == 0);
     }
 }
 
