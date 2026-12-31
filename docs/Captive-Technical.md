@@ -5063,5 +5063,12 @@ descriptors. The native descriptor pass retains this state for the frame.
 Local CPU-emulator checks covered the 18/38/58/78/98 and higher flag
 branches with synthetic rows. The descriptor pass still uses an approximate
 draw sequence, so these checks do not establish full viewport parity.
+
+The native viewport now reads the 38 CAPPO draw records from the local
+load module and uses the first occurrence of each visible cell to order
+its cell passes. The records are read from the DGROUP at module offset
+0xE3F0 and are never bundled. A complete set of visible cells is required
+before the ordering is used. Individual panels within each cell and side
+panels still follow the native approximation.
 The SDL check saves and reloads at the sidestep checkpoint while facing
 east, and verifies both position and facing before the next step.

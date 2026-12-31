@@ -787,6 +787,30 @@ static void render_cell_objects(const MapCell *cell, const RangeParams *rp,
     }
 }
 
+/* Use the first occurrence of each visible cell in CAPPO's draw list.
+ * The native pass still groups each cell's panels together. If the local
+ * module does not supply the complete list, retain the canonical order. */
+static void original_cell_order(int order[CAPTIVE_VISIBLE_CELL_COUNT]) {
+    bool seen[CAPTIVE_VISIBLE_CELL_COUNT] = {false};
+    int count = 0;
+    for (size_t n = 0; n < CAPTIVE_DOS_DISPATCH_RECORD_COUNT; ++n) {
+        CaptiveDosDispatchRecord record;
+        if (!captive_cappo_dispatch_record(n, &record)) break;
+        int row = record.window_index / 8;
+        int col = record.window_index % 8;
+        for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
+            CaptiveViewCellPosition p = captive_visible_cell_positions[i];
+            if (!seen[i] && row == 4 - p.forward && col == 2 + p.lateral) {
+                seen[i] = true;
+                order[count++] = i;
+                break;
+            }
+        }
+    }
+    if (count != CAPTIVE_VISIBLE_CELL_COUNT)
+        for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) order[i] = i;
+}
+
 void viewport_render_original_descriptors(const CaptiveViewWindow *window,
                                           const TextureAtlas *atlas,
                                           uint32_t *framebuffer,
@@ -804,17 +828,14 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
     descriptor_blit(&captive_cappo_descriptors[0], atlas, work,
                     CAPTIVE_DOS_VIEW_STRIDE, &copy_state);
 
+    int order[CAPTIVE_VISIBLE_CELL_COUNT];
+    original_cell_order(order);
     for (int range = 4; range >= 1; --range) {
-        for (int lateral = -2; lateral <= 2; ++lateral) {
-            int cell_index = -1;
-            for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
-                if (captive_visible_cell_positions[i].forward == range &&
-                    captive_visible_cell_positions[i].lateral == lateral) {
-                    cell_index = i;
-                    break;
-                }
-            }
-            if (cell_index < 0 || window->hidden[cell_index]) continue;
+        for (int n = 0; n < CAPTIVE_VISIBLE_CELL_COUNT; ++n) {
+            int cell_index = order[n];
+            CaptiveViewCellPosition p = captive_visible_cell_positions[cell_index];
+            if (p.forward != range || window->hidden[cell_index]) continue;
+            int lateral = p.lateral;
             const MapCell *cell = &window->visible[cell_index];
             int floor_id = original_floor_descriptor(range, lateral);
             if (floor_id >= 0)

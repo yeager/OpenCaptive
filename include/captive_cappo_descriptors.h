@@ -2,6 +2,7 @@
 #define CAPTIVE_CAPPO_DESCRIPTORS_H
 
 #include "captive_dos_descriptor.h"
+#include "captive_dos_map.h"
 
 /* Runtime records decoded from the authenticated local CAPPO load module.
  * No original descriptor records are included in the repository. */
@@ -14,5 +15,7 @@ extern CaptiveDosDescriptor captive_cappo_descriptors[
  * Failure clears the previous table. */
 bool captive_cappo_descriptors_load(const uint8_t *module, size_t size);
 bool captive_cappo_descriptors_ready(void);
+/* Original CAPPO 2D09 draw records, decoded from the local load module. */
+bool captive_cappo_dispatch_record(size_t ordinal, CaptiveDosDispatchRecord *out);
 
 #endif

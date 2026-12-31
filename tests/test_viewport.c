@@ -301,6 +301,44 @@ static void test_original_descriptor_depth_bands(const TextureAtlas *atlas,
     memcpy(captive_cappo_descriptors, saved, sizeof(saved));
 }
 
+static void test_original_draw_cell_order(const TextureAtlas *atlas, uint32_t *framebuffer) {
+    const size_t descriptor_at = 0x212B0u;
+    const size_t order_at = 0xE3F0u + CAPTIVE_DOS_DISPATCH_RECORD_OFFSET;
+    size_t size = descriptor_at + CAPTIVE_CAPPO_DESCRIPTOR_COUNT * 8u;
+    uint8_t *module = calloc(size, 1u);
+    assert(module);
+    /* Synthetic records visit each row right-to-left. */
+    for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
+        CaptiveViewCellPosition p = captive_visible_cell_positions[i];
+        module[order_at + (size_t)i * 8u + 7u] =
+            (uint8_t)((4 - p.forward) * 8 + 2 - p.lateral);
+    }
+    assert(captive_cappo_descriptors_load(module, size));
+    free(module);
+    CaptiveDosDispatchRecord record;
+    assert(captive_cappo_dispatch_record(0, &record) && record.window_index == 4);
+    assert(!captive_cappo_dispatch_record(CAPTIVE_DOS_DISPATCH_RECORD_COUNT, &record));
+    captive_cappo_descriptors[50] = (CaptiveDosDescriptor){
+        .width_bytes = 1, .height = 1, .source_bank = 0
+    };
+    captive_cappo_descriptors[58] = (CaptiveDosDescriptor){
+        .width_bytes = 1, .height = 1, .source_bank = 4
+    };
+    CaptiveViewWindow window = {0};
+    for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
+        CaptiveViewCellPosition p = captive_visible_cell_positions[i];
+        window.hidden[i] = !(p.forward == 4 && (p.lateral == -2 || p.lateral == 2));
+        window.visible[i].type = CELL_FLOOR;
+    }
+    TextureAtlas test_atlas = *atlas;
+    test_atlas.roof_sheet = 1;
+    viewport_render_original_descriptors(&window, &test_atlas, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    size_t at = CAPTIVE_VIEWPORT_Y * CAPTIVE_ORIGINAL_WIDTH + CAPTIVE_VIEWPORT_X;
+    assert(framebuffer[at] == atlas->gfx.textures[0].pixels[0]);
+    load_test_descriptors();
+}
+
 static void test_original_view_current_cell_objects(const TextureAtlas *atlas,
                                                       uint32_t *framebuffer) {
     TextureAtlas test_atlas = *atlas;
@@ -1427,6 +1465,7 @@ int main(void) {
     test_current_cell_object_occludes_distant_sprite(&atlas, framebuffer);
     test_front_ornament_occludes_distant_sprite(&atlas, framebuffer);
     test_incomplete_viewport_sheets(&atlas, framebuffer);
+    test_original_draw_cell_order(&atlas, framebuffer);
 
     return 0;
 }
