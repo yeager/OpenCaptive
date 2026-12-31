@@ -5081,7 +5081,14 @@ Full pixel parity still requires comparison with the live DOS dispatch.
 The 2089 operand resolver now reads facing from the DGROUP it switches to,
 rather than from the dispatch record's direction. The 201C handler's
 overlapping branches for raw 0x32 are also resolved. The local
-`verify_captive_descriptor_dispatch.py` compares 600 isolated synthetic
-states against CAPPO in Unicorn. It intercepts descriptor-copy calls and
-skips the 2768 drawing side effects and 2738 continuation, so it does not
-verify the complete frame or live dispatch state.
+`verify_captive_descriptor_dispatch.py` compares isolated synthetic states
+against CAPPO in Unicorn. It intercepts descriptor-copy calls and skips
+drawing side effects, so it does not verify the complete frame or live
+dispatch state.
+
+The 1D72 resolver now searches the four DGROUP state records in the
+original order and distinguishes the three helper paths from the direct
+descriptor path. The 1DFC and 1E13 direct selectors use the original
+signed byte comparison. The isolated verifier covers these paths and 201C
+with 2,072 synthetic cases. It skips 1C90 rendering, 42E2 and the 432D
+continuation, so their additional drawing and state effects remain open.

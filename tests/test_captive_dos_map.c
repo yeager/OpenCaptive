@@ -832,6 +832,30 @@ int main(void) {
         memory, 0x100000u, ds, &record, 0x1A, &operands));
     assert(operands.descriptor_id[0] == 0x32F);
     assert(captive_dos_dispatch_descriptor_operands(
+        memory, 0x100000u, ds, &record, 0x18, &operands));
+    assert(operands.descriptor_count == 1 && operands.descriptor_id[0] == 0x26D);
+    assert(captive_dos_dispatch_descriptor_operands(
+        memory, 0x100000u, ds, &record, 0x19, &operands));
+    assert(operands.descriptor_count == 1 && operands.descriptor_id[0] == 0x1D7);
+    {
+        size_t group = 0x0E3Fu * 16u;
+        memset(memory + group + 0x5E97, 0, 16);
+        put_word(memory, group + 0x5E95, 0x1234);
+        put_word(memory, group + 0x5E9F, 0x1234);
+        for (unsigned value = 0; value < 4; ++value) {
+            memory[group + 0x5EA1] = (uint8_t)value;
+            assert(captive_dos_dispatch_descriptor_operands(
+                memory, 0x100000u, ds, &record, 0x1B, &operands));
+            assert(operands.calls_1c90_first == (value <= 2));
+            assert(operands.descriptor_count == (value == 0));
+            if (!value) assert(operands.descriptor_id[0] == 0x1E4);
+        }
+        put_word(memory, group + 0x5E95, 0x5678);
+        assert(captive_dos_dispatch_descriptor_operands(
+            memory, 0x100000u, ds, &record, 0x1B, &operands));
+        assert(operands.calls_1c90_first && operands.descriptor_count == 1);
+    }
+    assert(captive_dos_dispatch_descriptor_operands(
         memory, 0x100000u, ds, &record, 0x3E, &operands));
     assert(operands.calls_1c90_first);
     memory[base + 0x12DC] = 1;

@@ -1205,6 +1205,32 @@ bool captive_dos_dispatch_descriptor_operands(
         return true;
     }
 
+    /* 1D72 searches the four DGROUP records through 2531. A missing
+     * match takes the same continuation as value zero, without setting
+     * the 5E8E drawing flags. The flag affects copying, not operand IDs. */
+    if (route == CAPTIVE_DOS_CELL_ROUTE_1D72) {
+        const size_t base = 0x0E3FU * 16U;
+        if (!range_inside(base + 0x5E97U, 16, memory_size)) return false;
+        uint16_t key = (uint16_t)(memory[base + 0x5E95U] |
+                                  ((uint16_t)memory[base + 0x5E96U] << 8));
+        unsigned value = 0;
+        for (size_t i = 0; i < 4; ++i) {
+            size_t entry = base + 0x5EA3U - 4U * i;
+            uint16_t candidate = (uint16_t)(memory[entry] |
+                                           ((uint16_t)memory[entry + 1U] << 8));
+            if (candidate == key) {
+                value = memory[entry + 2U];
+                break;
+            }
+        }
+        out->calls_1c90_first = value <= 2U;
+        if (value == 0U && (int8_t)record->byte_at_6 <= 12) {
+            out->descriptor_id[0] = (uint16_t)(0x164U + record->byte_at_6);
+            out->descriptor_count = 1;
+        }
+        return true;
+    }
+
     /* 1DF2 either returns when DS:12DC is nonzero or tail-calls
      * 1C90. It has no additional descriptor after the helper. */
     if (route == CAPTIVE_DOS_CELL_ROUTE_1DF2) {
@@ -1429,7 +1455,7 @@ bool captive_dos_dispatch_descriptor_operands(
 
     /* CAPPO 0x1DFC: the direct descriptor call is reached for cells <= 0x0C
      * after the shared guard. */
-    if (route == CAPTIVE_DOS_CELL_ROUTE_1DFC && record->byte_at_6 <= 0x0CU) {
+    if (route == CAPTIVE_DOS_CELL_ROUTE_1DFC && (int8_t)record->byte_at_6 <= 12) {
         out->descriptor_id[0] = (uint16_t)(record->byte_at_6 + 0x1EDU);
         out->descriptor_count = 1;
         return true;
@@ -1437,7 +1463,7 @@ bool captive_dos_dispatch_descriptor_operands(
 
     /* CAPPO 0x1E13 has a direct 0x157 band; raw 0x0C additionally invokes
      * its special 0x42E2/0x432D path, which remains intentionally opaque. */
-    if (route == CAPTIVE_DOS_CELL_ROUTE_1E13 && record->byte_at_6 <= 0x0CU) {
+    if (route == CAPTIVE_DOS_CELL_ROUTE_1E13 && (int8_t)record->byte_at_6 <= 12) {
         out->descriptor_id[0] = (uint16_t)(record->byte_at_6 + 0x157U);
         out->descriptor_count = 1;
         return true;
