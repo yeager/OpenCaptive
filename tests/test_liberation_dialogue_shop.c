@@ -356,6 +356,28 @@ static void test_building_interact_shop(void) {
     assert(!bi.active);
 }
 
+/* Leaving a dangerous plant must not hurt the party; looking around does. */
+static void test_industrial_hazard_requires_looking_around(void) {
+    static CityGrid bg;
+    static CityGridState grid;
+    memset(&bg, 0, sizeof(bg));
+    memset(&grid, 0, sizeof(grid));
+    bg.total_buildings = 1;
+    bg.buildings[0].type = BUILDING_INDUSTRIAL;
+    strcpy(bg.buildings[0].name, "Smelter");
+    grid.building_ids[5 * CITYGRID_WIDTH + 3] = 1;
+    int gold = 0;
+    BuildingInteraction bi;
+    building_interact_init(&bi);
+    assert(building_interact_enter(&bi, &grid, &bg, 3, 5, &gold, &g_item_db));
+    assert(!bi.industrial_hazard);
+    building_interact_choose(&bi, 1);
+    assert(!bi.industrial_hazard);
+    assert(building_interact_enter(&bi, &grid, &bg, 3, 5, &gold, &g_item_db));
+    building_interact_choose(&bi, 0);
+    assert(bi.industrial_hazard);
+}
+
 static void test_building_interact_bar(void) {
     CityGrid bg;
     memset(&bg, 0, sizeof(bg));
@@ -716,6 +738,7 @@ int main(void) {
     test_dialogue_rejects_corrupt_choice_count();
     test_police_fine_refusal_rejects_wrapped_choice();
     test_shop_inventory();
+    test_industrial_hazard_requires_looking_around();
     test_lib_shop_buy();
     test_lib_shop_sell();
     test_bar_menu();

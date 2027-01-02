@@ -41,6 +41,7 @@ typedef struct {
     bool shop_menu_active;
     bool special_investigated;
     int fine_node;
+    int hazard_node; /* -1 when looking around is safe */
     int reputation;
     bool reputation_priced;
 } BuildingInteraction;

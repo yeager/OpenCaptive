@@ -167,14 +167,31 @@ void city_nav_update(CityNavState *nav, float dt) {
     }
 }
 
+/* The grid's y axis grows towards the south, while the 3D view looks along
+ * +z at yaw zero, which is north. Everything handed to lib3d therefore uses
+ * z = -y. Without this the view north showed the cells to the south. */
+static X3gVertex city_vertex(float x, float height, float grid_y) {
+    X3gVertex v = { (int16_t)x, (int16_t)height, (int16_t)-grid_y, 0, {0,0,0,0} };
+    return v;
+}
+
+/* Fold a generated colour into the palette actually supplied. lib3d skips
+ * polygons whose index it cannot resolve, which hid most city walls when the
+ * 32-colour city palette was in use. */
+static uint16_t city_color(const Lib3dState *render, uint32_t color) {
+    unsigned limit = render->pal_size < 64u ? render->pal_size : 64u;
+    color &= 0x3Fu;
+    return (uint16_t)(limit ? color % limit : color);
+}
+
 static void render_ground_quad(Lib3dState *render,
                                 float x0, float z0, float x1, float z1,
                                 uint32_t color) {
     X3gVertex verts[4] = {
-        { (int16_t)x0, 0, (int16_t)z0, 0, {0,0,0,0} },
-        { (int16_t)x1, 0, (int16_t)z0, 0, {0,0,0,0} },
-        { (int16_t)x1, 0, (int16_t)z1, 0, {0,0,0,0} },
-        { (int16_t)x0, 0, (int16_t)z1, 0, {0,0,0,0} },
+        city_vertex(x0, 0, z0),
+        city_vertex(x1, 0, z0),
+        city_vertex(x1, 0, z1),
+        city_vertex(x0, 0, z1),
     };
     X3gPolygon poly;
     memset(&poly, 0, sizeof(poly));
@@ -183,7 +200,7 @@ static void render_ground_quad(Lib3dState *render,
     poly.vertex_indices[1] = 1;
     poly.vertex_indices[2] = 2;
     poly.vertex_indices[3] = 3;
-    poly.color = (uint16_t)(color & 0x3F);
+    poly.color = city_color(render, color);
 
     X3gObject obj;
     memset(&obj, 0, sizeof(obj));
@@ -208,14 +225,14 @@ static void render_road_feature(Lib3dState *render, float cx, float cz,
     float x0 = cx - w * 0.5f, x1 = cx + w * 0.5f;
     float z0 = cz - w * 0.5f, z1 = cz + w * 0.5f;
     X3gVertex verts[8] = {
-        { (int16_t)x0, 0,          (int16_t)z0, 0, {0,0,0,0} },
-        { (int16_t)x1, 0,          (int16_t)z0, 0, {0,0,0,0} },
-        { (int16_t)x1, 0,          (int16_t)z1, 0, {0,0,0,0} },
-        { (int16_t)x0, 0,          (int16_t)z1, 0, {0,0,0,0} },
-        { (int16_t)x0, (int16_t)-h, (int16_t)z0, 0, {0,0,0,0} },
-        { (int16_t)x1, (int16_t)-h, (int16_t)z0, 0, {0,0,0,0} },
-        { (int16_t)x1, (int16_t)-h, (int16_t)z1, 0, {0,0,0,0} },
-        { (int16_t)x0, (int16_t)-h, (int16_t)z1, 0, {0,0,0,0} },
+        city_vertex(x0, 0, z0),
+        city_vertex(x1, 0, z0),
+        city_vertex(x1, 0, z1),
+        city_vertex(x0, 0, z1),
+        city_vertex(x0, h, z0),
+        city_vertex(x1, h, z0),
+        city_vertex(x1, h, z1),
+        city_vertex(x0, h, z1),
     };
     X3gPolygon faces[4];
     memset(faces, 0, sizeof(faces));
@@ -223,7 +240,7 @@ static void render_road_feature(Lib3dState *render, float cx, float cz,
     for (int f = 0; f < 4; f++) {
         faces[f].vertex_count = 4;
         for (int v = 0; v < 4; v++) faces[f].vertex_indices[v] = idx[f][v];
-        faces[f].color = (uint16_t)(color + f);
+        faces[f].color = city_color(render, color + (uint32_t)f);
     }
     X3gObject obj;
     memset(&obj, 0, sizeof(obj));
@@ -238,10 +255,10 @@ static void render_wall_quad(Lib3dState *render,
                               float x0, float z0, float x1, float z1,
                               float height, uint32_t color) {
     X3gVertex verts[4] = {
-        { (int16_t)x0, 0,               (int16_t)z0, 0, {0,0,0,0} },
-        { (int16_t)x1, 0,               (int16_t)z1, 0, {0,0,0,0} },
-        { (int16_t)x1, (int16_t)-height, (int16_t)z1, 0, {0,0,0,0} },
-        { (int16_t)x0, (int16_t)-height, (int16_t)z0, 0, {0,0,0,0} },
+        city_vertex(x0, 0, z0),
+        city_vertex(x1, 0, z1),
+        city_vertex(x1, height, z1),
+        city_vertex(x0, height, z0),
     };
     X3gPolygon poly;
     memset(&poly, 0, sizeof(poly));
@@ -250,7 +267,7 @@ static void render_wall_quad(Lib3dState *render,
     poly.vertex_indices[1] = 1;
     poly.vertex_indices[2] = 2;
     poly.vertex_indices[3] = 3;
-    poly.color = (uint16_t)(color & 0x3F);
+    poly.color = city_color(render, color);
 
     X3gObject obj;
     memset(&obj, 0, sizeof(obj));
@@ -279,7 +296,7 @@ void city_nav_render(CityNavState *nav, const CityGridState *grid,
         render->pal_size = pal_size;
     }
 
-    lib3d_set_camera(render, nav->smooth_x, CITY_EYE_HEIGHT, nav->smooth_y,
+    lib3d_set_camera(render, nav->smooth_x, CITY_EYE_HEIGHT, -nav->smooth_y,
                      nav->smooth_yaw);
     lib3d_clear(render,
         render->sky_color ? render->sky_color : 0xFF4466AA,
@@ -339,7 +356,7 @@ void city_nav_render(CityNavState *nav, const CityGridState *grid,
                     float oz = gy * CITY_CELL_SIZE + CITY_CELL_SIZE * 0.5f;
                     unsigned obj_idx = ((unsigned)(gx + gy * 7)) % city_vectors->object_count;
                     lib3d_render_object(render, &city_vectors->objects[obj_idx],
-                                       ox, 0, oz, render->palette, render->pal_size);
+                                       ox, 0, -oz, render->palette, render->pal_size);
                 }
             }
         }
@@ -350,10 +367,10 @@ static void render_textured_wall(Lib3dState *render, const Lib3dTexture *tex,
                                   float x0, float z0, float x1, float z1,
                                   float height) {
     lib3d_render_textured_quad(render,
-        x0, 0, z0,
-        x1, 0, z1,
-        x1, -height, z1,
-        x0, -height, z0,
+        x0, 0, -z0,
+        x1, 0, -z1,
+        x1, height, -z1,
+        x0, height, -z0,
         tex);
 }
 
@@ -375,7 +392,7 @@ void city_nav_render_textured(CityNavState *nav, const CityGridState *grid,
         render->pal_size = pal_size;
     }
 
-    lib3d_set_camera(render, nav->smooth_x, CITY_EYE_HEIGHT, nav->smooth_y,
+    lib3d_set_camera(render, nav->smooth_x, CITY_EYE_HEIGHT, -nav->smooth_y,
                      nav->smooth_yaw);
     lib3d_clear(render,
         render->sky_color ? render->sky_color : 0xFF4466AA,
@@ -442,7 +459,7 @@ void city_nav_render_textured(CityNavState *nav, const CityGridState *grid,
                     float oz = gy * CITY_CELL_SIZE + CITY_CELL_SIZE * 0.5f;
                     unsigned obj_idx = ((unsigned)(gx + gy * 7)) % city_vectors->object_count;
                     lib3d_render_object(render, &city_vectors->objects[obj_idx],
-                                       ox, 0, oz, render->palette, render->pal_size);
+                                       ox, 0, -oz, render->palette, render->pal_size);
                 }
             }
         }

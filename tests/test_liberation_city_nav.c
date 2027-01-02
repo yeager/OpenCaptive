@@ -249,8 +249,42 @@ static void test_render_rejects_corrupt_coordinates(void) {
     assert(render.vis_count == 0);
 }
 
+/* A postbox north of the party must appear ahead only when facing north, the
+ * walls beside the party must be drawn, and walls must rise above the eye. */
+static void test_render_matches_facing(void) {
+    static CityGridState grid;
+    static Lib3dState render;
+    static uint32_t view[LIB3D_VP_WIDTH * LIB3D_VP_HEIGHT];
+    uint32_t palette[32];
+    memset(&grid, 0, sizeof(grid));
+    for (int y = 10; y <= 30; y++)
+        grid.plane0[y * CITYGRID_WIDTH + 20] = CITYGRID_CELL_ROAD;
+    grid.plane0[17 * CITYGRID_WIDTH + 20] = 0x22;
+    for (int i = 0; i < 32; i++) palette[i] = 0xFF808080;
+    for (int i = 4; i < 8; i++) palette[i] = 0xFFFF0000;
+
+    for (int dir = CITY_DIR_NORTH; dir <= CITY_DIR_SOUTH; dir += 2) {
+        CityNavState nav;
+        city_nav_init(&nav, 20, 20, (CityDirection)dir);
+        lib3d_init(&render);
+        render.wall_color_base = 0x20;
+        city_nav_render(&nav, &grid, &render, NULL, palette, 32);
+        lib3d_present(&render, view, LIB3D_VP_WIDTH, LIB3D_VP_HEIGHT, 0, 0);
+        bool postbox = false;
+        for (int y = 0; y < LIB3D_VP_HEIGHT; y++)
+            for (int x = LIB3D_VP_WIDTH / 2 - 10; x < LIB3D_VP_WIDTH / 2 + 10; x++)
+                postbox |= view[y * LIB3D_VP_WIDTH + x] == 0xFFFF0000;
+        assert(postbox == (dir == CITY_DIR_NORTH));
+        int above_eye = (LIB3D_VP_HEIGHT / 2 - 20) * LIB3D_VP_WIDTH;
+        assert(view[above_eye] != 0xFF4466AA);
+        assert(view[above_eye + LIB3D_VP_WIDTH - 1] != 0xFF4466AA);
+        assert(view[above_eye + LIB3D_VP_WIDTH / 2] == 0xFF4466AA);
+    }
+}
+
 int main(void) {
     test_init();
+    test_render_matches_facing();
     test_teleport_updates_interpolated_position();
     test_cell_queries();
     test_move_forward();

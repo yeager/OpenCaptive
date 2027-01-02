@@ -147,7 +147,7 @@ static void build_generic_dialogue(BuildingInteraction *bi, const char *building
             unsigned choice = dialogue_tree_add_choice(tree, npc, greeting);
             if (bi->building_index % 3 == 0) {
                 dialogue_tree_add_option(tree, choice, _("Look around"), hazard_node);
-                bi->industrial_hazard = true;
+                bi->hazard_node = (int)hazard_node;
             } else {
                 dialogue_tree_add_option(tree, choice, _("Look around"), explore);
             }
@@ -215,6 +215,7 @@ bool building_interact_enter(BuildingInteraction *bi,
     bi->shop_menu_active = false;
     bi->special_investigated = false;
     bi->fine_node = -1;
+    bi->hazard_node = -1;
     bi->reputation_priced = false;
     bi->type = interaction;
     bi->building_index = bg_idx;
@@ -271,6 +272,12 @@ void building_interact_choose(BuildingInteraction *bi, unsigned choice) {
         node->choice_count > 0U && choice < node->choice_count &&
         choice == node->choice_count - 1U)
         bi->fine_refused = true;
+    /* Only a party that looks around is hurt, not one that leaves. */
+    if (bi->type == INTERACT_INDUSTRIAL && bi->hazard_node >= 0 && node &&
+        node->type == DIALOGUE_NODE_CHOICE &&
+        node->choice_count <= DIALOGUE_MAX_CHOICES && choice < node->choice_count &&
+        node->choices[choice].target_node == (unsigned)bi->hazard_node)
+        bi->industrial_hazard = true;
     bi->shop_menu_active = false;
     if (node && node->type == DIALOGUE_NODE_CHOICE &&
         node->choice_count <= DIALOGUE_MAX_CHOICES && choice < node->choice_count &&

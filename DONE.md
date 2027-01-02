@@ -1,5 +1,11 @@
 # OpenCaptive — Completed work
 
+The Liberation city view now looks the way the party faces, raises walls above
+the ground, keeps walls beside the camera and draws the queued polygons. The
+city remains disabled: the current CityGen port produces no usable roads or
+entrances and is to be replaced by a port checked against the original code.
+Industrial hazards now require choosing to look around.
+
 Probe reveal completion now commits only the next expected discovery.
 The restart check exercises the live completion path and rejects stale
 destination masks.

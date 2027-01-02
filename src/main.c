@@ -31585,12 +31585,18 @@ int main(int argc, char *argv[]) {
                         city_nav_render(&lib_nav, &lib_grid, &lib_render,
                                         NULL,
                                         liberation_data.city_frame.palette, 32);
+                        /* The renderer only queues polygons; presenting fills
+                         * them. Reading its buffer directly showed an empty
+                         * sky and ground. */
+                        static uint32_t city_view[LIB3D_VP_WIDTH * LIB3D_VP_HEIGHT];
+                        lib3d_present(&lib_render, city_view, LIB3D_VP_WIDTH,
+                                      LIB3D_VP_HEIGHT, 0, 0);
                         for (int dy = 0; dy < LIBERATION_SCREEN_HEIGHT - 40; dy++) {
                             int sy = dy * LIB3D_VP_HEIGHT / (LIBERATION_SCREEN_HEIGHT - 40);
                             for (int dx = 0; dx < LIBERATION_SCREEN_WIDTH; dx++) {
                                 int sx = dx * LIB3D_VP_WIDTH / LIBERATION_SCREEN_WIDTH;
                                 framebuffer[dy * LIBERATION_SCREEN_WIDTH + dx] =
-                                    lib_render.framebuffer[sy * LIB3D_VP_WIDTH + sx];
+                                    city_view[sy * LIB3D_VP_WIDTH + sx];
                             }
                         }
                         if (gs.weather == 1) {

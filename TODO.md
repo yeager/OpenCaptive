@@ -1729,6 +1729,12 @@
 
 ## Liberation parity — missing features
 
+- [ ] Port the original CityGen and compare it with the original code. A check
+      of missions 1–255 with the current port found no navigable start cell and
+      no building entrance in any city. Gameplay stays disabled until then.
+- [ ] Draw Liberation building interiors. The mission loop enters them, but
+      the in-game branch draws only messages, without a dungeon view.
+
 ### Original font rendering (replaces invented glyph tables)
 - [x] Add verified SHA-256 entries for `0Liberation.FNT` / `1Liberation.FNT`
 - [x] Confirm `liberation_fnt.c` decodes the original file (114 glyphs, 2 planes,
