@@ -1,9 +1,19 @@
 # OpenCaptive — Completed work
 
-The Liberation city view now looks the way the party faces, raises walls above
-the ground, keeps walls beside the camera and draws the queued polygons. The
-city remains disabled: the current CityGen port produces no usable roads or
-entrances and is to be replaced by a port checked against the original code.
+Liberation can be played from its first mission to its last with the Amiga
+files. Cities come from a port of CityGen (2304 of 2304 cities identical to the
+original module's output). Missions, newspaper texts and names come from the
+player's own PlotGen and game program, run by a small 68000 interpreter. The
+loop is: read the newspaper, walk or ride to the addresses, ask people, bribe
+them or bring what they want, find the prison, free the prisoner. Progress is
+saved (save version 10). An automatic player completed all 255 missions on both
+difficulties.
+
+These parts are this project's own and not taken from the original: the prices
+of bribes, taxis and repairs, the strength and rewards of fights, the guards in
+prisons, the look and colours of houses in the street view, and the shop stock.
+Building interiors are still menus, not rooms to walk in.
+
 Industrial hazards now require choosing to look around.
 
 Probe reveal completion now commits only the next expected discovery.

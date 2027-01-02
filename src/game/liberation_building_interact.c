@@ -180,31 +180,13 @@ static void build_generic_dialogue(BuildingInteraction *bi, const char *building
 }
 
 bool building_interact_enter(BuildingInteraction *bi,
-                             const CityGridState *grid,
-                             const CityGrid *buildings,
-                             int cell_x, int cell_y,
+                             const CityBuilding *building, int index,
+                             uint16_t seed,
                              int *player_gold,
                              const ItemDatabase *item_db) {
     if (bi) bi->active = false;
-    if (!bi || !grid || !buildings || buildings->total_buildings <= 0 ||
-        buildings->total_buildings > CITYGEN_MAX_BUILDINGS ||
-        cell_x < 0 || cell_x >= CITYGRID_WIDTH ||
-        cell_y < 0 || cell_y >= CITYGRID_HEIGHT) return false;
-
-    int offset = cell_y * CITYGRID_WIDTH + cell_x;
-    if (offset < 0 || offset >= CITYGRID_CELLS) return false;
-
-    uint8_t raw_bid = grid->building_ids[offset];
-    if (raw_bid == 0 || raw_bid == 0xFF) return false;
-    uint8_t bid = raw_bid & 0x7F;
-    if (bid == 0) return false;
-
-    int bg_idx = (bid - 1) % buildings->total_buildings;
-    if (bg_idx < 0 || bg_idx >= buildings->total_buildings ||
-        bg_idx >= CITYGEN_MAX_BUILDINGS) return false;
-
-    const CityBuilding *bld = &buildings->buildings[bg_idx];
-    InteractionType interaction = type_from_building((BuildingType)bld->type);
+    if (!bi || !building || index < 0) return false;
+    InteractionType interaction = type_from_building((BuildingType)building->type);
     if (interaction == INTERACT_NONE) return false;
     bi->purchased_count = 0;
     bi->mission_complete = false;
@@ -218,11 +200,11 @@ bool building_interact_enter(BuildingInteraction *bi,
     bi->hazard_node = -1;
     bi->reputation_priced = false;
     bi->type = interaction;
-    bi->building_index = bg_idx;
+    bi->building_index = index;
     bi->player_gold = player_gold;
     bi->active = true;
 
-    lib_shop_init(&bi->shop, bld, (uint16_t)(offset ^ 0x1337));
+    lib_shop_init(&bi->shop, building, seed);
 
     switch (bi->type) {
         case INTERACT_SHOP:
@@ -240,7 +222,7 @@ bool building_interact_enter(BuildingInteraction *bi,
             bi->dialogue.current_node = bi->shop.dialogue.node_count - 1;
             break;
         default:
-            build_generic_dialogue(bi, bld->name);
+            build_generic_dialogue(bi, building->name);
             break;
     }
 

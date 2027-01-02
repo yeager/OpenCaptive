@@ -176,7 +176,10 @@ int arcd_decode(const uint8_t *src, size_t src_size,
     s.dst_len = decomp_size;
     s.input_truncated = false;
 
-    s.d6 = ((uint32_t)read_src_byte(&s) << 8) | read_src_byte(&s);
+    /* Two separate statements: C leaves the order of two calls in a single
+       expression unspecified, and GCC evaluates the second one first. */
+    s.d6 = (uint32_t)read_src_byte(&s) << 8;
+    s.d6 |= read_src_byte(&s);
     s.d7 = 0;
 
     while (s.dst_pos < decomp_size) {
@@ -210,7 +213,8 @@ int arcd_decode(const uint8_t *src, size_t src_size,
 
         for (int bi = 0; bi < (int)bc; bi++) {
             int16_t off = huff_decode(&s, s.tables + 0);
-            if (off <= 0) return -1;
+            /* Offset 0 is valid: it repeats the previously written byte. */
+            if (off < 0) return -1;
             int64_t ref_value = (int64_t)s.dst_pos - off - 1;
             if (ref_value < 0 || (size_t)ref_value >= s.dst_pos) return -1;
             size_t ref = (size_t)ref_value;

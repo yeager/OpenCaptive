@@ -46,14 +46,16 @@
 #include "liberation_citygen.h"
 #include "liberation_citygen_grid.h"
 #include "liberation_city_nav.h"
+#include "arcd_decoder.h"
 #include "liberation_building_interact.h"
+#include "liberation_modules.h"
+#include "liberation_session.h"
 #include "liberation_descriptions.h"
 #include "liberation_city_text.h"
 #include "liberation_bar.h"
 #include "liberation_viewport_3d.h"
 #include "liberation_save.h"
 #include "liberation_combat.h"
-#include "liberation_plotgen.h"
 #include "amos_sprite.h"
 #include "dos_vga_reference.h"
 #include "captive_space_nav.h"
@@ -17205,24 +17207,20 @@ static void apply_menu_audio(const StartMenu *menu) {
     music_set_enabled(&music_sys, menu->music_enabled);
     sound_set_enabled(&sound_sys, menu->sfx_enabled);
 }
-/* The CD32 media currently verifies presentation only.  Keep the recovered
- * menu and ANIM frames live, but do not enter the older generated city and
- * 3D-projection prototype from the default game path. */
-static const bool liberation_prototype_gameplay_enabled = false;
 static uint32_t *liberation_mission_menu_pixels;
 static uint16_t liberation_mission_menu_width;
 static uint16_t liberation_mission_menu_height;
 
 enum { LIBERATION_MISSION_MENU_Y = 56 };
 
-static CityGrid lib_buildings;
-static CityGridState lib_grid;
-static CityNavState lib_nav;
+/* The generators from the player's own Liberation files. Without them the
+ * game can only show its title pictures. */
+static LiberationModules *lib_modules;
+static LibSession lib_session;
 static Lib3dState lib_render;
 static bool liberation_texture_filter;
 static bool liberation_dynamic_lighting;
 static BuildingInteraction lib_interact;
-static bool lib_city_generated;
 static bool lib_in_building;
 static int lib_entrance_anim;
 /* A bar fight is resolved after leaving the bar, but its police fine is
@@ -17230,12 +17228,14 @@ static int lib_entrance_anim;
  * outside the short-lived BuildingInteraction instance. */
 static bool lib_bar_fight_pending;
 static LibCombatState lib_combat;
-static PlotgenState lib_plot;
-static bool lib_mission_briefing;
 static bool lib_in_combat;
-static bool lib_in_dungeon;
-static int lib_dungeon_entry_x;
-static int lib_dungeon_entry_y;
+/* The fight is with somebody the session put in the way, not in a bar. */
+static bool lib_session_fight;
+static int lib_text_scroll;
+/* Where the choices were last drawn, for the mouse. */
+static int lib_menu_top;
+enum { LIB_MENU_ROWS = 12 };
+static unsigned lib_menu_first, lib_menu_shown, lib_menu_row_line[LIB_MENU_ROWS];
 static int lib_inv_cursor;
 
 /* Liberation saves keep their shared item type wide enough for the original
@@ -17262,28 +17262,6 @@ static bool liberation_is_weapon_id(uint8_t item_id) {
            item->category <= ITEM_WEAPON_SPRAY;
 }
 
-static void liberation_restore_nav_position(int saved_x, int saved_y,
-                                            CityDirection facing) {
-    int x = saved_x;
-    int y = saved_y;
-    if (liberation_prototype_gameplay_enabled && lib_city_generated &&
-        !city_nav_is_road(&lib_grid, x, y)) {
-        int best_dist = INT_MAX;
-        for (int cy = 0; cy < CITYGRID_HEIGHT; cy++) {
-            for (int cx = 0; cx < CITYGRID_WIDTH; cx++) {
-                if (!city_nav_is_road(&lib_grid, cx, cy)) continue;
-                int dist = abs(cx - saved_x) + abs(cy - saved_y);
-                if (dist < best_dist) {
-                    best_dist = dist;
-                    x = cx;
-                    y = cy;
-                }
-            }
-        }
-    }
-    city_nav_init(&lib_nav, x, y, facing);
-}
-
 static int pause_cursor;
 static int droid_config_cursor;
 static bool droid_config_renaming;
@@ -17292,6 +17270,9 @@ static char droid_config_original_name[DROID_NAME_CAPACITY];
 static int taxi_flash_ttl;
 
 static void release_liberation_session_assets(void) {
+    liberation_modules_close(lib_modules);
+    lib_modules = NULL;
+    lib_session.loaded = false;
     liberation_data_close(&liberation_data);
     free(liberation_mission_menu_pixels);
     liberation_mission_menu_pixels = NULL;
@@ -19763,8 +19744,63 @@ static void restore_liberation_save_state(GameState *gs_ptr,
                    sizeof(gs_ptr->droids[i].body_part_hp));
         droid_recalc_weapon_damage(&gs_ptr->droids[i], &item_db);
     }
-    liberation_restore_nav_position(save->city_x, save->city_y,
-                                    (CityDirection)save->facing);
+    /* A save from before the missions existed has no progress to restore;
+     * its mission starts over. */
+    if (save->progress_size &&
+        !lib_session_set_progress(&lib_session, save->progress, save->progress_size,
+                                  save->city_x, save->city_y,
+                                  (CityDirection)save->facing))
+        fprintf(stderr, "Liberation: the saved progress does not fit this mission\n");
+}
+
+/* Load the generators on first use. */
+static bool liberation_open_modules(void) {
+    if (lib_modules) return true;
+    static const LiberationResource wanted[4] = {
+        LIBERATION_RESOURCE_GAME_BINARY, LIBERATION_RESOURCE_PLOT_GENERATOR,
+        LIBERATION_RESOURCE_PLOT_TEXT, LIBERATION_RESOURCE_BUILDING_GENERATOR,
+    };
+    uint8_t *bytes[4];
+    size_t sizes[4];
+    for (int i = 0; i < 4; i++)
+        bytes[i] = liberation_data_read(&liberation_data, wanted[i], &sizes[i]);
+    /* The floppies hold the text packed. */
+    size_t plain_size = bytes[2] ? arcd_decompressed_size(bytes[2], sizes[2]) : 0;
+    uint8_t *plain = plain_size ? malloc(plain_size) : NULL;
+    if (plain && arcd_decode(bytes[2], sizes[2], plain, plain_size) == (int)plain_size) {
+        free(bytes[2]);
+        bytes[2] = plain;
+        sizes[2] = plain_size;
+    } else {
+        free(plain);
+    }
+    lib_modules = liberation_modules_open(&(LiberationModuleFiles){
+        .game = { bytes[0], sizes[0] }, .plot_gen = { bytes[1], sizes[1] },
+        .plot_text = { bytes[2], sizes[2] }, .building_gen = { bytes[3], sizes[3] },
+    });
+    for (int i = 0; i < 4; i++) free(bytes[i]);
+    if (!lib_modules)
+        fprintf(stderr, "Liberation: the mission generators could not be started\n");
+    return lib_modules != NULL;
+}
+
+static bool liberation_name(void *user, unsigned kind, uint16_t seed,
+                            char *out, size_t size, unsigned *subtype) {
+    return liberation_modules_name(user, kind, seed, out, size, subtype);
+}
+
+static bool liberation_start_mission(GameState *gs_ptr) {
+    static uint8_t plot[LIBERATION_PLOT_BYTES];
+    uint16_t mission = (uint16_t)(gs_ptr->mission - 1);
+    bool hard = gs_ptr->difficulty >= 2;
+    if (!liberation_open_modules() ||
+        !liberation_modules_plot(lib_modules, mission, hard, plot) ||
+        !lib_session_start(&lib_session, mission, hard, plot,
+                           liberation_name, lib_modules)) {
+        fprintf(stderr, "Liberation: mission %d could not be made\n", gs_ptr->mission);
+        return false;
+    }
+    return true;
 }
 
 static void start_liberation_session(GameState *gs_ptr) {
@@ -19778,63 +19814,23 @@ static void start_liberation_session(GameState *gs_ptr) {
      * combat state when starting another Liberation session. */
     lib_in_building = false;
     lib_in_combat = false;
-    lib_in_dungeon = false;
     lib_bar_fight_pending = false;
     lib_inv_cursor = 0;
     liberation_intro_active = !skip_liberation_intro_requested &&
                               liberation_data.intro_frame.bitplanes != NULL;
     liberation_mission_menu_active = false;
-    lib_mission_briefing = false;
-
-    if (liberation_prototype_gameplay_enabled && !lib_city_generated) {
-        uint16_t seed = (uint16_t)(gs_ptr->mission_seed & 0xFFFF);
-        uint16_t seed_hi = (uint16_t)((gs_ptr->mission_seed >> 16) & 0xFFFF);
-        if (!seed) seed = 0x1234;
-        if (!seed_hi) seed_hi = 0x5678;
-        citygen_generate(&lib_buildings, seed, (uint16_t)gs_ptr->mission);
-        citygrid_init(&lib_grid, seed_hi, seed, gs_ptr->mission);
-        citygrid_generate(&lib_grid);
-        citygrid_map_buildings(&lib_grid, &lib_buildings);
-        int start_x, start_y;
-        if (lib_grid.entry_point >= 0 && lib_grid.entry_point < CITYGRID_CELLS) {
-            start_x = lib_grid.entry_point % CITYGRID_WIDTH;
-            start_y = lib_grid.entry_point / CITYGRID_WIDTH;
-        } else {
-            start_x = 32;
-            start_y = 32;
-        }
-        if (start_x == 0 && start_y == 0) { start_x = 32; start_y = 32; }
-        city_nav_init(&lib_nav, start_x, start_y, CITY_DIR_NORTH);
-        lib3d_init(&lib_render);
-        lib3d_set_texture_filter(&lib_render, liberation_texture_filter);
-        lib3d_set_dynamic_lighting(&lib_render, liberation_dynamic_lighting);
-        {
-            static const struct { uint32_t sky, ground; uint8_t wall; } city_themes[] = {
-                {0xFF4466AA, 0xFF446644, 0x20}, // blue sky, green ground
-                {0xFF664422, 0xFF554433, 0x40}, // desert
-                {0xFF222244, 0xFF333333, 0x30}, // industrial
-                {0xFF446688, 0xFF335544, 0x50}, // coastal
-                {0xFF553355, 0xFF443344, 0x28}, // twilight
-                {0xFF445566, 0xFF334422, 0x38}, // forest
-                {0xFF666655, 0xFF555544, 0x48}, // arid
-                {0xFF334455, 0xFF223322, 0x58}, // tundra
-            };
-            int ti = (gs_ptr->mission - 1) % 8;
-            lib_render.wall_color_base = city_themes[ti].wall;
-        }
-        building_interact_init(&lib_interact);
-        lib_in_building = false;
-        lib_bar_fight_pending = false;
-        lib_combat_init(&lib_combat);
-        lib_in_combat = false;
-        lib_city_generated = true;
-        gs_ptr->weather = (uint8_t)(seed % 3);
-
-        plotgen_init(&lib_plot, seed);
-        plotgen_generate_buildings(&lib_plot);
-        plotgen_generate_names(&lib_plot);
-        lib_mission_briefing = true;
+    lib_session_fight = false;
+    lib_text_scroll = 0;
+    if (!liberation_start_mission(gs_ptr)) {
+        lib_session.loaded = false;
+        return;
     }
+    lib3d_init(&lib_render);
+    lib3d_set_texture_filter(&lib_render, liberation_texture_filter);
+    lib3d_set_dynamic_lighting(&lib_render, liberation_dynamic_lighting);
+    building_interact_init(&lib_interact);
+    lib_combat_init(&lib_combat);
+    gs_ptr->weather = (uint8_t)(gs_ptr->mission % 3);
 }
 
 static bool load_liberation_mission_menu(void) {
@@ -19902,6 +19898,430 @@ static bool all_droids_dead(const GameState *gs) {
     return true;
 }
 
+
+static bool liberation_screen_open(void) {
+    return lib_session.loaded && (lib_in_building || lib_in_combat ||
+           lib_session.menu.screen != LIB_SCREEN_STREET);
+}
+
+static void liberation_open_screen(LibScreen screen) {
+    lib_text_scroll = 0;
+    lib_session_open(&lib_session, screen);
+}
+
+/* What kind of building the droids stand in front of. */
+static bool liberation_place_ahead(LibPlace *place) {
+    const CityNavState *nav = &lib_session.nav;
+    unsigned address = city_nav_door(&lib_session.grid, nav->cell_x, nav->cell_y, nav->facing);
+    if (!address) return false;
+    int building = lib_mission_building_at(&lib_session.mission, lib_session.city, address);
+    char name[64];
+    *place = LIB_PLACE_HOME;
+    if (building >= 0) *place = lib_session.mission.buildings[building].place;
+    else lib_city_place_name(&lib_session.grid, address, liberation_name, lib_modules,
+                             place, name, sizeof(name));
+    return true;
+}
+
+static void liberation_open_counter(GameState *gs) {
+    /* Descriptions come from the loaded data; without them the generic
+     * greetings are used. */
+    liberation_descriptions_set(liberation_data.descriptions_loaded
+                                ? &liberation_data.descriptions : NULL);
+    liberation_city_text_set(liberation_data.city_text_loaded
+                             ? &liberation_data.city_text : NULL);
+    CityBuilding building;
+    uint16_t seed = 0;
+    lib_session_counter(&lib_session, &building, &seed);
+    if (!building_interact_enter(&lib_interact, &building, (int)lib_session.address,
+                                 seed, &gs->gold, &item_db)) return;
+    if (lib_interact.type == INTERACT_POLICE)
+        building_interact_set_bar_fight(&lib_interact, lib_bar_fight_pending);
+    building_interact_set_reputation(&lib_interact, gs->reputation);
+    lib_in_building = true;
+    lib_entrance_anim = 20;
+}
+
+static void liberation_complete_mission(GameState *gs) {
+    gs->lib_mission_complete[(gs->mission - 1) / 8] |=
+        (uint8_t)(1U << ((gs->mission - 1) % 8));
+    gs->reputation += 20;
+    if (gs->reputation > 100) gs->reputation = 100;
+    int reward = 1000 + 10 * gs->mission;
+    gs->gold += reward;
+    for (int i = 0; i < 4; i++) {
+        gs->droids[i].hp = gs->droids[i].hp_max;
+        gs->droids[i].energy = gs->droids[i].energy_max;
+    }
+    if (gs->mission >= LIB_MISSIONS) {
+        gs->mode = STATE_VICTORY;
+        return;
+    }
+    gs->mission++;
+    start_liberation_session(gs);
+    liberation_intro_active = false;
+    char text[64];
+    snprintf(text, sizeof(text), _("Case closed. You are paid %d credits."), reward);
+    msg_push(text, 0xFF44FF44);
+}
+
+static void liberation_handle_event(GameState *gs, LibEvent event) {
+    switch (event) {
+        case LIB_EVENT_NONE: break;
+        case LIB_EVENT_MOVED: {
+            taxi_flash_ttl = 15;
+            char text[64];
+            snprintf(text, sizeof(text), _("%s zone"), lib_mission_zone(lib_session.city));
+            msg_push(text, 0xFFFFAA00);
+            break;
+        }
+        case LIB_EVENT_GUARDS:
+            lib_combat_generate_encounter(&lib_combat, (uint16_t)(gs->tick * 0x5E5 + 29U),
+                                          (int)lib_session_threat(&lib_session));
+            lib_in_combat = true;
+            lib_session_fight = true;
+            break;
+        case LIB_EVENT_COUNTER: liberation_open_counter(gs); break;
+        case LIB_EVENT_DIFFICULTY:
+            gs->difficulty = lib_session.mission.hard ? 1 : 2;
+            start_liberation_session(gs);
+            liberation_intro_active = false;
+            break;
+        case LIB_EVENT_MISSION_DONE: liberation_complete_mission(gs); break;
+    }
+}
+
+static void liberation_end_fight(GameState *gs) {
+    bool from_session = lib_session_fight;
+    lib_in_combat = false;
+    lib_session_fight = false;
+    lib_combat.active = false;
+    if (all_droids_dead(gs)) {
+        gs->mode = STATE_GAMEOVER;
+    } else if (from_session) {
+        lib_text_scroll = 0;
+        lib_session_fight_won(&lib_session, gs);
+    }
+}
+
+static void liberation_menu_input(GameState *gs, SDL_Keycode key) {
+    LibScreen before = lib_session.menu.screen;
+    unsigned line = lib_session.menu.cursor;
+    switch (key) {
+        case SDLK_UP: case SDLK_W: lib_session_move_cursor(&lib_session, -1); return;
+        case SDLK_DOWN: case SDLK_S: lib_session_move_cursor(&lib_session, 1); return;
+        case SDLK_PAGEUP: if (lib_text_scroll > 0) lib_text_scroll -= 8; return;
+        case SDLK_PAGEDOWN: lib_text_scroll += 8; return;
+        case SDLK_ESCAPE:
+            liberation_handle_event(gs, lib_session_back(&lib_session));
+            break;
+        case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE:
+            liberation_handle_event(gs, lib_session_choose(&lib_session, gs, line));
+            break;
+        default:
+            if (key < SDLK_1 || key > SDLK_9) return;
+            liberation_handle_event(gs, lib_session_choose(&lib_session, gs,
+                                                           (unsigned)(key - SDLK_1)));
+            break;
+    }
+    if (lib_session.menu.screen != before) lib_text_scroll = 0;
+}
+
+static void liberation_menu_click(GameState *gs, float y) {
+    int row = ((int)y - lib_menu_top) / 9;
+    if (lib_in_building || lib_in_combat || y < lib_menu_top || row >= (int)lib_menu_shown ||
+        lib_session.menu.screen == LIB_SCREEN_STREET) return;
+    LibScreen before = lib_session.menu.screen;
+    liberation_handle_event(gs, lib_session_choose(&lib_session, gs,
+                                                   lib_menu_row_line[row]));
+    if (lib_session.menu.screen != before) lib_text_scroll = 0;
+}
+
+/* Measure or draw one line in the Liberation font. The font only has plain
+ * letters, so translated text with others uses the built-in one. */
+static bool liberation_font_has(const char *text) {
+    if (!liberation_data.ui_font_loaded) return false;
+    for (; *text; text++) if ((unsigned char)*text >= 128) return false;
+    return true;
+}
+
+static int liberation_text_width(const char *text) {
+    if (liberation_font_has(text)) return fnt_text_width(&liberation_data.ui_font, text);
+    int n = 0;
+    for (const char *p = text; *p; n++) utf8_decode(&p);
+    return n * 6;
+}
+
+static void liberation_text(uint32_t *fb, int x, int y, const char *text, uint32_t color) {
+    if (liberation_font_has(text))
+        fnt_blit_text(&liberation_data.ui_font, fb, LIBERATION_SCREEN_WIDTH,
+                      LIBERATION_SCREEN_HEIGHT, x, y, text, color, 0u, 1);
+    else
+        draw_simple_text(fb, LIBERATION_SCREEN_WIDTH, LIBERATION_SCREEN_HEIGHT,
+                         x, y, text, color, 1);
+}
+
+/* Break text into lines of at most `width` pixels. Draws the lines from
+ * `first` on, as many as fit `rows`, and returns how many there are. */
+static int liberation_wrapped_text(uint32_t *fb, int x, int y, int width, int first,
+                                   int rows, const char *text, uint32_t color) {
+    enum { STEP = 9 };
+    int line = 0;
+    char buffer[192];
+    while (*text) {
+        size_t used = 0, kept = 0;
+        const char *p = text, *next = NULL;
+        while (*p && *p != '\n' && used + 5 < sizeof(buffer)) {
+            const char *start = p;
+            utf8_decode(&p);
+            memcpy(buffer + used, start, (size_t)(p - start));
+            used += (size_t)(p - start);
+            buffer[used] = '\0';
+            if (liberation_text_width(buffer) > width) {
+                if (!kept) { /* a single word wider than the line */
+                    kept = used - (size_t)(p - start);
+                    next = start;
+                    if (!kept) { kept = used; next = p; }
+                }
+                break;
+            }
+            if (*p == ' ' || *p == '\n' || !*p) { kept = used; next = p; }
+        }
+        if (!next) { kept = used; next = p; }
+        buffer[kept] = '\0';
+        if (line >= first && line - first < rows)
+            liberation_text(fb, x, y + (line - first) * STEP, buffer, color);
+        line++;
+        text = next;
+        if (*text == '\n') text++;
+        else while (*text == ' ') text++;
+    }
+    return line;
+}
+
+static void liberation_dim(uint32_t *fb, int from_y) {
+    for (int i = from_y * LIBERATION_SCREEN_WIDTH;
+         i < LIBERATION_SCREEN_WIDTH * LIBERATION_SCREEN_HEIGHT; i++)
+        fb[i] = (fb[i] & 0xFF000000) | ((fb[i] & 0xFCFCFC) >> 2);
+}
+
+static void liberation_render_menu(uint32_t *fb) {
+    enum { LEFT = 8, WIDTH = LIBERATION_SCREEN_WIDTH - 16, STEP = 9 };
+    const LibMenu *menu = &lib_session.menu;
+    liberation_dim(fb, 0);
+    for (int i = (LIBERATION_SCREEN_HEIGHT - 40) * LIBERATION_SCREEN_WIDTH;
+         i < LIBERATION_SCREEN_WIDTH * LIBERATION_SCREEN_HEIGHT; i++) fb[i] = 0xFF000000;
+    liberation_text(fb, LEFT, 6, menu->title, 0xFFFFCC44);
+    /* A long address takes two rows: the street is what the droids walk by. */
+    unsigned first = lib_menu_first <= menu->cursor ? lib_menu_first : menu->cursor;
+    char labels[LIB_MENU_ROWS][160];
+    unsigned height[LIB_MENU_ROWS], shown = 0;
+    lib_menu_shown = 0;
+    for (unsigned at = first; at < menu->line_count && shown < LIB_MENU_ROWS; at++) {
+        if (at < 9) snprintf(labels[shown], sizeof(labels[0]), "%u. %s", at + 1, menu->lines[at].label);
+        else snprintf(labels[shown], sizeof(labels[0]), "   %s", menu->lines[at].label);
+        int need = liberation_wrapped_text(fb, LEFT, 0, WIDTH, INT_MAX, 0, labels[shown], 0);
+        height[shown] = need > 1 ? 2 : 1;
+        if (lib_menu_shown + height[shown] > LIB_MENU_ROWS) {
+            if (at > menu->cursor) break;
+            /* Scroll until the chosen line is in view. */
+            first++;
+            at = first - 1;
+            shown = lib_menu_shown = 0;
+            continue;
+        }
+        for (unsigned i = 0; i < height[shown]; i++)
+            lib_menu_row_line[lib_menu_shown++] = at;
+        shown++;
+    }
+    lib_menu_first = first;
+    int lines_y = LIBERATION_SCREEN_HEIGHT - 14 - (int)lib_menu_shown * STEP;
+    int rows = (lines_y - 26) / STEP;
+    int total = liberation_wrapped_text(fb, LEFT, 20, WIDTH, INT_MAX, 0, menu->text, 0);
+    int last = total > rows ? total - rows : 0;
+    if (lib_text_scroll > last) lib_text_scroll = last;
+    if (lib_text_scroll < 0) lib_text_scroll = 0;
+    liberation_wrapped_text(fb, LEFT, 20, WIDTH, lib_text_scroll, rows, menu->text, 0xFFFFFFFF);
+    lib_menu_top = lines_y;
+    for (unsigned i = 0, row = 0; i < shown; row += height[i++])
+        liberation_wrapped_text(fb, LEFT, lines_y + (int)row * STEP, WIDTH, 0, (int)height[i],
+                                labels[i], first + i == menu->cursor ? 0xFFFFFF44 : 0xFFCCCCCC);
+    liberation_text(fb, LEFT, LIBERATION_SCREEN_HEIGHT - 10,
+                    last ? _("UP/DOWN ENTER ESC  PGUP/PGDN: READ ON") : _("UP/DOWN ENTER ESC"),
+                    0xFF888888);
+}
+
+static void liberation_render_fight(const GameState *gs, uint32_t *fb) {
+    liberation_dim(fb, 0);
+    liberation_text(fb, 8, 8, _("COMBAT"), 0xFFFF0000);
+    int count = lib_combat.enemy_count;
+    if (count < 0) count = 0;
+    if (count > LIB_COMBAT_MAX_ENEMIES) count = LIB_COMBAT_MAX_ENEMIES;
+    for (int i = 0; i < count; i++) {
+        const LibCombatEnemy *e = &lib_combat.enemies[i];
+        char line[80];
+        snprintf(line, sizeof(line), _("%s%s HP:%d/%d DMG:%d"),
+                 i == lib_combat.selected_target ? ">" : " ",
+                 e->name, e->hp, e->hp_max, e->damage);
+        liberation_text(fb, 8, 22 + i * 10, line, e->alive ? 0xFFFFFFFF : 0xFF666666);
+    }
+    liberation_text(fb, 8, LIBERATION_SCREEN_HEIGHT - 48,
+                    _("1-4:Attack TAB:Target ESC:Flee"), 0xFFCCCCCC);
+    if (lib_combat_is_over(&lib_combat, gs))
+        liberation_text(fb, 8, LIBERATION_SCREEN_HEIGHT / 2,
+                        lib_combat_player_won(&lib_combat) ? _("VICTORY!") : _("DEFEATED"),
+                        0xFFFFFF00);
+}
+
+static void liberation_render_counter(const GameState *gs, uint32_t *fb) {
+    if (lib_entrance_anim > 0) {
+        float t = (float)lib_entrance_anim / 20.0f;
+        int cx = LIBERATION_SCREEN_WIDTH / 2, cy = LIBERATION_SCREEN_HEIGHT / 2;
+        int radius = (int)((1.0f - t) * (LIBERATION_SCREEN_WIDTH / 2 + 40));
+        for (int y = 0; y < LIBERATION_SCREEN_HEIGHT; y++)
+            for (int x = 0; x < LIBERATION_SCREEN_WIDTH; x++)
+                if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > radius * radius)
+                    fb[y * LIBERATION_SCREEN_WIDTH + x] = 0xFF000000;
+        lib_entrance_anim--;
+    }
+    const char *text = building_interact_text(&lib_interact);
+    if (!text) return;
+    enum { TOP = 60, LEFT = 8, WIDTH = LIBERATION_SCREEN_WIDTH - 16, STEP = 9 };
+    liberation_dim(fb, TOP);
+    int y = TOP + 6;
+    liberation_text(fb, LEFT, y, lib_interact.shop.shop_name, 0xFFFFCC44);
+    y += STEP + 4;
+    y += STEP * liberation_wrapped_text(fb, LEFT, y, WIDTH, 0, 9, text, 0xFFFFFFFF) + 4;
+    unsigned count = building_interact_choice_count(&lib_interact);
+    char line[96];
+    for (unsigned i = 0; i < count && i < 9; i++, y += STEP) {
+        snprintf(line, sizeof(line), "%u. %s", i + 1,
+                 building_interact_choice_label(&lib_interact, i));
+        liberation_text(fb, LEFT, y, line, 0xFFCCCCCC);
+    }
+    bool sells = lib_interact.type == INTERACT_SHOP || lib_interact.type == INTERACT_BAR;
+    if (sells && lib_interact.shop_menu_active) {
+        for (unsigned i = 0; i < lib_interact.shop.item_count && i < 9; i++, y += STEP) {
+            const LibShopItem *item = &lib_interact.shop.items[i];
+            snprintf(line, sizeof(line), _("%u. %s  %u credits  (%u left)"), i + 1,
+                     item->name, item->price, item->quantity);
+            liberation_text(fb, LEFT, y, line,
+                            item->quantity ? 0xFFCCCCCC : 0xFF666666);
+        }
+    }
+    snprintf(line, sizeof(line), count ? _("Credits: %d   1-9: CHOOSE   ESC: LEAVE")
+                                       : _("Credits: %d   ENTER: GO ON   ESC: LEAVE"), gs->gold);
+    liberation_text(fb, LEFT, LIBERATION_SCREEN_HEIGHT - 10, line, 0xFFAAAA00);
+}
+
+/* What a city looks like, from the street to the screens on top of it. */
+static void liberation_render_game(GameState *gs, uint32_t *fb) {
+    enum { VIEW = LIBERATION_SCREEN_HEIGHT - 40 };
+    uint32_t now = SDL_GetTicks();
+    float dt = (now - gs->last_frame_ms) / 1000.0f;
+    if (dt > 0.1f) dt = 0.1f;
+    gs->last_frame_ms = now;
+    gs->tick++;
+    for (int i = 0; i < MSG_LOG_SIZE; i++)
+        if (msg_log[i].ttl > 0) msg_log[i].ttl--;
+    /* The police lose interest after a while. */
+    if (gs->tick % 600 == 0 && gs->crime_level > 0 && --gs->crime_level == 0)
+        gs->wanted = 0;
+    bool was_moving = lib_session.nav.moving;
+    city_nav_update(&lib_session.nav, dt);
+    if (was_moving && !lib_session.nav.moving && !lib_in_combat && !lib_in_building)
+        liberation_handle_event(gs, lib_session_arrived(&lib_session, gs));
+
+    int hour = (int)((gs->tick / 1800 + 9) % 24); /* half a minute each */
+    bool day = hour >= 6 && hour < 18, dusk = hour >= 18 && hour < 21;
+    lib_render.sky_color = day ? 0xFF4466AA : dusk ? 0xFF332255 : 0xFF111133;
+    lib_render.ground_color = day ? 0xFF3A4636 : dusk ? 0xFF333322 : 0xFF222211;
+    city_nav_render(&lib_session.nav, &lib_session.grid, &lib_render,
+                    lib_session.person_gone, city_nav_palette, CITY_NAV_COLORS);
+    static uint32_t city_view[LIB3D_VP_WIDTH * LIB3D_VP_HEIGHT];
+    lib3d_present(&lib_render, city_view, LIB3D_VP_WIDTH, LIB3D_VP_HEIGHT, 0, 0);
+    for (int y = 0; y < VIEW; y++)
+        for (int x = 0; x < LIBERATION_SCREEN_WIDTH; x++)
+            fb[y * LIBERATION_SCREEN_WIDTH + x] =
+                city_view[y * LIB3D_VP_HEIGHT / VIEW * LIB3D_VP_WIDTH +
+                          x * LIB3D_VP_WIDTH / LIBERATION_SCREEN_WIDTH];
+    if (gs->weather == 1) {
+        uint32_t rs = gs->tick * 0x5E5;
+        for (int i = 0; i < 80; i++) {
+            rs = rs * 1103515245 + 12345;
+            int rx = (int)(rs % LIBERATION_SCREEN_WIDTH);
+            rs = rs * 1103515245 + 12345;
+            int ry = (int)(rs % VIEW);
+            for (int r = 0; r < 4 && ry + r < VIEW; r++)
+                fb[(ry + r) * LIBERATION_SCREEN_WIDTH + rx] = 0xFF8888CC;
+        }
+    } else if (gs->weather == 2) {
+        for (int i = 0; i < LIBERATION_SCREEN_WIDTH * VIEW; i++) {
+            uint32_t c = fb[i];
+            fb[i] = 0xFF000000 | (((c >> 16 & 0xFF) * 3 / 4 + 32) << 16) |
+                    (((c >> 8 & 0xFF) * 3 / 4 + 32) << 8) | ((c & 0xFF) * 3 / 4 + 40);
+        }
+    }
+    if (taxi_flash_ttl > 0) {
+        taxi_flash_ttl--;
+        for (int i = 0; i < LIBERATION_SCREEN_WIDTH * VIEW; i++)
+            fb[i] = 0xFF000000 | (uint32_t)(taxi_flash_ttl * 17) << 8;
+    }
+
+    /* Status panel: where the droids are, what they face, how they feel. */
+    const CityNavState *nav = &lib_session.nav;
+    static const char compass[4] = { 'N', 'E', 'S', 'W' };
+    int cell = nav->cell_y * CITYGRID_WIDTH + nav->cell_x;
+    uint8_t here = city_nav_get_cell(&lib_session.grid, nav->cell_x, nav->cell_y);
+    unsigned address = city_nav_door(&lib_session.grid, nav->cell_x, nav->cell_y, nav->facing);
+    char street[64] = "", line[192], place[64];
+    /* A recessed door may open onto another street than the address. */
+    if (address) cell = lib_session.grid.addresses[address - 1].pos;
+    if (address || here == CITYGRID_ROAD || here == CITYGRID_ARCH) {
+        char name[48];
+        lib_city_street_name(&lib_session.grid, lib_session.grid.owners[cell],
+                             liberation_name, lib_modules, name, sizeof(name));
+        if (address)
+            snprintf(street, sizeof(street), "%d %s",
+                     lib_session.grid.addresses[address - 1].number & 0x7F, name);
+        else
+            snprintf(street, sizeof(street), "%s", name);
+    }
+    snprintf(line, sizeof(line), "%s, %s %c  %s", lib_session.mission.city_name,
+             lib_mission_zone(lib_session.city), compass[nav->facing & 3], street);
+    liberation_text(fb, 4, VIEW + 3, line, 0xFFFFFFFF);
+    if (address) {
+        int building = lib_mission_building_at(&lib_session.mission, lib_session.city, address);
+        LibPlace kind;
+        if (building >= 0)
+            lib_mission_place_name(&lib_session.mission, (unsigned)building, place, sizeof(place));
+        else
+            lib_city_place_name(&lib_session.grid, address, liberation_name, lib_modules,
+                                &kind, place, sizeof(place));
+        snprintf(line, sizeof(line), _("%s - ENTER: GO IN"), place);
+    } else if (here == CITYGRID_START || here == CITYGRID_PHONE) {
+        snprintf(line, sizeof(line), "%s", _("TAXI - ENTER: CHOOSE WHERE TO GO"));
+    } else {
+        snprintf(line, sizeof(line), "%s", _("N:NEWS K:ADDRESSES L:EVIDENCE I:ITEMS M:MAP"));
+    }
+    liberation_text(fb, 4, VIEW + 13, line, address ? 0xFFFFFF44 : 0xFFAAAAAA);
+    for (int i = 0; i < 4; i++) {
+        snprintf(line, sizeof(line), "%d:%d/%d", i + 1, gs->droids[i].hp, gs->droids[i].energy);
+        liberation_text(fb, 4 + i * 58, VIEW + 26, line,
+                        gs->droids[i].hp > 0 ? 0xFF66DD66 : 0xFF884444);
+    }
+    snprintf(line, sizeof(line), _("%d cr%s"), gs->gold, gs->wanted ? " !" : "");
+    liberation_text(fb, 244, VIEW + 26, line, 0xFFFFCC44);
+
+    if (lib_in_combat) liberation_render_fight(gs, fb);
+    else if (lib_in_building) liberation_render_counter(gs, fb);
+    else if (lib_session.menu.screen != LIB_SCREEN_STREET) liberation_render_menu(fb);
+    for (int i = 0, y = 4; i < MSG_LOG_SIZE; i++) {
+        if (msg_log[i].ttl <= 0 || lib_session.menu.screen != LIB_SCREEN_STREET) continue;
+        liberation_text(fb, 4, y, msg_log[i].text, msg_log[i].color);
+        y += 10;
+    }
+}
 
 static void liberation_handle_input(GameState *gs, const SDL_Event *event) {
     if (event->type != SDL_EVENT_KEY_DOWN) return;
@@ -20039,41 +20459,6 @@ static void liberation_handle_input(GameState *gs, const SDL_Event *event) {
                         gs->reputation -= 10;
                         if (gs->reputation < -100) gs->reputation = -100;
                         msg_push(_("Bar fight! Rep -10"), 0xFFFF4444);
-                    } else if (lib_interact.mission_complete) {
-                        lib_interact.mission_complete = false;
-                        lib_in_dungeon = true;
-                        lib_dungeon_entry_x = lib_nav.cell_x;
-                        lib_dungeon_entry_y = lib_nav.cell_y;
-                        gs->current_level = 0;
-                        map_generate_base(gs->levels, &gs->num_levels,
-                                          gs->mission_seed + (uint32_t)gs->mission +
-                                          (uint32_t)lib_interact.building_index * 7919);
-                        gs->party_x = 1; gs->party_y = 1;
-                        for (int y2 = 0; y2 < MAP_HEIGHT; y2++)
-                            for (int x2 = 0; x2 < MAP_WIDTH; x2++)
-                                if (gs->levels[0].cells[y2][x2].type == CELL_FLOOR) {
-                                    gs->party_x = x2; gs->party_y = y2;
-                                    goto found_start;
-                                }
-                        found_start:
-                        gs->party_dir = DIR_SOUTH;
-                        gs->generators_total = 0;
-                        gs->generators_destroyed = 0;
-                        for (int f = 0; f < gs->num_levels; f++)
-                            for (int y3 = 0; y3 < MAP_HEIGHT; y3++)
-                                for (int x3 = 0; x3 < MAP_WIDTH; x3++)
-                                    if (gs->levels[f].cells[y3][x3].type == CELL_GENERATOR)
-                                        gs->generators_total++;
-                        combat_init(&creatures);
-                        /* The interior is a freshly generated map, so stale
-                         * puzzles from the previous one would sit at
-                         * coordinates that now mean something else: their
-                         * traps fired on unrelated cells and their matches
-                         * swallowed the interact key in front of generators. */
-                        puzzle_init(&puzzles);
-                        combat_spawn_for_level_avoiding_party(
-                            &creatures, &gs->levels[0], 0, gs->mission_seed, gs);
-                        msg_push(_("Entered building interior"), 0xFF44AAFF);
                     }
                 }
                 return;
@@ -20086,21 +20471,17 @@ static void liberation_handle_input(GameState *gs, const SDL_Event *event) {
             case SDLK_ESCAPE:
                 lib_combat.active = false;
                 lib_in_combat = false;
+                lib_session_fight = false;
                 return;
             case SDLK_1: case SDLK_2: case SDLK_3: case SDLK_4: {
                 int droid_idx = (int)(event->key.key - SDLK_1);
                 if (lib_combat_droid_attack(&lib_combat, gs, droid_idx)) {
                     if (lib_combat_is_over(&lib_combat, gs)) {
-                        lib_in_combat = false;
-                        lib_combat.active = false;
-                        if (all_droids_dead(gs)) gs->mode = STATE_GAMEOVER;
+                        liberation_end_fight(gs);
                     } else {
                         lib_combat_enemy_turn(&lib_combat, gs);
-                        if (lib_combat_is_over(&lib_combat, gs)) {
-                            lib_in_combat = false;
-                            lib_combat.active = false;
-                            if (all_droids_dead(gs)) gs->mode = STATE_GAMEOVER;
-                        }
+                        if (lib_combat_is_over(&lib_combat, gs))
+                            liberation_end_fight(gs);
                     }
                 }
                 return;
@@ -20121,29 +20502,38 @@ static void liberation_handle_input(GameState *gs, const SDL_Event *event) {
         }
     }
 
-    if (lib_nav.moving) return;
+    if (lib_session.menu.screen != LIB_SCREEN_STREET) {
+        liberation_menu_input(gs, event->key.key);
+        return;
+    }
+    if (lib_session.nav.moving) return;
 
     switch (event->key.key) {
         case SDLK_W:
         case SDLK_UP:
-            if (city_nav_can_move_forward(&lib_nav, &lib_grid))
-                city_nav_move_forward(&lib_nav, &lib_grid);
-            break;
         case SDLK_S:
         case SDLK_DOWN:
-            if (city_nav_can_move_backward(&lib_nav, &lib_grid))
-                city_nav_move_backward(&lib_nav, &lib_grid);
+            liberation_handle_event(gs, lib_session_step(&lib_session,
+                event->key.key == SDLK_W || event->key.key == SDLK_UP));
+            break;
+        case SDLK_N: liberation_open_screen(LIB_SCREEN_NEWS); break;
+        case SDLK_K: liberation_open_screen(LIB_SCREEN_BOOK); break;
+        case SDLK_L: liberation_open_screen(LIB_SCREEN_ITEMS); break;
+        case SDLK_T:
+            /* Custom feature: call a taxi without looking for a phone. */
+            if (custom_feat_ptr && custom_feat_ptr->fast_travel)
+                liberation_open_screen(LIB_SCREEN_TAXI);
             break;
         case SDLK_A:
         case SDLK_LEFT:
-            city_nav_turn_left(&lib_nav);
+            city_nav_turn_left(&lib_session.nav);
             break;
         case SDLK_D:
         case SDLK_RIGHT:
-            city_nav_turn_right(&lib_nav);
+            city_nav_turn_right(&lib_session.nav);
             break;
         case SDLK_Q:
-            city_nav_turn_around(&lib_nav);
+            city_nav_turn_around(&lib_session.nav);
             break;
         case SDLK_I:
             gs->mode = STATE_INVENTORY;
@@ -20160,121 +20550,36 @@ static void liberation_handle_input(GameState *gs, const SDL_Event *event) {
             break;
         case SDLK_F:
         case SDLK_RETURN:
-        case SDLK_KP_ENTER: {
-            if (gs->game_type == GAME_CAPTIVE && event->key.repeat) return;
-            if (lib_nav.facing < CITY_DIR_NORTH || lib_nav.facing > CITY_DIR_WEST)
-                break;
-            int fwd_dx = (int[]){0,1,0,-1}[lib_nav.facing];
-            int fwd_dy = (int[]){-1,0,1,0}[lib_nav.facing];
-            int fx = lib_nav.cell_x + fwd_dx;
-            int fy = lib_nav.cell_y + fwd_dy;
-            if (custom_feat_ptr && custom_feat_ptr->fast_travel &&
-                fx >= 0 && fx < 64 && fy >= 0 && fy < 64 &&
-                city_nav_get_cell(&lib_grid, fx, fy) == 0x23 && gs->gold >= 50) {
-                gs->gold -= 50;
-                for (int ty = 0; ty < 64; ty++) {
-                    for (int tx = 0; tx < 64; tx++) {
-                        if (city_nav_get_cell(&lib_grid, tx, ty) != 0x0A) continue;
-                        int off = ty * 64 + tx;
-                        uint8_t raw_bid = lib_grid.building_ids[off];
-                        if (raw_bid == 0 || raw_bid == 0xFF) continue;
-                        uint8_t bid = raw_bid & 0x7F;
-                        if (bid == 0 || lib_buildings.total_buildings == 0 ||
-                            lib_buildings.total_buildings > CITYGEN_MAX_BUILDINGS)
-                            continue;
-                        int bg = (bid - 1) % lib_buildings.total_buildings;
-                        if (bg >= 0 && bg < lib_buildings.total_buildings &&
-                            lib_buildings.buildings[bg].type == 8) {
-                            if (!city_nav_teleport(&lib_nav, tx, ty)) {
-                                gs->gold += 50;
-                                goto lib_interact_done;
-                            }
-                            taxi_flash_ttl = 15;
-                            msg_push(_("Taxi: 50 gold"), 0xFFFFAA00);
-                            goto lib_interact_done;
-                        }
-                    }
-                }
-                gs->gold += 50;
-            } else if (city_nav_is_building_entrance(&lib_grid,
-                    lib_nav.cell_x, lib_nav.cell_y)) {
-                /* Point the dialogue generators at the authentic building
-                 * descriptions from the currently loaded data (NULL falls back
-                 * to the generic greeting). */
-                liberation_descriptions_set(liberation_data.descriptions_loaded
-                                            ? &liberation_data.descriptions
-                                            : NULL);
-                liberation_city_text_set(liberation_data.city_text_loaded
-                                         ? &liberation_data.city_text
-                                         : NULL);
-                if (building_interact_enter(&lib_interact, &lib_grid,
-                        &lib_buildings, lib_nav.cell_x, lib_nav.cell_y,
-                        &gs->gold, &item_db)) {
-                    if (lib_interact.type == INTERACT_POLICE)
-                        building_interact_set_bar_fight(&lib_interact,
-                                                        lib_bar_fight_pending);
-                    building_interact_set_reputation(&lib_interact, gs->reputation);
-                    lib_in_building = true;
-                    lib_entrance_anim = 20;
-                }
-            }
-            lib_interact_done:
+        case SDLK_KP_ENTER:
+            lib_text_scroll = 0;
+            liberation_handle_event(gs, lib_session_use(&lib_session, gs));
             break;
-        }
         case SDLK_B: {
-            /* Crime system: break into a non-shop building */
-            if (city_nav_is_building_entrance(&lib_grid,
-                    lib_nav.cell_x, lib_nav.cell_y)) {
-                int off = lib_nav.cell_y * 64 + lib_nav.cell_x;
-                uint8_t raw_bid = lib_grid.building_ids[off];
-                bool is_shop = false;
-                if (raw_bid != 0 && raw_bid != 0xFF) {
-                    uint8_t bid = raw_bid & 0x7F;
-                    if (bid > 0 && lib_buildings.total_buildings > 0 &&
-                        lib_buildings.total_buildings <= CITYGEN_MAX_BUILDINGS) {
-                        int bg = (bid - 1) % lib_buildings.total_buildings;
-                        if (lib_buildings.buildings[bg].type == 8)
-                            is_shop = true;
-                    }
-                }
-                if (!is_shop) {
-                    gs->crime_level++;
-                    if (gs->crime_level > 5) gs->crime_level = 5;
-                    gs->wanted = 1;
-                    /* Add a random item to liberation inventory */
-                    if (gs->lib_inventory_count < 40) {
-                        uint16_t item_type = (uint16_t)(1 + (gs->tick % 20));
-                        snprintf(gs->lib_inventory[gs->lib_inventory_count].name,
-                                 24, "STOLEN-%u", (unsigned)item_type);
-                        gs->lib_inventory[gs->lib_inventory_count].item_type = item_type;
-                        gs->lib_inventory_count++;
-                    }
-                    msg_push(_("BROKE INTO BUILDING - ITEM FOUND"), 0xFFFF4444);
-                    if (gs->crime_level >= 3) {
-                        msg_push(_("Police pursuit started!"), 0xFFFF0000);
-                    }
-                }
+            /* Crime system: break into a building that is not a bar */
+            LibPlace place;
+            if (!liberation_place_ahead(&place) || place == LIB_PLACE_BAR) break;
+            gs->crime_level++;
+            if (gs->crime_level > 5) gs->crime_level = 5;
+            gs->wanted = 1;
+            uint16_t item_type = (uint16_t)(1 + (gs->tick % 20));
+            const Item *item = item_db_get(&item_db, (uint8_t)item_type);
+            if (item && gs->lib_inventory_count < 40) {
+                snprintf(gs->lib_inventory[gs->lib_inventory_count].name,
+                         sizeof(gs->lib_inventory[0].name), "%s", item->name);
+                gs->lib_inventory[gs->lib_inventory_count].item_type = item_type;
+                gs->lib_inventory_count++;
             }
+            msg_push(_("BROKE INTO BUILDING - ITEM FOUND"), 0xFFFF4444);
+            msg_push(_("Police pursuit started!"), 0xFFFF0000);
             break;
         }
         case SDLK_E: {
-            /* Enter bar mini-game at shop building entrance */
-            if (city_nav_is_building_entrance(&lib_grid,
-                    lib_nav.cell_x, lib_nav.cell_y)) {
-                int off = lib_nav.cell_y * 64 + lib_nav.cell_x;
-                uint8_t raw_bid = lib_grid.building_ids[off];
-                if (raw_bid != 0 && raw_bid != 0xFF) {
-                    uint8_t bid = raw_bid & 0x7F;
-                    if (bid > 0 && lib_buildings.total_buildings > 0 &&
-                        lib_buildings.total_buildings <= CITYGEN_MAX_BUILDINGS) {
-                        int bg = (bid - 1) % lib_buildings.total_buildings;
-                        if (lib_buildings.buildings[bg].type == 8) {
-                            gs->bar_number = (uint8_t)(1 + (gs->tick % 10));
-                            gs->bar_guesses = 3;
-                            gs->mode = STATE_BAR;
-                        }
-                    }
-                }
+            /* Mini-game at the door of a bar */
+            LibPlace place;
+            if (liberation_place_ahead(&place) && place == LIB_PLACE_BAR) {
+                gs->bar_number = (uint8_t)(1 + (gs->tick % 10));
+                gs->bar_guesses = 3;
+                gs->mode = STATE_BAR;
             }
             break;
         }
@@ -20307,7 +20612,9 @@ static void liberation_handle_input(GameState *gs, const SDL_Event *event) {
             uint32_t save_gold = gs->gold < 0 ? 0u : (uint32_t)gs->gold;
             lib_save_from_state(&save, seed_hi, seed,
                 (uint16_t)gs->difficulty, (uint16_t)gs->mission,
-                save_gold, gs->tick, &lib_nav, sd, 4);
+                save_gold, gs->tick, &lib_session.nav, sd, 4);
+            save.progress_size = (uint16_t)lib_session_get_progress(&lib_session,
+                                                                    save.progress);
             save.generators_destroyed = gs->generators_destroyed < 0 ? 0 :
                 (gs->generators_destroyed > UINT16_MAX ? UINT16_MAX :
                  (uint16_t)gs->generators_destroyed);
@@ -20346,21 +20653,10 @@ static void liberation_handle_input(GameState *gs, const SDL_Event *event) {
             if (save_path_for_read(app_save_directory, "liberation.sav",
                                    save_path, sizeof(save_path)) &&
                 lib_save_read(&save, save_path)) {
-                /* The save contains the mission seed, while the generated
-                 * city is intentionally derived at runtime.  Rebuild that
-                 * deterministic world before restoring the saved navigator;
-                 * otherwise F9 could place a mission from one city into the
-                 * buildings and plot state of the previous live session. */
-                if (liberation_prototype_gameplay_enabled) {
-                    gs->mission = (int)save.mission;
-                    gs->mission_seed = ((uint32_t)save.seed_hi << 16) |
-                                       save.seed_lo;
-                    lib_city_generated = false;
-                    start_liberation_session(gs);
-                    liberation_intro_active = false;
-                    liberation_mission_menu_active = false;
-                    lib_mission_briefing = false;
-                }
+                gs->mission = (int)save.mission;
+                gs->difficulty = (uint8_t)save.difficulty;
+                start_liberation_session(gs);
+                liberation_intro_active = false;
                 restore_liberation_save_state(gs, &save);
             } else {
                 fprintf(stderr, "Could not load Liberation save: %s\n",
@@ -22054,7 +22350,9 @@ int main(int argc, char *argv[]) {
             capture_failed = capture_frame_path != NULL;
         } else {
             load_liberation_mission_menu();
-            lib_city_generated = false;
+            game_state_init(&gs, GAME_LIBERATION, 1);
+            gs.config = config;
+            gs.difficulty = (uint8_t)cmd_difficulty;
             start_liberation_session(&gs);
             if (show_liberation_mission_menu_requested) {
                 liberation_intro_active = false;
@@ -28895,6 +29193,7 @@ int main(int argc, char *argv[]) {
                              * previous Captive/Liberation session. Continue
                              * uses the save-specific path below. */
                             game_state_init(&gs, GAME_LIBERATION, 1);
+                            gs.difficulty = (uint8_t)cmd_difficulty;
                             combat_init(&creatures);
                             puzzle_init(&puzzles);
                             apply_menu_config(&config, &menu, &custom);
@@ -28915,7 +29214,6 @@ int main(int argc, char *argv[]) {
                                 break;
                             }
                             load_liberation_mission_menu();
-                            lib_city_generated = false;
                             start_liberation_session(&gs);
                             fade_target = gs.mode;
                             gs.mode = STATE_LOADING;
@@ -28996,10 +29294,7 @@ int main(int argc, char *argv[]) {
                                         "liberation.sav", spath, sizeof(spath)) &&
                                     lib_save_read(&save, spath)) {
                                     gs.mission = (int)save.mission;
-                                    gs.mission_seed =
-                                        ((uint32_t)save.seed_hi << 16) |
-                                        save.seed_lo;
-                                    lib_city_generated = false;
+                                    gs.difficulty = (uint8_t)save.difficulty;
                                     start_liberation_session(&gs);
                                     restore_liberation_save_state(&gs, &save);
                                 } else {
@@ -29011,7 +29306,6 @@ int main(int argc, char *argv[]) {
                                     gs.config = preserved_config;
                                     combat_init(&creatures);
                                     puzzle_init(&puzzles);
-                                    lib_city_generated = false;
                                     start_liberation_session(&gs);
                                 }
                                 fade_target = gs.mode;
@@ -29170,6 +29464,10 @@ int main(int argc, char *argv[]) {
                             liberation_intro_active = false;
                             liberation_mission_menu_active =
                                 liberation_mission_menu_pixels != NULL;
+                        } else if (gs.game_type == GAME_LIBERATION &&
+                                   !liberation_mission_menu_active && liberation_screen_open()) {
+                            /* Escape first closes whatever covers the street. */
+                            liberation_handle_input(&gs, &event);
                         } else {
                             memcpy(pause_background, framebuffer,
                                    sizeof(pause_background));
@@ -29633,54 +29931,16 @@ int main(int argc, char *argv[]) {
                             if (x >= 89 && x < 233 &&
                                 local_y >= 89 && local_y < liberation_mission_menu_height)
                                 liberation_mission_menu_active = false;
-                        } else if (lib_mission_briefing &&
-                                   event.type == SDL_EVENT_KEY_DOWN &&
-                                   (event.key.key == SDLK_RETURN ||
-                                    event.key.key == SDLK_KP_ENTER)) {
-                            lib_mission_briefing = false;
-                        } else if (liberation_prototype_gameplay_enabled &&
-                                   !liberation_intro_active && !liberation_mission_menu_active &&
-                                   !lib_mission_briefing && lib_city_generated) {
-                            if (lib_in_dungeon) {
-                                if (event.type == SDL_EVENT_KEY_DOWN &&
-                                    event.key.key == SDLK_ESCAPE) {
-                                    lib_in_dungeon = false;
-                                    msg_push(_("Left building"), 0xFF44AAFF);
-                                } else if (event.type == SDL_EVENT_KEY_DOWN &&
-                                           (event.key.key == SDLK_F5 ||
-                                            event.key.key == SDLK_F9)) {
-                                    /* Building interiors run the Captive
-                                     * dungeon loop, but the session is still
-                                     * Liberation: save_game() rejects it, so
-                                     * routing quicksave here would silently
-                                     * discard the interior's progress. */
-                                    liberation_handle_input(&gs, &event);
-                                } else {
-                                    game_handle_input(&gs, &event, &automap_state);
-                                    popup_apply_cheats(&gs);
-                                    if (gs.generators_destroyed >= gs.generators_total &&
-                                        gs.generators_total > 0) {
-                                        lib_in_dungeon = false;
-                                        if (gs.mission > 0 && gs.mission <= 256)
-                                            gs.lib_mission_complete[(gs.mission - 1) / 8] |=
-                                                (uint8_t)(1U << ((gs.mission - 1) % 8));
-                                        gs.reputation += 20;
-                                        if (gs.reputation > 100) gs.reputation = 100;
-                                        msg_push(_("Mission complete. Rep +20"), 0xFF44FF44);
-                                        gs.mission++;
-                                        if (gs.mission >= 256) {
-                                            gs.mode = STATE_VICTORY;
-                                        } else {
-                                            gs.mission_seed = gs.mission_seed * 0x5E5 + gs.mission;
-                                            lib_city_generated = false;
-                                            start_liberation_session(&gs);
-                                        }
-                                    }
-                                }
-                            } else {
-                                liberation_handle_input(&gs, &event);
-                                popup_apply_cheats(&gs);
-                            }
+                        } else if (lib_session.loaded &&
+                                   !liberation_intro_active && !liberation_mission_menu_active) {
+                            float click_x, click_y;
+                            if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                                event.button.button == SDL_BUTTON_LEFT &&
+                                window_to_canvas(&renderer, event.button.x, event.button.y,
+                                                 &click_x, &click_y))
+                                liberation_menu_click(&gs, click_y);
+                            liberation_handle_input(&gs, &event);
+                            popup_apply_cheats(&gs);
                         }
                     } else if (gs.game_type == GAME_CAPTIVE) {
                         /* No native compatibility input is allowed in the
@@ -30787,7 +31047,7 @@ int main(int argc, char *argv[]) {
                         break;
                     }
                     if (event.type == SDL_EVENT_MOUSE_MOTION) {
-                        int canvas_height = (gs.game_type == GAME_LIBERATION && !lib_in_dungeon)
+                        int canvas_height = gs.game_type == GAME_LIBERATION
                             ? LIBERATION_SCREEN_HEIGHT : CAPTIVE_ORIGINAL_HEIGHT;
                         float canvas_x, my;
                         if (!window_to_canvas(&renderer, event.motion.x, event.motion.y, &canvas_x, &my))
@@ -30799,7 +31059,7 @@ int main(int argc, char *argv[]) {
                         }
                     } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                                event.button.button == SDL_BUTTON_LEFT) {
-                        int canvas_height = (gs.game_type == GAME_LIBERATION && !lib_in_dungeon)
+                        int canvas_height = gs.game_type == GAME_LIBERATION
                             ? LIBERATION_SCREEN_HEIGHT : CAPTIVE_ORIGINAL_HEIGHT;
                         float canvas_x, my;
                         if (!window_to_canvas(&renderer, event.button.x, event.button.y, &canvas_x, &my))
@@ -31349,7 +31609,7 @@ int main(int argc, char *argv[]) {
                     case STATE_GAME:
                     case STATE_PAUSE:
                     case STATE_HELP:
-                        liberation_canvas = !lib_in_dungeon;
+                        liberation_canvas = true;
                         break;
                     case STATE_INVENTORY:
                     case STATE_CITY_MAP:
@@ -31506,7 +31766,7 @@ int main(int argc, char *argv[]) {
                 } else if (gs.game_type == GAME_CAPTIVE && gs.num_levels > 0) {
                     captive_render_dungeon_view(&gs, &atlas, hud_bg,
                         config.render_mode, framebuffer);
-                } else if (gs.game_type == GAME_LIBERATION && !lib_in_dungeon) {
+                } else if (gs.game_type == GAME_LIBERATION) {
                     memset(framebuffer, 0, sizeof(framebuffer));
                     if (liberation_intro_active) {
                         if (liberation_data.intro_frame.bitplanes) {
@@ -31525,210 +31785,8 @@ int main(int argc, char *argv[]) {
                                    (size_t)y * liberation_mission_menu_width,
                                    (size_t)copy_w * sizeof(*framebuffer));
                         }
-                    } else if (liberation_prototype_gameplay_enabled &&
-                               lib_mission_briefing && lib_city_generated) {
-                        draw_centered(framebuffer, LIBERATION_SCREEN_WIDTH,
-                                      LIBERATION_SCREEN_HEIGHT, 30,
-                                      _("MISSION BRIEFING"), 0xFF44FF44, 2);
-                        char line[128];
-                        snprintf(line, sizeof(line), _("City: %s"), lib_plot.city_name);
-                        draw_centered(framebuffer, LIBERATION_SCREEN_WIDTH,
-                                      LIBERATION_SCREEN_HEIGHT, 70, line, 0xFFFFFF44, 1);
-                        snprintf(line, sizeof(line), _("Find: %s (%s)"),
-                                 lib_plot.victim_name, lib_plot.victim_title);
-                        draw_centered(framebuffer, LIBERATION_SCREEN_WIDTH,
-                                      LIBERATION_SCREEN_HEIGHT, 90, line, 0xFFFFAAAA, 1);
-                        snprintf(line, sizeof(line), _("Source: %s"), lib_plot.news_source);
-                        draw_centered(framebuffer, LIBERATION_SCREEN_WIDTH,
-                                      LIBERATION_SCREEN_HEIGHT, 110, line, 0xFF8888CC, 1);
-                        snprintf(line, sizeof(line), _("%d buildings in city"),
-                                 lib_plot.num_buildings);
-                        draw_centered(framebuffer, LIBERATION_SCREEN_WIDTH,
-                                      LIBERATION_SCREEN_HEIGHT, 140, line, 0xFFAAAAAA, 1);
-                        draw_centered(framebuffer, LIBERATION_SCREEN_WIDTH,
-                                      LIBERATION_SCREEN_HEIGHT, 180,
-                                      _("PRESS ENTER TO BEGIN"), 0xFF888888, 1);
-                    } else if (liberation_prototype_gameplay_enabled && lib_city_generated) {
-                        uint32_t now = SDL_GetTicks();
-                        float dt = (now - gs.last_frame_ms) / 1000.0f;
-                        if (dt > 0.1f) dt = 0.1f;
-                        gs.last_frame_ms = now;
-                        /* Liberation uses the shared game tick for its
-                         * day/night clock and encounter seed. Captive's
-                         * tick is advanced in its game branch below, so
-                         * advance it here once per city frame as well. */
-                        gs.tick++;
-                        bool was_moving = lib_nav.moving;
-                        city_nav_update(&lib_nav, dt);
-                        if (was_moving && !lib_nav.moving && !lib_in_combat && !lib_in_building) {
-                            uint16_t encounter_roll = (uint16_t)(gs.tick * 0x5E5 + lib_nav.cell_x * 31 + lib_nav.cell_y * 17);
-                            if ((encounter_roll & 0x1F) == 0) {
-                                lib_combat_generate_encounter(&lib_combat, encounter_roll, gs.mission);
-                                lib_in_combat = true;
-                            }
-                        }
-                        {
-                            int hour = (int)((gs.tick / 60) % 24);
-                            if (hour >= 6 && hour < 18) {
-                                lib_render.sky_color = 0xFF4466AA;
-                                lib_render.ground_color = 0xFF446644;
-                            } else if (hour >= 18 && hour < 21) {
-                                lib_render.sky_color = 0xFF332255;
-                                lib_render.ground_color = 0xFF333322;
-                            } else {
-                                lib_render.sky_color = 0xFF111133;
-                                lib_render.ground_color = 0xFF222211;
-                            }
-                        }
-                        lib_render.palette = liberation_data.city_frame.palette;
-                        lib_render.pal_size = 32;
-                        city_nav_render(&lib_nav, &lib_grid, &lib_render,
-                                        NULL,
-                                        liberation_data.city_frame.palette, 32);
-                        /* The renderer only queues polygons; presenting fills
-                         * them. Reading its buffer directly showed an empty
-                         * sky and ground. */
-                        static uint32_t city_view[LIB3D_VP_WIDTH * LIB3D_VP_HEIGHT];
-                        lib3d_present(&lib_render, city_view, LIB3D_VP_WIDTH,
-                                      LIB3D_VP_HEIGHT, 0, 0);
-                        for (int dy = 0; dy < LIBERATION_SCREEN_HEIGHT - 40; dy++) {
-                            int sy = dy * LIB3D_VP_HEIGHT / (LIBERATION_SCREEN_HEIGHT - 40);
-                            for (int dx = 0; dx < LIBERATION_SCREEN_WIDTH; dx++) {
-                                int sx = dx * LIB3D_VP_WIDTH / LIBERATION_SCREEN_WIDTH;
-                                framebuffer[dy * LIBERATION_SCREEN_WIDTH + dx] =
-                                    city_view[sy * LIB3D_VP_WIDTH + sx];
-                            }
-                        }
-                        if (gs.weather == 1) {
-                            uint32_t rs = gs.tick * 0x5E5;
-                            for (int ri = 0; ri < 80; ri++) {
-                                rs = rs * 1103515245 + 12345;
-                                int rx = (int)(rs % LIBERATION_SCREEN_WIDTH);
-                                rs = rs * 1103515245 + 12345;
-                                int ry = (int)(rs % (LIBERATION_SCREEN_HEIGHT - 40));
-                                for (int rr = 0; rr < 4 && ry + rr < LIBERATION_SCREEN_HEIGHT - 40; rr++)
-                                    framebuffer[(ry+rr) * LIBERATION_SCREEN_WIDTH + rx] = 0xFF8888CC;
-                            }
-                        } else if (gs.weather == 2) {
-                            for (int i = 0; i < LIBERATION_SCREEN_WIDTH * (LIBERATION_SCREEN_HEIGHT - 40); i++) {
-                                uint32_t c = framebuffer[i];
-                                uint8_t r = (uint8_t)(((c>>16)&0xFF)*3/4 + 32);
-                                uint8_t g2 = (uint8_t)(((c>>8)&0xFF)*3/4 + 32);
-                                uint8_t b = (uint8_t)((c&0xFF)*3/4 + 40);
-                                framebuffer[i] = 0xFF000000 | ((uint32_t)r<<16) | ((uint32_t)g2<<8) | b;
-                            }
-                        }
-                        if (taxi_flash_ttl > 0) {
-                            taxi_flash_ttl--;
-                            uint32_t g = (uint32_t)taxi_flash_ttl * 17;
-                            if (g > 255) g = 255;
-                            uint32_t flash = 0xFF000000 | (g << 8);
-                            for (int i = 0; i < LIBERATION_SCREEN_WIDTH * (LIBERATION_SCREEN_HEIGHT - 40); i++)
-                                framebuffer[i] = flash;
-                            draw_centered(framebuffer, LIBERATION_SCREEN_WIDTH,
-                                          LIBERATION_SCREEN_HEIGHT, 80,
-                                          _("TAXI"), 0xFFFFFF00, 3);
-                        }
-                        char pos_str[64];
-                        snprintf(pos_str, sizeof(pos_str), _("%s (%d,%d) %s"),
-                            lib_plot.city_name[0] ? lib_plot.city_name : lib_buildings.city_name,
-                            lib_nav.cell_x, lib_nav.cell_y,
-                            city_nav_is_building_entrance(&lib_grid,
-                                lib_nav.cell_x, lib_nav.cell_y) ? _("[ENTER]") : "");
-                        draw_simple_text(framebuffer, LIBERATION_SCREEN_WIDTH,
-                            LIBERATION_SCREEN_HEIGHT, 2, LIBERATION_SCREEN_HEIGHT - 10,
-                            pos_str, 0xFFFFFFFF, 1);
-                        if (lib_in_combat) {
-                            for (int y = 0; y < LIBERATION_SCREEN_HEIGHT; y++)
-                                for (int x = 0; x < LIBERATION_SCREEN_WIDTH; x++)
-                                    framebuffer[y * LIBERATION_SCREEN_WIDTH + x] =
-                                        (framebuffer[y * LIBERATION_SCREEN_WIDTH + x] & 0xFF000000) |
-                                        ((framebuffer[y * LIBERATION_SCREEN_WIDTH + x] & 0xFEFEFE) >> 1);
-                            draw_simple_text(framebuffer, LIBERATION_SCREEN_WIDTH,
-                                LIBERATION_SCREEN_HEIGHT, 8, 8, _("COMBAT"), 0xFFFF0000, 1);
-                            int combat_enemy_count = lib_combat.enemy_count;
-                            if (combat_enemy_count < 0) combat_enemy_count = 0;
-                            if (combat_enemy_count > LIB_COMBAT_MAX_ENEMIES)
-                                combat_enemy_count = LIB_COMBAT_MAX_ENEMIES;
-                            for (int ei = 0; ei < combat_enemy_count; ei++) {
-                                LibCombatEnemy *e = &lib_combat.enemies[ei];
-                                char line[80];
-                                snprintf(line, sizeof(line), _("%s%s HP:%d/%d DMG:%d"),
-                                    ei == lib_combat.selected_target ? ">" : " ",
-                                    e->name, e->hp, e->hp_max, e->damage);
-                                uint32_t color = e->alive ? 0xFFFFFFFF : 0xFF666666;
-                                draw_simple_text(framebuffer, LIBERATION_SCREEN_WIDTH,
-                                    LIBERATION_SCREEN_HEIGHT, 8, 22 + ei * 10, line, color, 1);
-                            }
-                            draw_simple_text(framebuffer, LIBERATION_SCREEN_WIDTH,
-                                LIBERATION_SCREEN_HEIGHT, 8, LIBERATION_SCREEN_HEIGHT - 30,
-                                _("1-4:Attack TAB:Target ESC:Flee"), 0xFFCCCCCC, 1);
-                            if (lib_combat_is_over(&lib_combat, &gs)) {
-                                draw_simple_text(framebuffer, LIBERATION_SCREEN_WIDTH,
-                                    LIBERATION_SCREEN_HEIGHT, 8, LIBERATION_SCREEN_HEIGHT / 2,
-                                    lib_combat_player_won(&lib_combat) ? _("VICTORY!") : _("DEFEATED"),
-                                    0xFFFFFF00, 1);
-                            }
-                        } else if (lib_in_building) {
-                            if (lib_entrance_anim > 0) {
-                                float t = (float)lib_entrance_anim / 20.0f;
-                                int cx = LIBERATION_SCREEN_WIDTH / 2;
-                                int cy = LIBERATION_SCREEN_HEIGHT / 2;
-                                int radius = (int)((1.0f - t) * (LIBERATION_SCREEN_WIDTH / 2 + 40));
-                                for (int y = 0; y < LIBERATION_SCREEN_HEIGHT; y++) {
-                                    for (int x = 0; x < LIBERATION_SCREEN_WIDTH; x++) {
-                                        int dx = x - cx, dy = y - cy;
-                                        if (dx * dx + dy * dy > radius * radius)
-                                            framebuffer[y * LIBERATION_SCREEN_WIDTH + x] = 0xFF000000;
-                                    }
-                                }
-                                lib_entrance_anim--;
-                            }
-                            const char *text = building_interact_text(&lib_interact);
-                            if (text) {
-                                for (int y = LIBERATION_SCREEN_HEIGHT / 2;
-                                     y < LIBERATION_SCREEN_HEIGHT; y++)
-                                    for (int x = 0; x < LIBERATION_SCREEN_WIDTH; x++)
-                                        framebuffer[y * LIBERATION_SCREEN_WIDTH + x] =
-                                            (framebuffer[y * LIBERATION_SCREEN_WIDTH + x] & 0xFF000000) |
-                                            ((framebuffer[y * LIBERATION_SCREEN_WIDTH + x] & 0xFCFCFC) >> 2);
-                                // NPC type indicator (portrait substitute)
-                                {
-                                    const char *npc_icons[] = {"[?]","[S]","[B]","[C]","[L]","[P]","[R]","[H]","[I]","[!]"};
-                                    int ti = lib_interact.type;
-                                    if (ti < 0 || ti > 9) ti = 0;
-                                    lib_draw_text(framebuffer, LIBERATION_SCREEN_WIDTH,
-                                        LIBERATION_SCREEN_HEIGHT,
-                                        LIBERATION_SCREEN_WIDTH - 30,
-                                        LIBERATION_SCREEN_HEIGHT / 2 + 4,
-                                        npc_icons[ti], 0xFFFFAA00, 2);
-                                }
-                                lib_draw_text(framebuffer, LIBERATION_SCREEN_WIDTH,
-                                    LIBERATION_SCREEN_HEIGHT, 8, LIBERATION_SCREEN_HEIGHT / 2 + 8,
-                                    text, 0xFFFFFFFF, 1);
-                                unsigned count = building_interact_choice_count(&lib_interact);
-                                for (unsigned ci = 0; ci < count && ci < 6; ci++) {
-                                    char label[64];
-                                    snprintf(label, sizeof(label), "%d. %s", ci + 1,
-                                        building_interact_choice_label(&lib_interact, ci));
-                                    lib_draw_text(framebuffer, LIBERATION_SCREEN_WIDTH,
-                                        LIBERATION_SCREEN_HEIGHT, 8,
-                                        LIBERATION_SCREEN_HEIGHT / 2 + 20 + (int)ci * 10,
-                                        label, 0xFFCCCCCC, 1);
-                                }
-                                if ((lib_interact.type == INTERACT_SHOP || lib_interact.type == INTERACT_BAR) &&
-                                    lib_interact.shop.item_count > 0) {
-                                    char shop_info[80];
-                                    snprintf(shop_info, sizeof(shop_info),
-                                        _("%d items available. Gold: %d"),
-                                        lib_interact.shop.item_count, gs.gold);
-                                    lib_draw_text(framebuffer, LIBERATION_SCREEN_WIDTH,
-                                        LIBERATION_SCREEN_HEIGHT, 8,
-                                        LIBERATION_SCREEN_HEIGHT - 12,
-                                        shop_info, 0xFFAAAA00, 1);
-                                }
-                            }
-                        }
+                    } else if (lib_session.loaded) {
+                        liberation_render_game(&gs, framebuffer);
                     } else if (liberation_data.city_frame.bitplanes) {
                         liberation_anim_blit(&liberation_data.city_frame,
                             framebuffer, LIBERATION_SCREEN_WIDTH,
@@ -31739,111 +31797,10 @@ int main(int argc, char *argv[]) {
                                       _("VERIFIED LIBERATION PRESENTATION DATA REQUIRED"),
                                       0xFFCCDDEE, 1);
                     }
-                } else {
-                    /* CAPPO owns the live Captive tick and viewport. Keep
-                     * this compatibility loop limited to Liberation; the
-                     * native GM dungeon has its own explicit renderer above,
-                     * while the authenticated landing checkpoint remains a
-                     * source-backed still frame. */
-                    if (gs.game_type == GAME_CAPTIVE) {
-                        if (captive_landed_reference_active &&
-                            captive_landed_dungeon_reference) {
-                            holamap_render_reference_frame(
-                                captive_landed_dungeon_reference,
-                                captive_landed_dungeon_reference_width,
-                                captive_landed_dungeon_reference_height,
-                                framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                                CAPTIVE_ORIGINAL_HEIGHT);
-                        } else if (hud_bg) {
-                            memcpy(framebuffer, hud_bg,
-                                   CAPTIVE_ORIGINAL_WIDTH *
-                                   CAPTIVE_ORIGINAL_HEIGHT * sizeof(uint32_t));
-                        }
-                        break;
-                    }
-
-                    if (custom.replay_playback && gs.game_type == GAME_CAPTIVE &&
-                        gs.mode == STATE_GAME) {
-                        const ReplayInput *input;
-                        while ((input = replay_next(&replay, gs.tick)) != NULL) {
-                            captive_replay_apply(&gs, &automap_state, &puzzles, &creatures, input);
-                            popup_apply_cheats(&gs);
-                        }
-                    }
-                    gs.tick++;
-                    game_state_tick_move_cooldown(&gs);
-                    /* Do not synthesize a Captive ambient loop.  The three
-                     * ambient enum values are compatibility aliases, not
-                     * authenticated CAPPO sequences; verified event SFX
-                     * remain edge-triggered below. */
-                    if (gs.tick % 300 == 0) {
-                        for (int di = 0; di < 4; di++) {
-                            if (gs.droids[di].hp > 0) {
-                                if (gs.droids[di].energy < gs.droids[di].energy_max)
-                                    gs.droids[di].energy++;
-                                if (gs.droids[di].hp < gs.droids[di].hp_max)
-                                    gs.droids[di].hp++;
-                            }
-                        }
-                    }
-                    if (gs.tick % 10 == 0) {
-                        combat_tick(&creatures, &gs);
-                        if (creatures.attack_occurred) {
-                            int ti = creatures.last_attack_target;
-                            if (ti < 0 || ti >= 4) ti = 0;
-                            char msg[64];
-                            snprintf(msg, sizeof(msg), _("Droid %d hit for %d!"),
-                                     ti + 1,
-                                     creatures.last_attack_damage);
-                            msg_push(msg, 0xFFFF4444);
-                            damage_flash_ttl = 8;
-                            sfx_play(&sfx, SFX_HIT);
-                            if (ti >= 0 && ti < 4 && gs.droids[ti].hp <= 0) {
-                                char dmsg[64];
-                                snprintf(dmsg, sizeof(dmsg), _("Droid %d destroyed!"), ti + 1);
-                                msg_push(dmsg, 0xFFFF0000);
-                                sfx_play(&sfx, SFX_DEATH);
-                                int alive = 0;
-                                for (int di = 0; di < 4; di++)
-                                    if (gs.droids[di].hp > 0) alive++;
-                                if (alive == 0 && gs.game_type != GAME_CAPTIVE) {
-                                    msg_push(_("All droids destroyed! Mission failed."), 0xFFFF0000);
-                                    gs.mode = STATE_GAMEOVER;
-                                }
-                            }
-                        }
-                        /* Feature 3: city destruction from combat */
-                        if (gs.game_type == GAME_LIBERATION && !lib_in_dungeon &&
-                            creatures.attack_occurred && gs.tick % 5 == 0) {
-                            /* 20% chance: damage a random adjacent building cell */
-                            int dx_list[] = {0, 1, 0, -1};
-                            int dy_list[] = {-1, 0, 1, 0};
-                            int dir_pick = (int)(gs.tick % 4);
-                            int dmg_x = gs.party_x + dx_list[dir_pick];
-                            int dmg_y = gs.party_y + dy_list[dir_pick];
-                            if (dmg_x >= 0 && dmg_x < 64 && dmg_y >= 0 && dmg_y < 64) {
-                                int dmg_off = dmg_y * 64 + dmg_x;
-                                if (lib_grid.building_ids[dmg_off] != 0) {
-                                    lib_grid.building_ids[dmg_off] = 0;
-                                    msg_push(_("BUILDING DAMAGED BY COMBAT!"), 0xFFFF2222);
-                                }
-                            }
-                        }
-                    }
-                    /* Crime decay: reduce crime_level by 1 every 600 ticks */
-                    if (gs.game_type == GAME_LIBERATION && gs.tick % 600 == 0 &&
-                        gs.crime_level > 0) {
-                        gs.crime_level--;
-                        if (gs.crime_level == 0)
-                            gs.wanted = 0;
-                    }
-                    for (int mi = 0; mi < MSG_LOG_SIZE; mi++)
-                        if (msg_log[mi].ttl > 0) msg_log[mi].ttl--;
-                    /* Captive's live gameplay pixels come from the runtime
-                     * dump, not the compatibility GameState. Keep the
-                     * authenticated landing checkpoint intact. */
-                    if (gs.game_type == GAME_CAPTIVE &&
-                        captive_landed_reference_active &&
+                } else if (gs.game_type == GAME_CAPTIVE) {
+                    /* Without a native dungeon there are no records to draw:
+                     * show the verified landing still or the plain panel. */
+                    if (captive_landed_reference_active &&
                         captive_landed_dungeon_reference) {
                         holamap_render_reference_frame(
                             captive_landed_dungeon_reference,
@@ -31851,43 +31808,10 @@ int main(int argc, char *argv[]) {
                             captive_landed_dungeon_reference_height,
                             framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                             CAPTIVE_ORIGINAL_HEIGHT);
-                    } else if (gs.game_type == GAME_CAPTIVE) {
-                        /* Native navigation has no dungeon records to render. */
-                        if (hud_bg) {
-                            memcpy(framebuffer, hud_bg,
-                                   CAPTIVE_ORIGINAL_WIDTH *
-                                   CAPTIVE_ORIGINAL_HEIGHT * sizeof(uint32_t));
-                        }
-                    } else {
-                        /* Liberation compatibility viewport. */
-                        if (hud_bg) {
-                            memcpy(framebuffer, hud_bg,
-                                   CAPTIVE_ORIGINAL_WIDTH *
-                                   CAPTIVE_ORIGINAL_HEIGHT * sizeof(uint32_t));
-                        }
-                    }
-                    if (gs.game_type != GAME_CAPTIVE && msg_scroll_offset > 0) {
-                        int start = msg_history_count - MSG_LOG_SIZE - msg_scroll_offset;
-                        if (start < 0) start = 0;
-                        for (int mi = 0; mi < MSG_LOG_SIZE; mi++) {
-                            int idx = start + mi;
-                            if (idx < 0 || idx >= msg_history_count) continue;
-                            draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                                CAPTIVE_ORIGINAL_HEIGHT, 4, 170 + mi * 8,
-                                msg_history[idx].text, msg_history[idx].color, 1);
-                        }
-                    } else if (gs.game_type != GAME_CAPTIVE) {
-                        for (int mi = 0; mi < MSG_LOG_SIZE; mi++) {
-                            if (msg_log[mi].ttl <= 0) continue;
-                            uint32_t mc = msg_log[mi].color;
-                            if (msg_log[mi].ttl < 30) {
-                                uint8_t a = (uint8_t)(msg_log[mi].ttl * 255 / 30);
-                                mc = (mc & 0x00FFFFFF) | ((uint32_t)a << 24);
-                            }
-                            draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                                CAPTIVE_ORIGINAL_HEIGHT, 4, 170 + mi * 8,
-                                msg_log[mi].text, mc, 1);
-                        }
+                    } else if (hud_bg) {
+                        memcpy(framebuffer, hud_bg,
+                               CAPTIVE_ORIGINAL_WIDTH *
+                               CAPTIVE_ORIGINAL_HEIGHT * sizeof(uint32_t));
                     }
                 }
                 break;
@@ -32145,9 +32069,9 @@ int main(int argc, char *argv[]) {
                 break;
 
             case STATE_HELP: {
-                int pw = (gs.game_type == GAME_LIBERATION && !lib_in_dungeon)
+                int pw = gs.game_type == GAME_LIBERATION
                     ? LIBERATION_SCREEN_WIDTH : CAPTIVE_ORIGINAL_WIDTH;
-                int ph = (gs.game_type == GAME_LIBERATION && !lib_in_dungeon)
+                int ph = gs.game_type == GAME_LIBERATION
                     ? LIBERATION_SCREEN_HEIGHT : CAPTIVE_ORIGINAL_HEIGHT;
                 if (gs.game_type == GAME_CAPTIVE && hud_bg) {
                     memcpy(framebuffer, hud_bg, (size_t)pw * ph * sizeof(uint32_t));
@@ -32258,9 +32182,9 @@ int main(int argc, char *argv[]) {
             }
 
             case STATE_PAUSE: {
-                int pw = (gs.game_type == GAME_LIBERATION && !lib_in_dungeon)
+                int pw = gs.game_type == GAME_LIBERATION
                     ? LIBERATION_SCREEN_WIDTH : CAPTIVE_ORIGINAL_WIDTH;
-                int ph = (gs.game_type == GAME_LIBERATION && !lib_in_dungeon)
+                int ph = gs.game_type == GAME_LIBERATION
                     ? LIBERATION_SCREEN_HEIGHT : CAPTIVE_ORIGINAL_HEIGHT;
                 if (captive_pause_background_pending && gs.game_type == GAME_CAPTIVE &&
                     gs.num_levels > 0) {
@@ -32406,20 +32330,30 @@ int main(int argc, char *argv[]) {
                 int oy = 30;
                 for (int gy = 0; gy < 64; gy++) {
                     for (int gx = 0; gx < 64; gx++) {
-                        uint8_t cell = lib_grid.plane0[gy * 64 + gx];
-                        uint8_t raw_bid = lib_grid.building_ids[gy * 64 + gx];
-                        uint8_t bid = raw_bid & 0x7F;
+                        uint8_t cell = lib_session.grid.cells[gy * 64 + gx];
                         uint32_t col;
-                        if (gx == lib_nav.cell_x && gy == lib_nav.cell_y)
+                        switch (cell) {
+                            case CITYGRID_PREMISES: col = 0xFF4444AA; break;
+                            case CITYGRID_HOUSE: col = 0xFF7A4A3A; break;
+                            case CITYGRID_ROAD: case CITYGRID_ARCH:
+                            case CITYGRID_BRIDGE: col = 0xFF777777; break;
+                            case CITYGRID_PHONE: col = 0xFFFF4444; break;
+                            case CITYGRID_START: col = 0xFFFFAA00; break;
+                            case CITYGRID_BORDER:
+                                col = city_nav_exit_side(&lib_session.grid, gx, gy) >= 0
+                                    ? 0xFF777777 : 0xFF222222; break;
+                            default: col = 0xFF2C3A2C; break;
+                        }
+                        /* Doors of the addresses in the book stand out. */
+                        if ((cell == CITYGRID_PREMISES || cell == CITYGRID_HOUSE) &&
+                            (lib_session.grid.details[gy * 64 + gx] >> 2 & 3) == 1) {
+                            int at = lib_mission_building_at(&lib_session.mission,
+                                lib_session.city, lib_session.grid.owners[gy * 64 + gx]);
+                            if (at >= 0 && lib_session.mission.buildings[at].known)
+                                col = 0xFF44FF44;
+                        }
+                        if (gx == lib_session.nav.cell_x && gy == lib_session.nav.cell_y)
                             col = 0xFFFFFF00;
-                        else if (raw_bid != 0 && raw_bid != 0xFF && bid != 0)
-                            col = 0xFF4444AA;
-                        else if (cell == 0x0A)
-                            col = 0xFF333333;
-                        else if (cell == 0x00)
-                            col = 0xFF666666;
-                        else
-                            col = 0xFF222222;
                         for (int sy = 0; sy < scale; sy++)
                             for (int sx = 0; sx < scale; sx++) {
                                 int px = ox + gx * scale + sx;

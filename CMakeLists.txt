@@ -25,6 +25,13 @@ elseif(WIN32)
     add_link_options(-Wl,--stack,8388608)
 endif()
 
+# The plain build from the README names no build type, which would leave the
+# compiler at -O0 and make the first scan of the game data take a minute.
+# Assertions stay on, since the tests are made of them.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES AND NOT MSVC)
+    add_compile_options(-O2)
+endif()
+
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 option(OPENCAPTIVE_SANITIZERS "Enable address and undefined-behavior sanitizers" OFF)
@@ -161,12 +168,15 @@ set(OPENCAPTIVE_SOURCES
     src/game/liberation_shop.c
     src/game/liberation_bar.c
     src/game/liberation_building_interact.c
+    src/game/liberation_mission.c
+    src/game/liberation_session.c
+    src/engine/liberation_modules.c
+    src/engine/m68k_cpu.c
     src/game/liberation_descriptions.c
     src/game/liberation_service_mc.c
     src/game/liberation_city_text.c
     src/game/liberation_combat.c
     src/game/liberation_npc_dialogue.c
-    src/engine/liberation_plotgen.c
     src/game/liberation_save.c
     src/render/liberation_viewport_3d.c
     src/data/liberation_vgm.c
@@ -189,7 +199,6 @@ set(OPENCAPTIVE_SOURCES
     src/engine/item_price.c
     src/engine/spawn.c
     src/engine/mapgen_ca.c
-    src/engine/liberation_citygen.c
     src/engine/liberation_citygen_grid.c
     src/engine/liberation_npc.c
     src/engine/liberation_cutscene.c
@@ -466,7 +475,6 @@ add_executable(test_liberation_dialogue_shop tests/test_liberation_dialogue_shop
     src/game/liberation_dialogue.c src/game/liberation_shop.c
     src/game/liberation_bar.c
     src/game/liberation_building_interact.c
-    src/engine/liberation_citygen.c src/engine/liberation_citygen_grid.c
     src/data/liberation_string_tables.c src/data/i18n.c src/engine/inventory.c
     src/game/liberation_descriptions.c src/data/liberation_text_table.c
     src/game/liberation_city_text.c src/data/liberation_cte.c)
@@ -531,10 +539,18 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/validate_po.py)
 endif()
 
-add_executable(test_liberation_plotgen tests/test_liberation_plotgen.c
-    src/engine/liberation_plotgen.c src/data/liberation_string_tables.c)
-target_include_directories(test_liberation_plotgen PRIVATE ${CMAKE_SOURCE_DIR}/include)
-add_test(NAME liberation_plotgen COMMAND test_liberation_plotgen)
+add_executable(test_liberation_session tests/test_liberation_session.c
+    src/game/liberation_session.c src/game/liberation_mission.c
+    src/game/liberation_city_nav.c src/engine/liberation_citygen_grid.c
+    src/render/liberation_viewport_3d.c src/custom/lighting.c src/data/i18n.c)
+target_include_directories(test_liberation_session PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_liberation_session PRIVATE SDL3::SDL3 ${MATH_LIBRARY})
+add_test(NAME liberation_session COMMAND test_liberation_session)
+
+add_executable(test_m68k_cpu tests/test_m68k_cpu.c src/engine/m68k_cpu.c
+    src/engine/liberation_modules.c)
+target_include_directories(test_m68k_cpu PRIVATE ${CMAKE_SOURCE_DIR}/include)
+add_test(NAME m68k_cpu COMMAND test_m68k_cpu)
 
 add_executable(test_liberation_save tests/test_liberation_save.c
     src/game/liberation_save.c src/game/liberation_city_nav.c
@@ -783,16 +799,11 @@ add_executable(test_spawn tests/test_spawn.c
 target_include_directories(test_spawn PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME spawn COMMAND test_spawn)
 
-add_executable(test_liberation_citygen tests/test_liberation_citygen.c
-    src/engine/liberation_citygen.c src/data/liberation_string_tables.c
-    src/data/i18n.c)
-target_include_directories(test_liberation_citygen PRIVATE ${CMAKE_SOURCE_DIR}/include)
-target_link_libraries(test_liberation_citygen PRIVATE SDL3::SDL3)
-add_test(NAME liberation_citygen COMMAND test_liberation_citygen)
-
 add_executable(test_liberation_citygen_grid tests/test_liberation_citygen_grid.c
-    src/engine/liberation_citygen_grid.c)
+    src/engine/liberation_citygen_grid.c src/game/liberation_city_nav.c
+    src/render/liberation_viewport_3d.c src/custom/lighting.c)
 target_include_directories(test_liberation_citygen_grid PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_liberation_citygen_grid ${MATH_LIBRARY})
 add_test(NAME liberation_citygen_grid COMMAND test_liberation_citygen_grid)
 
 add_executable(test_adlib_sfx tests/test_adlib_sfx.c

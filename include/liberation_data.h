@@ -28,8 +28,7 @@ typedef struct {
     LiberationAnimScript city_script;
     LiberationAnimScript intro_script;
     /* The authentic UI font (0Liberation.FNT), decoded once at open.  Optional:
-     * ui_font_loaded is false when the source has no recovered font hash (the
-     * Amiga floppies), in which case callers keep their existing fallback. */
+     * without it callers keep their fallback. */
     FntFont ui_font;
     bool ui_font_loaded;
     /* Authentic building/location descriptions (DIALOGUE_TEXT / DTE), parsed
@@ -63,11 +62,11 @@ typedef enum {
     /* Optional resources.  A source is still verified without these, so a
      * manifest gap here cannot make an otherwise complete install unloadable.
      * 0Liberation.FNT / 1Liberation.FNT: 114 proportional glyphs, 7 rows, two
-     * bitplanes, decoded by liberation_fnt.c.  The CD32 hashes are verified;
-     * the Amiga floppy equivalents are not yet recovered, so that source
-     * simply reports the font as unavailable. */
+     * bitplanes, decoded by liberation_fnt.c. */
     LIBERATION_RESOURCE_FONT_0 = LIBERATION_RESOURCE_REQUIRED_COUNT,
     LIBERATION_RESOURCE_FONT_1,
+    /* Makes the inside of a building. */
+    LIBERATION_RESOURCE_BUILDING_GENERATOR,
     LIBERATION_RESOURCE_COUNT,
 } LiberationResource;
 

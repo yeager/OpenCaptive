@@ -52,7 +52,8 @@ bool lib_save_write(const LibSaveData *data, const char *path) {
         data->shared_inventory_count > LIB_SAVE_MAX_SHARED_ITEMS ||
         data->generators_destroyed > data->generators_total ||
         data->reputation < -100 || data->reputation > 100 ||
-        data->crime_level > 5 || data->wanted > 1) return false;
+        data->crime_level > 5 || data->wanted > 1 ||
+        data->progress_size > LIB_SAVE_MAX_PROGRESS) return false;
     for (int i = 0; i < data->num_droids; i++) {
         const LibSaveDroid *d = &data->droids[i];
         if (d->hp < 0 || d->hp_max < 0 || d->hp > d->hp_max ||
@@ -120,6 +121,8 @@ bool lib_save_write(const LibSaveData *data, const char *path) {
     ok = write_u16(f, (uint16_t)data->reputation) && ok;
     ok = fwrite(&data->crime_level, 1, 1, f) == 1 && ok;
     ok = fwrite(&data->wanted, 1, 1, f) == 1 && ok;
+    ok = write_u16(f, data->progress_size) && ok;
+    ok = fwrite(data->progress, 1, data->progress_size, f) == data->progress_size && ok;
 
     ok = ok && !ferror(f);
     ok = fclose(f) == 0 && ok;
@@ -156,6 +159,7 @@ bool lib_save_read(LibSaveData *data, const char *path) {
     uint16_t ver;
     if (!read_u16(f, &ver) ||
         (ver != LIB_SAVE_VERSION && ver != LIB_SAVE_PREVIOUS_VERSION &&
+         ver != LIB_SAVE_SHIELD_VERSION &&
          ver != LIB_SAVE_SKILLS_VERSION &&
          ver != LIB_SAVE_BODY_PART_VERSION &&
          ver != LIB_SAVE_REPUTATION_VERSION &&
@@ -347,6 +351,14 @@ bool lib_save_read(LibSaveData *data, const char *path) {
         }
         if (data->crime_level > 5) data->crime_level = 5;
         if (data->wanted > 1) data->wanted = 1;
+    }
+
+    if (ver >= LIB_SAVE_PROGRESS_VERSION &&
+        (!read_u16(f, &data->progress_size) ||
+         data->progress_size > LIB_SAVE_MAX_PROGRESS ||
+         fread(data->progress, 1, data->progress_size, f) != data->progress_size)) {
+        fclose(f);
+        return false;
     }
 
     /* A valid save has no extension area.  Accepting trailing bytes would

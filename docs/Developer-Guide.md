@@ -47,8 +47,8 @@ ctest --test-dir build -R "liberation" -j4 --output-on-failure
 src/
   engine/     - Game engine: start_menu, combat, save_load, inventory, shop,
                 puzzle, droid_ui, terminal, map_gen, spawn, arcd_decoder,
-                liberation_plotgen
-  game/       - Liberation runtime: city_nav, dialogue, shop, building_interact,
+                liberation_citygen_grid, liberation_modules, m68k_cpu
+  game/       - Liberation runtime: session, mission, city_nav, dialogue, shop, building_interact,
                 combat, npc_dialogue, save
   render/     - Rendering: hud, holamap, captive_compositor, renderer, viewport,
                 liberation_viewport_3d
@@ -60,7 +60,7 @@ src/
                 minimap, audio_reverb, upscale_xbrz
   platform/   - Platform-specific: macos_menu
 include/      - All public headers
-tests/        - 62 test source files (62 CTest targets)
+tests/        - test sources, one CTest target each
 docs/         - Documentation and wiki
 po/           - Translation files (19 languages)
 data/         - Bundled fonts

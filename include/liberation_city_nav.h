@@ -42,17 +42,22 @@ void city_nav_turn_around(CityNavState *nav);
 
 void city_nav_update(CityNavState *nav, float dt);
 
-void city_nav_render(CityNavState *nav, const CityGridState *grid,
-                     Lib3dState *render, const X3gFile *city_vectors,
+/* person_gone, when given, holds a flag for every entry of grid->people. */
+void city_nav_render(const CityNavState *nav, const CityGridState *grid,
+                     Lib3dState *render, const bool *person_gone,
                      const uint32_t *palette, unsigned pal_size);
-void city_nav_render_textured(CityNavState *nav, const CityGridState *grid,
-                              Lib3dState *render, const Lib3dTexture *wall_tex,
-                              const X3gFile *city_vectors,
-                              const uint32_t *palette, unsigned pal_size);
+#define CITY_NAV_COLORS 48
+extern const uint32_t city_nav_palette[CITY_NAV_COLORS];
 
 uint8_t city_nav_get_cell(const CityGridState *grid, int x, int y);
 bool city_nav_is_road(const CityGridState *grid, int x, int y);
 bool city_nav_is_wall(const CityGridState *grid, int x, int y);
-bool city_nav_is_building_entrance(const CityGridState *grid, int x, int y);
+/* Address number of the front door the droids stand at, or 0. */
+unsigned city_nav_door(const CityGridState *grid, int x, int y, CityDirection facing);
+/* The cell in front of an address's door, looking at it. */
+bool city_nav_find_door(const CityGridState *grid, unsigned address,
+                        int *x, int *y, CityDirection *facing);
+/* Side of the map a road leaves through at this border cell, or -1. */
+int city_nav_exit_side(const CityGridState *grid, int x, int y);
 
 #endif

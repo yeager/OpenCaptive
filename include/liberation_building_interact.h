@@ -4,7 +4,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "liberation_citygen.h"
-#include "liberation_citygen_grid.h"
 #include "liberation_shop.h"
 #include "liberation_dialogue.h"
 
@@ -48,10 +47,10 @@ typedef struct {
 
 void building_interact_init(BuildingInteraction *bi);
 
+/* index tells one building from another; seed decides its stock. */
 bool building_interact_enter(BuildingInteraction *bi,
-                             const CityGridState *grid,
-                             const CityGrid *buildings,
-                             int cell_x, int cell_y,
+                             const CityBuilding *building, int index,
+                             uint16_t seed,
                              int *player_gold,
                              const ItemDatabase *item_db);
 void building_interact_set_bar_fight(BuildingInteraction *bi, bool pending);

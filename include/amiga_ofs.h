@@ -20,5 +20,10 @@ int amiga_ofs_visit_file_hashes(const uint8_t *adf, size_t adf_size,
 uint8_t *amiga_ofs_find_file_sha256(const uint8_t *adf, size_t adf_size,
                                     const char expected_sha256[65],
                                     size_t *out_size);
+/* The same, telling `seen` the digest of every file it looks at. */
+typedef void (*AmigaOfsSeen)(const uint8_t digest[32]);
+uint8_t *amiga_ofs_find_file_sha256_noting(const uint8_t *adf, size_t adf_size,
+                                           const char expected_sha256[65],
+                                           size_t *out_size, AmigaOfsSeen seen);
 
 #endif

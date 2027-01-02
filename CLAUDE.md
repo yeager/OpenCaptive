@@ -33,8 +33,10 @@ ctest --test-dir build -j4
 ```
 src/
   engine/     - Game engine: start_menu, combat, save_load, inventory, shop, puzzle,
-                droid_ui, terminal, map_gen, spawn, arcd_decoder, liberation_plotgen
-  game/       - Liberation runtime: city_nav, dialogue, shop, building_interact, combat,
+                droid_ui, terminal, map_gen, spawn, arcd_decoder,
+                liberation_citygen_grid (port of CityGen), liberation_modules + m68k_cpu
+                (run the original plot and name generators from the user's files)
+  game/       - Liberation runtime: session (the game loop), mission, city_nav, dialogue, shop, building_interact, combat,
                 npc_dialogue, save
   render/     - Rendering: hud, holamap, captive_compositor, renderer, viewport,
                 liberation_viewport_3d

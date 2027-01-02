@@ -106,6 +106,12 @@ int amiga_ofs_visit_file_hashes(const uint8_t *adf, size_t adf_size,
 uint8_t *amiga_ofs_find_file_sha256(const uint8_t *adf, size_t adf_size,
                                     const char expected_sha256[65],
                                     size_t *out_size) {
+    return amiga_ofs_find_file_sha256_noting(adf, adf_size, expected_sha256, out_size, NULL);
+}
+
+uint8_t *amiga_ofs_find_file_sha256_noting(const uint8_t *adf, size_t adf_size,
+                                           const char expected_sha256[65],
+                                           size_t *out_size, AmigaOfsSeen seen) {
     if (out_size) *out_size = 0;
     if (!adf || !expected_sha256 || !is_amiga_dos(adf, adf_size)) return NULL;
     size_t blocks = adf_size / ADF_BLOCK_SIZE;
@@ -118,6 +124,7 @@ uint8_t *amiga_ofs_find_file_sha256(const uint8_t *adf, size_t adf_size,
         if (!file) continue;
         uint8_t digest[32];
         sha256_digest(file, size, digest);
+        if (seen) seen(digest);
         if (sha256_matches_hex(digest, expected_sha256)) {
             if (out_size) *out_size = size;
             return file;

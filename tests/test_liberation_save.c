@@ -259,7 +259,7 @@ static void test_read_previous_version_without_reputation(void) {
     assert(fseek(f, 4, SEEK_SET) == 0);
     uint8_t version[2] = {0, LIB_SAVE_SHARED_INVENTORY_VERSION};
     assert(fwrite(version, 1, sizeof(version), f) == sizeof(version));
-    assert(fseek(f, -4, SEEK_END) == 0);
+    assert(fseek(f, -6, SEEK_END) == 0);
     long end_without_reputation = ftell(f);
     assert(end_without_reputation >= 0);
     assert(ftruncate(fileno(f), end_without_reputation) == 0);
@@ -289,7 +289,7 @@ static void test_read_reputation_version(void) {
     assert(fseek(f, 4, SEEK_SET) == 0);
     uint8_t version[2] = {0, LIB_SAVE_REPUTATION_VERSION};
     assert(fwrite(version, 1, sizeof(version), f) == sizeof(version));
-    assert(fseek(f, -2, SEEK_END) == 0);
+    assert(fseek(f, -4, SEEK_END) == 0);
     long end_without_crime = ftell(f);
     assert(end_without_crime >= 0);
     assert(ftruncate(fileno(f), end_without_crime) == 0);
@@ -365,10 +365,10 @@ static void test_legacy_version_record_size_is_supported(void) {
     assert(fseek(f, 4, SEEK_SET) == 0);
     uint8_t version[2] = {0, LIB_SAVE_REPUTATION_VERSION};
     assert(fwrite(version, 1, sizeof(version), f) == sizeof(version));
-    /* Remove v9's crime fields, v8's shield extension, v7's two additional
+    /* Remove v10's progress length, v9's crime fields, v8's shield extension, v7's two additional
        skill bytes, and six body-part condition bytes; v5 retains reputation
        but predates these fields. */
-    assert(fseek(f, -13, SEEK_END) == 0);
+    assert(fseek(f, -15, SEEK_END) == 0);
     long end = ftell(f);
     assert(end >= 0 && ftruncate(fileno(f), end) == 0);
     assert(fclose(f) == 0);
@@ -378,6 +378,35 @@ static void test_legacy_version_record_size_is_supported(void) {
     assert(loaded.version == LIB_SAVE_REPUTATION_VERSION);
     assert(loaded.droids[0].body_part_hp[0] == UINT8_MAX);
     assert(loaded.droids[0].body_part_hp[5] == UINT8_MAX);
+    unlink(TEST_PATH);
+}
+
+static void test_mission_progress(void) {
+    LibSaveData data, loaded;
+    memset(&data, 0, sizeof(data));
+    data.mission = 3;
+    data.wanted = 1;
+    data.progress_size = 40;
+    for (int i = 0; i < 40; i++) data.progress[i] = (uint8_t)(i * 7);
+    assert(lib_save_write(&data, TEST_PATH));
+    assert(lib_save_read(&loaded, TEST_PATH));
+    assert(loaded.progress_size == 40);
+    assert(memcmp(loaded.progress, data.progress, 40) == 0);
+
+    /* Version 9 ended after the crime fields. */
+    FILE *f = fopen(TEST_PATH, "r+b");
+    assert(f != NULL);
+    assert(fseek(f, 4, SEEK_SET) == 0);
+    uint8_t version[2] = {0, LIB_SAVE_CRIME_VERSION};
+    assert(fwrite(version, 1, sizeof(version), f) == sizeof(version));
+    assert(fseek(f, -42, SEEK_END) == 0);
+    assert(ftruncate(fileno(f), ftell(f)) == 0);
+    assert(fclose(f) == 0);
+    assert(lib_save_read(&loaded, TEST_PATH));
+    assert(loaded.wanted == 1 && loaded.progress_size == 0);
+
+    data.progress_size = LIB_SAVE_MAX_PROGRESS + 1;
+    assert(!lib_save_write(&data, TEST_PATH));
     unlink(TEST_PATH);
 }
 
@@ -415,6 +444,7 @@ int main(void) {
     test_from_state_without_droids_is_empty();
     test_rejects_invalid_difficulty();
     test_legacy_version_record_size_is_supported();
+    test_mission_progress();
     test_mission_bitmap();
     printf("All liberation save tests passed\n");
     return 0;
