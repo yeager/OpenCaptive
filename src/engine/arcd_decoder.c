@@ -55,7 +55,10 @@ static bool build_table(ArcD *s, uint8_t *tbl, uint16_t sc) {
     /* The table has room for 32 code-length entries.  sc comes directly from
        the compressed stream, so reject malformed counts before indexing
        syms[] below. */
-    if (sc == 0 || sc > 32) return false;
+    if (sc > 32) return false;
+    /* A block without matches stores no lengths or offsets for them. The
+       original decoder then leaves the previous table as it was. */
+    if (sc == 0) return true;
     memset(tbl, 0, 128);
     int n = sc - 1;
 
@@ -175,6 +178,7 @@ int arcd_decode(const uint8_t *src, size_t src_size,
     s.dst_pos = 0;
     s.dst_len = decomp_size;
     s.input_truncated = false;
+    memset(s.tables, 0, sizeof(s.tables));
 
     /* Two separate statements: C leaves the order of two calls in a single
        expression unspecified, and GCC evaluates the second one first. */

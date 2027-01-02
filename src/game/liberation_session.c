@@ -36,12 +36,15 @@ static void add_line(LibSession *s, LibAction action, int value,
 
 static void say(LibSession *s, const char *format, ...) {
     LibMenu *m = &s->menu;
-    size_t used = strlen(m->text);
-    if (used && used + 1 < sizeof(m->text)) m->text[used++] = '\n';
+    char line[sizeof(m->text)];
     va_list args;
     va_start(args, format);
-    vsnprintf(m->text + used, sizeof(m->text) - used, format, args);
+    vsnprintf(line, sizeof(line), format, args);
     va_end(args);
+    /* Choosing the same thing twice does not repeat the answer. */
+    size_t used = strlen(m->text), size = strlen(line);
+    if (size && used >= size && !strcmp(m->text + used - size, line)) return;
+    snprintf(m->text + used, sizeof(m->text) - used, "%s%s", used ? "\n" : "", line);
 }
 
 static void open_news(LibSession *s) {

@@ -1,4 +1,5 @@
 #include "liberation_data.h"
+#include "arcd_decoder.h"
 #include "rnc_decoder.h"
 #include "sha256.h"
 #include <limits.h>
@@ -172,15 +173,29 @@ static void load_optional_ui_font(LiberationData *data) {
     free(font);
 }
 
-/* Parse the authentic building/location description table (DTE).  The resource
- * is stored as raw text, so it is parsed directly.  lib_text_table_parse keeps
+/* The text files are plain on the CD32 disc and packed on the Amiga disks. */
+static uint8_t *read_text(LiberationData *data, LiberationResource resource, size_t *size) {
+    uint8_t *raw = liberation_data_read(data, resource, size);
+    size_t plain_size = raw ? arcd_decompressed_size(raw, *size) : 0;
+    if (!plain_size) return raw;
+    uint8_t *plain = malloc(plain_size);
+    bool ok = plain && arcd_decode(raw, *size, plain, plain_size) == (int)plain_size;
+    free(raw);
+    if (!ok) {
+        free(plain);
+        return NULL;
+    }
+    *size = plain_size;
+    return plain;
+}
+
+/* Parse the authentic building/location description table (DTE).  lib_text_table_parse keeps
  * pointers into the buffer, so the decoded data is retained for the table's
  * lifetime and freed in liberation_data_close. */
 static void load_descriptions(LiberationData *data) {
     data->descriptions_loaded = false;
     size_t size = 0;
-    uint8_t *text = liberation_data_read(data, LIBERATION_RESOURCE_DIALOGUE_TEXT,
-                                         &size);
+    uint8_t *text = read_text(data, LIBERATION_RESOURCE_DIALOGUE_TEXT, &size);
     if (!text) return;
     if (lib_text_table_parse(&data->descriptions, text, size)) {
         data->descriptions_data = text;
@@ -196,8 +211,7 @@ static void load_descriptions(LiberationData *data) {
 static void load_city_text(LiberationData *data) {
     data->city_text_loaded = false;
     size_t size = 0;
-    uint8_t *text = liberation_data_read(data, LIBERATION_RESOURCE_CITY_TEXT,
-                                         &size);
+    uint8_t *text = read_text(data, LIBERATION_RESOURCE_CITY_TEXT, &size);
     if (!text) return;
     if (cte_table_parse(&data->city_text, text, size)) {
         data->city_text_data = text;
