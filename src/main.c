@@ -20543,10 +20543,7 @@ static void liberation_handle_input(GameState *gs, const SDL_Event *event) {
         case SDLK_3: gs->selected_droid = 2; break;
         case SDLK_4: gs->selected_droid = 3; break;
         case SDLK_M:
-            if (event->key.mod & SDL_KMOD_SHIFT)
-                gs->mode = STATE_CITY_MAP;
-            else
-                gs->map_overlay = !gs->map_overlay;
+            gs->mode = STATE_CITY_MAP;
             break;
         case SDLK_F:
         case SDLK_RETURN:
