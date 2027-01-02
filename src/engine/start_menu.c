@@ -954,7 +954,7 @@ MenuResult start_menu_handle_click(StartMenu *menu, float x, float y) {
         case 5: menu->in_about = true; break;
         case 6: menu->in_controls = true; break;
         case 7: return MENU_RESULT_QUIT;
-        case 8: return MENU_RESULT_START_CAPTIVE_EMULATOR;
+        case 8: return MENU_RESULT_START_CAPTIVE_REMAKE;
     }
     return MENU_RESULT_NONE;
 }
@@ -1216,7 +1216,7 @@ MenuResult start_menu_handle_event(StartMenu *menu, const SDL_Event *event) {
                 case 5: menu->in_about = true; break;
                 case 6: menu->in_controls = true; break;
                 case 7: return MENU_RESULT_QUIT;
-                case 8: return MENU_RESULT_START_CAPTIVE_EMULATOR;
+                case 8: return MENU_RESULT_START_CAPTIVE_REMAKE;
             }
             break;
         case SDLK_F1: menu->in_controls = true; break;
@@ -1784,10 +1784,10 @@ void start_menu_render(StartMenu *menu, uint32_t *pixels, int width, int height)
         }
     }
 
-    // Full-width entry for launching the original DOS game in DOSBox-X.
+    // Full-width entry for the version of Captive written for OpenCaptive.
     int emulator_y = bottom2_y + 28;
     {
-        const char *label = _("PLAY ORIGINAL IN DOSBOX-X");
+        const char *label = _("CAPTIVE: OPENCAPTIVE'S OWN VERSION (UNFINISHED)");
         bool selected = menu->selected_item == 8;
         if (selected)
             draw_rect(pixels, width, height, cx0, emulator_y - 2,

@@ -1,5 +1,30 @@
 # OpenCaptive — Completed work
 
+Captive runs its original DOS programs inside OpenCaptive. `x86_cpu.c` is an
+80186 interpreter, compared with another emulator on 80,000 random
+instructions, and `captive_pc.c` is the PC around it: DOS files, VGA with page
+flip, timer, keyboard, mouse, AdLib, Sound Blaster and speaker. Checked with the
+original files: intro, music and effects, flight to Butre, landing at its base,
+walking, droid screens, saving, loading, replacing a save, and quitting. The
+result screens, the rescue and the start of Mission 0002 were reached by setting
+the program's state, not by playing a whole mission.
+
+Liberation can be played from its first mission to its last with the Amiga
+files. Cities come from a port of CityGen (2304 of 2304 cities identical to the
+original module's output). Missions, newspaper texts and names come from the
+player's own PlotGen and game program, run by a small 68000 interpreter. The
+loop is: read the newspaper, walk or ride to the addresses, ask people, bribe
+them or bring what they want, find the prison, free the prisoner. Progress is
+saved (save version 10). An automatic player completed all 255 missions on both
+difficulties.
+
+These parts are this project's own and not taken from the original: the prices
+of bribes, taxis and repairs, the strength and rewards of fights, the guards in
+prisons, the look and colours of houses in the street view, and the shop stock.
+Building interiors are still menus, not rooms to walk in.
+
+Industrial hazards now require choosing to look around.
+
 Probe reveal completion now commits only the next expected discovery.
 The restart check exercises the live completion path and rejects stale
 destination masks.

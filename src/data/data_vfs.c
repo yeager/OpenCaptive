@@ -60,6 +60,41 @@ static void free_cache_paths(char **paths, size_t count) {
     free(paths);
 }
 
+/* Digests of everything in the data directory, noted while a search goes
+ * through all of it. Most searches are for files of an edition the player
+ * does not have, and unpacking every archive again for each of them made the
+ * first start take a minute. */
+static struct {
+    char signature[65];
+    uint8_t (*digests)[32];
+    size_t count, capacity;
+    bool complete, usable;
+} contents;
+
+static void note_digest(const uint8_t digest[32]) {
+    if (!contents.usable) return;
+    if (contents.count == contents.capacity) {
+        size_t capacity = contents.capacity ? contents.capacity * 2 : 256;
+        void *grown = realloc(contents.digests, capacity * sizeof(*contents.digests));
+        if (!grown) { contents.usable = false; return; }
+        contents.digests = grown;
+        contents.capacity = capacity;
+    }
+    memcpy(contents.digests[contents.count++], digest, 32);
+}
+
+static void digest_content(const uint8_t *data, size_t size, uint8_t digest[32]) {
+    sha256_digest(data, size, digest);
+    note_digest(digest);
+}
+
+static bool contents_lack(const char expected_sha256[65], const char signature[65]) {
+    if (!contents.complete || strcmp(contents.signature, signature)) return false;
+    for (size_t i = 0; i < contents.count; i++)
+        if (sha256_matches_hex(contents.digests[i], expected_sha256)) return false;
+    return true;
+}
+
 static uint16_t read_u16(const uint8_t *p) {
     return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
 }
@@ -379,7 +414,7 @@ static uint8_t *zip_find_sha256_memory(const uint8_t *archive, size_t archive_si
                                                   expected_crc, &size);
         if (!data) continue;
         uint8_t digest[32];
-        sha256_digest(data, size, digest);
+        digest_content(data, size, digest);
         if (sha256_matches_hex(digest, expected_sha256)) {
             if (out_size) *out_size = size;
             return data;
@@ -391,8 +426,9 @@ static uint8_t *zip_find_sha256_memory(const uint8_t *archive, size_t archive_si
             if (nested) { free(data); return nested; }
         }
         if (size == 901120U || size == 1802240U) {
-            uint8_t *adf_file = amiga_ofs_find_file_sha256(data, size,
-                                                            expected_sha256, out_size);
+            uint8_t *adf_file = amiga_ofs_find_file_sha256_noting(data, size,
+                                                            expected_sha256, out_size,
+                                                            note_digest);
             if (adf_file) { free(data); return adf_file; }
         }
         free(data);
@@ -437,7 +473,7 @@ static uint8_t *zip_find_sha256(const char *zip_path, const char expected_sha256
         size_t size = 0;
         uint8_t *data = zip_extract(zip_path, name, &size);
         if (!data) continue;
-        uint8_t digest[32]; sha256_digest(data, size, digest);
+        uint8_t digest[32]; digest_content(data, size, digest);
         if (sha256_matches_hex(digest, expected_sha256)) {
             fclose(f); if (out_size) *out_size = size; return data;
         }
@@ -452,8 +488,9 @@ static uint8_t *zip_find_sha256(const char *zip_path, const char expected_sha256
         }
         /* Amiga ADF disk images (880KB DD or 1760KB HD) */
         if (size == 901120U || size == 1802240U) {
-            uint8_t *adf_file = amiga_ofs_find_file_sha256(data, size,
-                                                            expected_sha256, out_size);
+            uint8_t *adf_file = amiga_ofs_find_file_sha256_noting(data, size,
+                                                            expected_sha256, out_size,
+                                                            note_digest);
             if (adf_file) { free(data); fclose(f); return adf_file; }
         }
         free(data);
@@ -1026,15 +1063,16 @@ static uint8_t *find_hash_in_directory(const char *path, const char expected_sha
         } else if (S_ISREG(st.st_mode) && (uint64_t)st.st_size <= ZIP_MAX_ENTRY_SIZE) {
             size_t size = 0; uint8_t *data = read_regular_file(child, &size);
             if (!data) continue;
-            uint8_t digest[32]; sha256_digest(data, size, digest);
+            uint8_t digest[32]; digest_content(data, size, digest);
             if (sha256_matches_hex(digest, expected_sha256)) {
                 if (source_path && source_path_size)
                     snprintf(source_path, source_path_size, "%s", child);
                 closedir(dir); if (out_size) *out_size = size; return data;
             }
             if (size == 901120U || size == 1802240U) {
-                uint8_t *adf_file = amiga_ofs_find_file_sha256(data, size,
-                                                                expected_sha256, out_size);
+                uint8_t *adf_file = amiga_ofs_find_file_sha256_noting(data, size,
+                                                                expected_sha256, out_size,
+                                                                note_digest);
                 if (adf_file) {
                     if (source_path && source_path_size)
                         snprintf(source_path, source_path_size, "%s", child);
@@ -1072,15 +1110,16 @@ static uint8_t *find_hash_in_directory(const char *path, const char expected_sha
             if (size_on_disk > ZIP_MAX_ENTRY_SIZE) continue;
             size_t size = 0; uint8_t *data = read_regular_file(child, &size);
             if (!data) continue;
-            uint8_t digest[32]; sha256_digest(data, size, digest);
+            uint8_t digest[32]; digest_content(data, size, digest);
             if (sha256_matches_hex(digest, expected_sha256)) {
                 if (source_path && source_path_size)
                     snprintf(source_path, source_path_size, "%s", child);
                 FindClose(handle); if (out_size) *out_size = size; return data;
             }
             if (size == 901120U || size == 1802240U) {
-                uint8_t *adf_file = amiga_ofs_find_file_sha256(data, size,
-                                                                expected_sha256, out_size);
+                uint8_t *adf_file = amiga_ofs_find_file_sha256_noting(data, size,
+                                                                expected_sha256, out_size,
+                                                                note_digest);
                 if (adf_file) {
                     if (source_path && source_path_size)
                         snprintf(source_path, source_path_size, "%s", child);
@@ -1105,6 +1144,16 @@ uint8_t *vfs_find_sha256(const DataVFS *vfs, const char expected_sha256[65], siz
     uint8_t *cached = vfs_cache_read(expected_sha256, signature, out_size);
     if (cached) return cached;
     if (vfs_cache_read_negative(expected_sha256, signature)) return NULL;
+    if (contents_lack(expected_sha256, signature)) {
+        vfs_cache_write_negative(expected_sha256, signature);
+        return NULL;
+    }
+    /* Start a new list unless this one is known to be whole. */
+    contents.usable = !contents.complete || strcmp(contents.signature, signature);
+    if (contents.usable) {
+        contents.complete = false;
+        contents.count = 0;
+    }
     size_t found_size = 0;
     char source_path[1024] = {0};
     uint8_t *loose = find_hash_in_directory(vfs->data_path, expected_sha256,
@@ -1125,6 +1174,10 @@ uint8_t *vfs_find_sha256(const DataVFS *vfs, const char expected_sha256[65], siz
                             vfs->zip_paths[i]);
             return data;
         }
+    }
+    if (contents.usable) {
+        contents.complete = true;
+        memcpy(contents.signature, signature, sizeof(contents.signature));
     }
     vfs_cache_write_negative(expected_sha256, signature);
     return NULL;

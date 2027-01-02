@@ -54,7 +54,6 @@ typedef struct {
 
     uint32_t sky_color;
     uint32_t ground_color;
-    uint8_t  wall_color_base;
     bool     texture_filter;
     bool     dynamic_lighting;
     const uint32_t *palette;

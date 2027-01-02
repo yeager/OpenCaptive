@@ -1,249 +1,121 @@
 #include "liberation_citygen_grid.h"
-#include <stdio.h>
+#include "liberation_city_nav.h"
 #include <assert.h>
+#include <stdio.h>
 #include <string.h>
 
-static void test_prng(void) {
-    CityGridState s;
-    memset(&s, 0, sizeof(s));
-    s.prng_state = 179;
-    uint16_t v1 = citygrid_prng(&s);
-    uint16_t v2 = citygrid_prng(&s);
-    assert(v1 == (uint16_t)(179u * 0x5E5u + 0x29u));
-    assert(v2 == (uint16_t)(v1 * 0x5E5u + 0x29u));
+/* Checksums of the cities the original CityGen 1.12 makes when the plot asks
+ * for one shop and one home. */
+static uint32_t checksum(const CityGridState *s) {
+    uint32_t h = 2166136261u;
+    const uint8_t *planes[3] = { s->cells, s->details, s->owners };
+    for (int p = 0; p < 3; p++)
+        for (int i = 0; i < CITYGRID_CELLS; i++)
+            h = (h ^ planes[p][i]) * 16777619u;
+    return h;
 }
 
-static void test_init(void) {
-    CityGridState s;
-    citygrid_init(&s, 5, 3, 4);
-    assert(s.seed_hi == 5);
-    assert(s.seed_lo == 3);
-    assert(s.difficulty == 4);
-    assert(s.seed_combined == (5 << 4) + 3);
-    assert(s.prng_state == s.seed_combined);
-    assert(s.entry_point == -1);
-}
-
-static void test_determinism(void) {
-    CityGridState a, b;
-    citygrid_init(&a, 7, 2, 3);
-    citygrid_init(&b, 7, 2, 3);
-    citygrid_generate(&a);
-    citygrid_generate(&b);
-
-    assert(memcmp(a.plane0, b.plane0, CITYGRID_CELLS) == 0);
-    assert(memcmp(a.plane1, b.plane1, CITYGRID_CELLS) == 0);
-    assert(memcmp(a.plane2, b.plane2, CITYGRID_CELLS) == 0);
-}
-
-static void test_different_seeds(void) {
-    CityGridState a, b;
-    citygrid_init(&a, 3, 1, 3);
-    citygrid_init(&b, 8, 4, 3);
-    citygrid_generate(&a);
-    citygrid_generate(&b);
-
-    int diffs = 0;
-    for (int i = 0; i < CITYGRID_CELLS; i++) {
-        if (a.plane1[i] != b.plane1[i]) diffs++;
-        if (a.plane2[i] != b.plane2[i]) diffs++;
+static void test_same_cities_as_the_original(void) {
+    static const struct { uint16_t mission, city; uint32_t sum; } known[] = {
+        { 0, 0, 0xfb55c6adu },
+        { 0, 8, 0x0d719aafu },
+        { 1, 3, 0xec30a3e3u },
+        { 17, 5, 0x3dd45f6fu },
+        { 64, 1, 0x3ec615b2u },
+        { 128, 7, 0x3da80e4fu },
+        { 200, 4, 0xfe830fedu },
+        { 255, 2, 0x760c94a6u },
+    };
+    static CityGridState s;
+    for (size_t i = 0; i < sizeof(known) / sizeof(known[0]); i++) {
+        CityGridInput in;
+        citygrid_input_init(&in, known[i].mission, known[i].city);
+        uint8_t shop[8] = { (uint8_t)known[i].city, 40, 3 };
+        uint8_t home[8] = { (uint8_t)known[i].city, 41, 7 };
+        in.plot[0] = (CityGridPlotList){ shop, sizeof(shop), 1 };
+        in.plot[1] = (CityGridPlotList){ home, sizeof(home), 1 };
+        assert(citygrid_generate(&s, &in));
+        if (checksum(&s) != known[i].sum)
+            printf("mission %u city %u: %08x\n", known[i].mission, known[i].city, checksum(&s));
+        assert(checksum(&s) == known[i].sum);
     }
-    assert(diffs > 0);
 }
 
-static void test_borders(void) {
-    CityGridState s;
-    citygrid_init(&s, 5, 2, 3);
-    citygrid_generate(&s);
-
-    /* After finalize, border cells are converted to wall types (non-zero in plane2) */
-    for (int x = 0; x < 64; x++) {
-        assert(s.plane0[x] != 0);
-        assert(s.plane0[63 * 64 + x] != 0);
-    }
-    for (int y = 0; y < 64; y++) {
-        assert(s.plane0[y * 64] != 0);
-        assert(s.plane0[y * 64 + 63] != 0);
-    }
-
-    /* Column zero has no west neighbour.  Finalization must not wrap to the
-     * previous row's last cell when deriving border metadata. */
-    assert(s.plane1[0] == 0x03);
-}
-
-static void test_has_road_cells(void) {
-    CityGridState s;
-    citygrid_init(&s, 5, 2, 3);
-    citygrid_generate(&s);
-
-    int non_empty = 0;
-    for (int i = 0; i < CITYGRID_CELLS; i++)
-        if (s.plane0[i] != 0) non_empty++;
-    assert(non_empty > 10);
-}
-
-static void test_finalized_planes_keep_navigation_and_building_ids(void) {
-    CityGridState s;
-    citygrid_init(&s, 9, 4, 5);
-    citygrid_generate(&s);
-
-    int visible_cells = 0;
-    int mapped_cells = 0;
-    for (int i = 0; i < CITYGRID_CELLS; i++) {
-        if (s.plane0[i] != 0) visible_cells++;
-        if (s.building_ids[i] != 0 && s.building_ids[i] != 0xFF)
-            mapped_cells++;
-    }
-    /* Finalization must leave a usable cell plane and retain source IDs for
-     * later building interaction; both were previously lost or mismatched. */
-    assert(visible_cells > 100);
-    assert(mapped_cells > 0);
-}
-
-static void test_meta_has_connections(void) {
-    CityGridState s;
-    citygrid_init(&s, 5, 2, 3);
-    citygrid_generate(&s);
-
-    int connected = 0;
-    for (int i = 0; i < CITYGRID_META_SIZE * CITYGRID_META_SIZE; i++)
-        if (s.meta[i] & 0x0F) connected++;
-    assert(connected > 2);
-}
-
-static void test_difficulty_zero(void) {
-    CityGridState s;
-    citygrid_init(&s, 3, 1, 0);
-    citygrid_generate(&s);
-
-    /* Border cells should be finalized to non-zero type */
-    assert(s.plane0[0] != 0);
-}
-
-static void test_grid_size(void) {
-    assert(CITYGRID_WIDTH == 64);
-    assert(CITYGRID_HEIGHT == 64);
-    assert(CITYGRID_CELLS == 4096);
-    assert(CITYGRID_META_SIZE == 8);
-}
-
-static void test_difficulty_4_entry_point(void) {
-    CityGridState s;
-    citygrid_init(&s, 5, 2, 5);
-    citygrid_generate(&s);
-
-    /* At difficulty >= 4, an entry point should be placed */
-    bool has_entry = false;
-    for (int i = 0; i < CITYGRID_CELLS; i++) {
-        if (s.plane0[i] == 0x0A) {
-            has_entry = true;
-            break;
-        }
-    }
-    /* Entry point may or may not be found depending on grid layout */
-    (void)has_entry;
-}
-
-static void test_high_difficulty(void) {
-    CityGridState s;
-    citygrid_init(&s, 10, 5, 127);
-    citygrid_generate(&s);
-
-    /* Just verify it completes without crashing */
-    int non_zero = 0;
-    for (int i = 0; i < CITYGRID_CELLS; i++)
-        if (s.plane0[i] != 0) non_zero++;
-    assert(non_zero > 0);
-}
-
-static void test_all_seed_combos(void) {
-    /* Test a spread of seed combinations to catch crashes */
-    for (uint16_t hi = 0; hi < 16; hi += 5) {
-        for (uint16_t lo = 0; lo < 9; lo += 3) {
-            CityGridState s;
-            citygrid_init(&s, hi, lo, 5);
-            citygrid_generate(&s);
+static void mark_reachable(const CityGridState *s, bool seen[CITYGRID_CELLS]) {
+    static int queue[CITYGRID_CELLS];
+    int head = 0, tail = 0;
+    memset(seen, 0, CITYGRID_CELLS);
+    queue[tail++] = s->start;
+    seen[s->start] = true;
+    while (head < tail) {
+        int c = queue[head++], x = c % CITYGRID_WIDTH, y = c / CITYGRID_WIDTH;
+        const int next[4][2] = { {x, y - 1}, {x + 1, y}, {x, y + 1}, {x - 1, y} };
+        for (int d = 0; d < 4; d++) {
+            if (!city_nav_is_road(s, next[d][0], next[d][1])) continue;
+            int o = next[d][1] * CITYGRID_WIDTH + next[d][0];
+            if (seen[o]) continue;
+            seen[o] = true;
+            queue[tail++] = o;
         }
     }
 }
 
-static void test_advanced_generation_seed_sweep(void) {
-    for (uint16_t hi = 0; hi < 32; hi += 7) {
-        for (uint16_t lo = 0; lo < 32; lo += 5) {
-            CityGridState s;
-            citygrid_init(&s, hi, lo, 127);
-            citygrid_generate(&s);
-            assert(s.entry_point >= -1 && s.entry_point < CITYGRID_CELLS);
+static void test_every_address_can_be_visited(void) {
+    static CityGridState s;
+    static bool seen[CITYGRID_CELLS];
+    for (uint16_t mission = 0; mission < 256; mission += 51)
+        for (uint16_t city = 0; city < CITYGRID_CITIES; city++) {
+            CityGridInput in;
+            citygrid_input_init(&in, mission, city);
+            assert(citygrid_generate(&s, &in));
+            assert(s.start > 0 && s.cells[s.start] == CITYGRID_START);
+            mark_reachable(&s, seen);
+            for (unsigned a = 1; a <= (unsigned)s.premises + s.houses; a++) {
+                int x, y;
+                CityDirection facing;
+                assert(city_nav_find_door(&s, a, &x, &y, &facing));
+                assert(seen[y * CITYGRID_WIDTH + x]);
+                assert(city_nav_door(&s, x, y, facing) == a);
+            }
+            for (int side = 0; side < 4; side++) {
+                bool exits = false;
+                for (int i = 0; i < CITYGRID_CELLS; i++)
+                    exits |= city_nav_exit_side(&s, i % CITYGRID_WIDTH, i / CITYGRID_WIDTH) == side;
+                assert(exits == (citygrid_neighbours[city][side] >= 0));
+            }
         }
-    }
 }
 
-static void test_out_of_range_seed_low(void) {
-    CityGridState s;
-    citygrid_init(&s, 0x1234, UINT16_MAX, 5);
-    citygrid_generate(&s);
-
-    int non_zero = 0;
-    for (int i = 0; i < CITYGRID_CELLS; i++)
-        if (s.plane0[i] != 0) non_zero++;
-    assert(non_zero > 0);
+static void test_plot_buildings_get_addresses(void) {
+    static CityGridState s;
+    uint8_t records[16] = { 2, 40, 3, 0, 0, 0, 0, 0,   5, 41, 7, 0, 0, 0, 0, 0 };
+    CityGridInput in;
+    citygrid_input_init(&in, 7, 2);
+    in.plot[0] = (CityGridPlotList){ records, sizeof(records), 2 };
+    assert(citygrid_generate(&s, &in));
+    assert(records[4] > 0 && records[4] <= s.premises + s.houses);
+    assert(s.addresses[records[4] - 1].number & 0x80);
+    assert(records[12] == 0); /* in another city */
 }
 
-static void test_negative_building_catalog_is_ignored(void) {
-    CityGridState s;
-    CityGrid buildings;
-    citygrid_init(&s, 1, 1, 1);
-    memset(&buildings, 0, sizeof(buildings));
-    buildings.total_buildings = -1;
-    citygrid_map_buildings(&s, &buildings);
-    for (int i = 0; i < CITYGRID_CELLS; i++)
-        assert(s.plane1[i] == 0);
-}
-
-static void test_building_mapping_ignores_plane2_flag_bit(void) {
-    CityGridState s;
-    CityGrid buildings;
-    citygrid_init(&s, 1, 1, 1);
-    memset(&buildings, 0, sizeof(buildings));
-    buildings.total_buildings = 2;
-    buildings.buildings[0].type = BUILDING_SHOP;
-    buildings.buildings[1].type = BUILDING_POLICE;
-    s.building_ids[0] = 0x81; /* building 1 plus the high-bit cell flag */
-    citygrid_map_buildings(&s, &buildings);
-    assert(s.plane1[0] == BUILDING_SHOP);
-
-    s.plane1[1] = 0;
-    s.building_ids[1] = 0x80; /* flag bit without a building ID */
-    citygrid_map_buildings(&s, &buildings);
-    assert(s.plane1[1] == 0);
-}
-
-static void test_null_public_api_is_safe(void) {
-    assert(citygrid_prng(NULL) == 0);
-    citygrid_init(NULL, 0, 0, 0);
-    citygrid_generate(NULL);
-    citygrid_map_buildings(NULL, NULL);
+static void test_bad_input(void) {
+    static CityGridState s;
+    CityGridInput in;
+    citygrid_input_init(&in, 1, CITYGRID_CITIES);
+    assert(!citygrid_generate(&s, &in));
+    citygrid_input_init(&in, 1, 0);
+    assert(!citygrid_generate(NULL, &in));
+    assert(!citygrid_generate(&s, NULL));
+    uint8_t cut[4] = { 0 };
+    in.plot[0] = (CityGridPlotList){ cut, sizeof(cut), 50 };
+    assert(citygrid_generate(&s, &in));
 }
 
 int main(void) {
-    test_prng();
-    test_init();
-    test_determinism();
-    test_different_seeds();
-    test_borders();
-    test_has_road_cells();
-    test_finalized_planes_keep_navigation_and_building_ids();
-    test_meta_has_connections();
-    test_difficulty_zero();
-    test_grid_size();
-    test_difficulty_4_entry_point();
-    test_high_difficulty();
-    test_all_seed_combos();
-    test_advanced_generation_seed_sweep();
-    test_out_of_range_seed_low();
-    test_negative_building_catalog_is_ignored();
-    test_building_mapping_ignores_plane2_flag_bit();
-    test_null_public_api_is_safe();
-    printf("All CityGen grid tests passed\n");
+    test_same_cities_as_the_original();
+    test_every_address_can_be_visited();
+    test_plot_buildings_get_addresses();
+    test_bad_input();
+    printf("All liberation_citygen_grid tests passed\n");
     return 0;
 }

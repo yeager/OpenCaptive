@@ -320,21 +320,16 @@ static void test_deterministic_inventory(void) {
 }
 
 static void test_building_interact_shop(void) {
-    CityGrid bg;
-    memset(&bg, 0, sizeof(bg));
-    bg.total_buildings = 1;
-    bg.buildings[0].type = BUILDING_SHOP;
-    strcpy(bg.buildings[0].name, "Astro Parts");
+    CityBuilding bg = { 0 };
+    bg.type = BUILDING_SHOP;
+    strcpy(bg.name, "Astro Parts");
 
-    CityGridState grid;
-    memset(&grid, 0, sizeof(grid));
-    grid.building_ids[10 * CITYGRID_WIDTH + 5] = 1;
 
     BuildingInteraction bi;
     building_interact_init(&bi);
 
     int gold = 5000;
-    assert(building_interact_enter(&bi, &grid, &bg, 5, 10, &gold, &g_item_db));
+    assert(building_interact_enter(&bi, &bg, 0, 0x1337, &gold, &g_item_db));
     assert(bi.active);
     assert(bi.type == INTERACT_SHOP);
     assert(bi.shop.item_count > 0);
@@ -344,7 +339,7 @@ static void test_building_interact_shop(void) {
     bi.fine_paid = true;
     bi.industrial_hazard = true;
     building_interact_leave(&bi);
-    assert(building_interact_enter(&bi, &grid, &bg, 5, 10, &gold, &g_item_db));
+    assert(building_interact_enter(&bi, &bg, 0, 0x1337, &gold, &g_item_db));
     assert(bi.purchased_count == 0);
     assert(!bi.bar_fight && !bi.fine_paid && !bi.industrial_hazard);
 
@@ -356,40 +351,47 @@ static void test_building_interact_shop(void) {
     assert(!bi.active);
 }
 
-static void test_building_interact_bar(void) {
-    CityGrid bg;
-    memset(&bg, 0, sizeof(bg));
-    bg.total_buildings = 1;
-    bg.buildings[0].type = BUILDING_BAR;
-    strcpy(bg.buildings[0].name, "Cosmic Lounge");
+/* Leaving a dangerous plant must not hurt the party; looking around does. */
+static void test_industrial_hazard_requires_looking_around(void) {
+    CityBuilding bg = { 0 };
+    bg.type = BUILDING_INDUSTRIAL;
+    strcpy(bg.name, "Smelter");
+    int gold = 0;
+    BuildingInteraction bi;
+    building_interact_init(&bi);
+    assert(building_interact_enter(&bi, &bg, 0, 0x1337, &gold, &g_item_db));
+    assert(!bi.industrial_hazard);
+    building_interact_choose(&bi, 1);
+    assert(!bi.industrial_hazard);
+    assert(building_interact_enter(&bi, &bg, 0, 0x1337, &gold, &g_item_db));
+    building_interact_choose(&bi, 0);
+    assert(bi.industrial_hazard);
+}
 
-    CityGridState grid;
-    memset(&grid, 0, sizeof(grid));
-    grid.building_ids[5 * CITYGRID_WIDTH + 3] = 1;
+static void test_building_interact_bar(void) {
+    CityBuilding bg = { 0 };
+    bg.type = BUILDING_BAR;
+    strcpy(bg.name, "Cosmic Lounge");
+
 
     BuildingInteraction bi;
     building_interact_init(&bi);
     int gold = 100;
-    assert(building_interact_enter(&bi, &grid, &bg, 3, 5, &gold, &g_item_db));
+    assert(building_interact_enter(&bi, &bg, 0, 0x1337, &gold, &g_item_db));
     assert(bi.type == INTERACT_BAR);
     assert(bi.shop.item_count >= 3);
 }
 
 static void test_building_interact_generic(void) {
-    CityGrid bg;
-    memset(&bg, 0, sizeof(bg));
-    bg.total_buildings = 1;
-    bg.buildings[0].type = BUILDING_POLICE;
-    strcpy(bg.buildings[0].name, "Station Alpha");
+    CityBuilding bg = { 0 };
+    bg.type = BUILDING_POLICE;
+    strcpy(bg.name, "Station Alpha");
 
-    CityGridState grid;
-    memset(&grid, 0, sizeof(grid));
-    grid.building_ids[2 * CITYGRID_WIDTH + 2] = 1;
 
     BuildingInteraction bi;
     building_interact_init(&bi);
     int gold = 0;
-    assert(building_interact_enter(&bi, &grid, &bg, 2, 2, &gold, &g_item_db));
+    assert(building_interact_enter(&bi, &bg, 0, 0x1337, &gold, &g_item_db));
     assert(bi.type == INTERACT_POLICE);
     assert(bi.active);
 
@@ -402,19 +404,14 @@ static void test_building_interact_generic(void) {
 }
 
 static void test_police_fine_refusal_is_recorded(void) {
-    CityGrid bg;
-    memset(&bg, 0, sizeof(bg));
-    bg.total_buildings = 1;
-    bg.buildings[0].type = BUILDING_POLICE;
-    strcpy(bg.buildings[0].name, "Station");
-    CityGridState grid;
-    memset(&grid, 0, sizeof(grid));
-    grid.building_ids[0] = 1;
+    CityBuilding bg = { 0 };
+    bg.type = BUILDING_POLICE;
+    strcpy(bg.name, "Station");
 
     BuildingInteraction bi;
     building_interact_init(&bi);
     int gold = 0;
-    assert(building_interact_enter(&bi, &grid, &bg, 0, 0, &gold, &g_item_db));
+    assert(building_interact_enter(&bi, &bg, 0, 0x1337, &gold, &g_item_db));
     bi.bar_fight = true;
     unsigned count = building_interact_choice_count(&bi);
     assert(count == 2);
@@ -423,19 +420,14 @@ static void test_police_fine_refusal_is_recorded(void) {
 }
 
 static void test_police_fine_payment_is_recorded(void) {
-    CityGrid bg;
-    memset(&bg, 0, sizeof(bg));
-    bg.total_buildings = 1;
-    bg.buildings[0].type = BUILDING_POLICE;
-    strcpy(bg.buildings[0].name, "Station");
-    CityGridState grid;
-    memset(&grid, 0, sizeof(grid));
-    grid.building_ids[0] = 1;
+    CityBuilding bg = { 0 };
+    bg.type = BUILDING_POLICE;
+    strcpy(bg.name, "Station");
 
     BuildingInteraction bi;
     building_interact_init(&bi);
     int gold = 125;
-    assert(building_interact_enter(&bi, &grid, &bg, 0, 0, &gold, &g_item_db));
+    assert(building_interact_enter(&bi, &bg, 0, 0x1337, &gold, &g_item_db));
     building_interact_set_bar_fight(&bi, true); /* preceding bar visit */
     assert(building_interact_choice_count(&bi) == 3);
     building_interact_choose(&bi, 1); /* Pay fine */
@@ -447,20 +439,15 @@ static void test_police_fine_payment_is_recorded(void) {
 }
 
 static void test_special_building_requires_investigate(void) {
-    CityGrid bg;
-    memset(&bg, 0, sizeof(bg));
-    bg.total_buildings = 1;
-    bg.buildings[0].type = BUILDING_SPECIAL;
-    strcpy(bg.buildings[0].name, "Mission Site");
+    CityBuilding bg = { 0 };
+    bg.type = BUILDING_SPECIAL;
+    strcpy(bg.name, "Mission Site");
 
-    CityGridState grid;
-    memset(&grid, 0, sizeof(grid));
-    grid.building_ids[2 * CITYGRID_WIDTH + 2] = 1;
 
     BuildingInteraction bi;
     building_interact_init(&bi);
     int gold = 0;
-    assert(building_interact_enter(&bi, &grid, &bg, 2, 2, &gold, &g_item_db));
+    assert(building_interact_enter(&bi, &bg, 0, 0x1337, &gold, &g_item_db));
     assert(building_interact_choice_count(&bi) == 2);
     building_interact_choose(&bi, DIALOGUE_MAX_CHOICES);
     assert(!bi.special_investigated);
@@ -468,7 +455,7 @@ static void test_special_building_requires_investigate(void) {
     assert(!bi.active);
     assert(!bi.mission_complete);
 
-    assert(building_interact_enter(&bi, &grid, &bg, 2, 2, &gold, &g_item_db));
+    assert(building_interact_enter(&bi, &bg, 0, 0x1337, &gold, &g_item_db));
     building_interact_choose(&bi, 0); /* Investigate */
     assert(bi.active);
     building_interact_advance(&bi);
@@ -477,20 +464,15 @@ static void test_special_building_requires_investigate(void) {
 }
 
 static void test_building_interact_buy(void) {
-    CityGrid bg;
-    memset(&bg, 0, sizeof(bg));
-    bg.total_buildings = 1;
-    bg.buildings[0].type = BUILDING_SHOP;
-    strcpy(bg.buildings[0].name, "Gear Shop");
+    CityBuilding bg = { 0 };
+    bg.type = BUILDING_SHOP;
+    strcpy(bg.name, "Gear Shop");
 
-    CityGridState grid;
-    memset(&grid, 0, sizeof(grid));
-    grid.building_ids[1 * CITYGRID_WIDTH + 1] = 1;
 
     BuildingInteraction bi;
     building_interact_init(&bi);
     int gold = 10000;
-    building_interact_enter(&bi, &grid, &bg, 1, 1, &gold, &g_item_db);
+    building_interact_enter(&bi, &bg, 0, 0x1337, &gold, &g_item_db);
     assert(!bi.shop_menu_active);
     assert(building_interact_choice_count(&bi) == 3);
     building_interact_choose(&bi, 0); /* Buy */
@@ -516,19 +498,14 @@ static void test_bar_fight_uses_seeded_quarter_chance(void) {
     int occurred = 0;
     int did_not_occur = 0;
     for (uint16_t seed = 1; seed <= 64; seed++) {
-        CityGrid bg;
-        memset(&bg, 0, sizeof(bg));
-        bg.total_buildings = 1;
-        bg.buildings[0].type = BUILDING_BAR;
-        strcpy(bg.buildings[0].name, "Test Bar");
-        CityGridState grid;
-        memset(&grid, 0, sizeof(grid));
-        grid.building_ids[0] = 1;
+        CityBuilding bg = { 0 };
+        bg.type = BUILDING_BAR;
+        strcpy(bg.name, "Test Bar");
 
         BuildingInteraction bi;
         building_interact_init(&bi);
         int gold = 10000;
-        assert(building_interact_enter(&bi, &grid, &bg, 0, 0, &gold, &g_item_db));
+        assert(building_interact_enter(&bi, &bg, 0, 0x1337, &gold, &g_item_db));
         bi.shop.prng_seed = seed;
         assert(building_interact_buy(&bi, 0));
         if (bi.bar_fight) occurred++;
@@ -538,20 +515,15 @@ static void test_bar_fight_uses_seeded_quarter_chance(void) {
 }
 
 static void test_bar_drinks_are_consumed_not_stored(void) {
-    CityGrid bg;
-    memset(&bg, 0, sizeof(bg));
-    bg.total_buildings = 1;
-    bg.buildings[0].type = BUILDING_BAR;
-    strcpy(bg.buildings[0].name, "Full Inventory Bar");
+    CityBuilding bg = { 0 };
+    bg.type = BUILDING_BAR;
+    strcpy(bg.name, "Full Inventory Bar");
 
-    CityGridState grid;
-    memset(&grid, 0, sizeof(grid));
-    grid.building_ids[0] = 1;
 
     BuildingInteraction bi;
     building_interact_init(&bi);
     int gold = 10000;
-    assert(building_interact_enter(&bi, &grid, &bg, 0, 0, &gold, &g_item_db));
+    assert(building_interact_enter(&bi, &bg, 0, 0x1337, &gold, &g_item_db));
     bi.shop.prng_seed = 1;
     uint16_t price = bi.shop.items[0].price;
     assert(building_interact_buy(&bi, 0));
@@ -566,18 +538,13 @@ static void test_bar_drinks_are_consumed_not_stored(void) {
 }
 
 static void test_reputation_shop_rules(void) {
-    CityGrid bg;
-    memset(&bg, 0, sizeof(bg));
-    bg.total_buildings = 1;
-    bg.buildings[0].type = BUILDING_SHOP;
-    strcpy(bg.buildings[0].name, "Reputation Shop");
-    CityGridState grid;
-    memset(&grid, 0, sizeof(grid));
-    grid.building_ids[1] = 1;
+    CityBuilding bg = { 0 };
+    bg.type = BUILDING_SHOP;
+    strcpy(bg.name, "Reputation Shop");
     int gold = 10000;
     BuildingInteraction bi;
     building_interact_init(&bi);
-    assert(building_interact_enter(&bi, &grid, &bg, 1, 0, &gold, &g_item_db));
+    assert(building_interact_enter(&bi, &bg, 0, 0x1337, &gold, &g_item_db));
     uint16_t normal = bi.shop.items[0].price;
     building_interact_set_reputation(&bi, 50);
     assert(bi.shop.items[0].price == (uint16_t)((normal * 3U) / 4U));
@@ -585,16 +552,10 @@ static void test_reputation_shop_rules(void) {
     assert(!building_interact_buy(&bi, 0));
 
     /* Entering another shop must start a fresh pricing pass. */
-    CityGridState second_grid;
-    CityGrid second_buildings;
-    memset(&second_grid, 0, sizeof(second_grid));
-    memset(&second_buildings, 0, sizeof(second_buildings));
-    second_buildings.total_buildings = 1;
-    second_buildings.buildings[0].type = BUILDING_SHOP;
-    strcpy(second_buildings.buildings[0].name, "Second Shop");
-    second_grid.building_ids[0] = 1;
-    assert(building_interact_enter(&bi, &second_grid, &second_buildings,
-                                   0, 0, &gold, &g_item_db));
+    CityBuilding second_buildings = { 0 };
+    second_buildings.type = BUILDING_SHOP;
+    strcpy(second_buildings.name, "Second Shop");
+    assert(building_interact_enter(&bi, &second_buildings, 1, 0x1336, &gold, &g_item_db));
     uint16_t second_normal = bi.shop.items[0].price;
     building_interact_set_reputation(&bi, 50);
     assert(bi.shop.items[0].price == (uint16_t)((second_normal * 3U) / 4U));
@@ -615,53 +576,18 @@ static void test_building_interact_rejects_corrupt_choice_count(void) {
     building_interact_choose(&bi, DIALOGUE_MAX_CHOICES);
 }
 
-static void test_building_interact_empty_catalog(void) {
-    CityGrid bg;
-    memset(&bg, 0, sizeof(bg));
-    CityGridState grid;
-    memset(&grid, 0, sizeof(grid));
-    grid.building_ids[0] = 1;
-
+static void test_building_interact_rejects_bad_buildings(void) {
+    CityBuilding bg = { .type = 99 };
     BuildingInteraction bi;
     building_interact_init(&bi);
-    assert(!building_interact_enter(&bi, &grid, &bg, 0, 0, NULL, &g_item_db));
-    assert(!bi.active);
-}
-
-static void test_building_interact_rejects_empty_building_sentinel(void) {
-    CityGrid bg;
-    CityGridState grid;
-    BuildingInteraction bi;
-    memset(&bg, 0, sizeof(bg));
-    memset(&grid, 0, sizeof(grid));
-    building_interact_init(&bi);
-    bg.total_buildings = 1;
-    bg.buildings[0].type = BUILDING_SHOP;
-    grid.building_ids[0] = 0xFF;
-    int gold = 100;
-    assert(!building_interact_enter(&bi, &grid, &bg, 0, 0, &gold, &g_item_db));
-    assert(!bi.active);
-}
-
-static void test_building_interact_rejects_invalid_catalog_size(void) {
-    CityGrid bg;
-    CityGridState grid;
-    BuildingInteraction bi;
-    memset(&bg, 0, sizeof(bg));
-    memset(&grid, 0, sizeof(grid));
-    building_interact_init(&bi);
-    grid.building_ids[0] = 1;
-    bg.total_buildings = -1;
-    assert(!building_interact_enter(&bi, &grid, &bg, 0, 0, NULL, &g_item_db));
-    bg.total_buildings = CITYGEN_MAX_BUILDINGS + 1;
-    assert(!building_interact_enter(&bi, &grid, &bg, 0, 0, NULL, &g_item_db));
-
-    bg.buildings[0].type = 99;
-    bg.total_buildings = 1;
     int gold = 100;
     bi.active = true;
-    assert(!building_interact_enter(&bi, &grid, &bg, 0, 0, &gold, &g_item_db));
+    assert(!building_interact_enter(&bi, &bg, 0, 1, &gold, &g_item_db));
     assert(!bi.active);
+    bg.type = BUILDING_SHOP;
+    assert(!building_interact_enter(&bi, &bg, -1, 1, &gold, &g_item_db));
+    assert(!building_interact_enter(&bi, NULL, 0, 1, &gold, &g_item_db));
+    assert(!building_interact_enter(NULL, &bg, 0, 1, &gold, &g_item_db));
 }
 
 /* When the authentic description table is set, a mappable building category
@@ -716,6 +642,7 @@ int main(void) {
     test_dialogue_rejects_corrupt_choice_count();
     test_police_fine_refusal_rejects_wrapped_choice();
     test_shop_inventory();
+    test_industrial_hazard_requires_looking_around();
     test_lib_shop_buy();
     test_lib_shop_sell();
     test_bar_menu();
@@ -733,9 +660,7 @@ int main(void) {
     test_bar_drinks_are_consumed_not_stored();
     test_reputation_shop_rules();
     test_building_interact_rejects_corrupt_choice_count();
-    test_building_interact_empty_catalog();
-    test_building_interact_rejects_empty_building_sentinel();
-    test_building_interact_rejects_invalid_catalog_size();
+    test_building_interact_rejects_bad_buildings();
     printf("All dialogue/shop tests passed\n");
     return 0;
 }

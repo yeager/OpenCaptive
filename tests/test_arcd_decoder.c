@@ -39,6 +39,14 @@ static void test_rejects_unreasonable_output_size(void) {
     assert(arcd_decompressed_size(data, sizeof(data)) == 0);
 }
 
+/* One block with literal bytes only: its offset and length tables are empty. */
+static void test_block_without_matches(void) {
+    const uint8_t data[] = { 0x41, 0x72, 0x63, 0x44, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x04, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x48, 0x45, 0x4C, 0x4C, 0x4F, 0x00, 0x00 };
+    uint8_t out[5];
+    assert(arcd_decode(data, sizeof(data), out, sizeof(out)) == 5);
+    assert(!memcmp(out, "HELLO", 5));
+}
+
 static void test_game_data_if_available(void) {
     const char *paths[] = {
         "PGE.txt", "DTE.txt", "CTE.txt"
@@ -102,6 +110,7 @@ int main(void) {
     printf("PASS: decompressed_size\n");
     test_rejects_unreasonable_output_size();
     printf("PASS: unreasonable_output_size\n");
+    test_block_without_matches();
     test_game_data_if_available();
     printf("PASS: arcd unit tests (see game_data line above for data coverage)\n");
     return 0;

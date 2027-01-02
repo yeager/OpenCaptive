@@ -147,7 +147,7 @@ static void build_generic_dialogue(BuildingInteraction *bi, const char *building
             unsigned choice = dialogue_tree_add_choice(tree, npc, greeting);
             if (bi->building_index % 3 == 0) {
                 dialogue_tree_add_option(tree, choice, _("Look around"), hazard_node);
-                bi->industrial_hazard = true;
+                bi->hazard_node = (int)hazard_node;
             } else {
                 dialogue_tree_add_option(tree, choice, _("Look around"), explore);
             }
@@ -180,31 +180,13 @@ static void build_generic_dialogue(BuildingInteraction *bi, const char *building
 }
 
 bool building_interact_enter(BuildingInteraction *bi,
-                             const CityGridState *grid,
-                             const CityGrid *buildings,
-                             int cell_x, int cell_y,
+                             const CityBuilding *building, int index,
+                             uint16_t seed,
                              int *player_gold,
                              const ItemDatabase *item_db) {
     if (bi) bi->active = false;
-    if (!bi || !grid || !buildings || buildings->total_buildings <= 0 ||
-        buildings->total_buildings > CITYGEN_MAX_BUILDINGS ||
-        cell_x < 0 || cell_x >= CITYGRID_WIDTH ||
-        cell_y < 0 || cell_y >= CITYGRID_HEIGHT) return false;
-
-    int offset = cell_y * CITYGRID_WIDTH + cell_x;
-    if (offset < 0 || offset >= CITYGRID_CELLS) return false;
-
-    uint8_t raw_bid = grid->building_ids[offset];
-    if (raw_bid == 0 || raw_bid == 0xFF) return false;
-    uint8_t bid = raw_bid & 0x7F;
-    if (bid == 0) return false;
-
-    int bg_idx = (bid - 1) % buildings->total_buildings;
-    if (bg_idx < 0 || bg_idx >= buildings->total_buildings ||
-        bg_idx >= CITYGEN_MAX_BUILDINGS) return false;
-
-    const CityBuilding *bld = &buildings->buildings[bg_idx];
-    InteractionType interaction = type_from_building((BuildingType)bld->type);
+    if (!bi || !building || index < 0) return false;
+    InteractionType interaction = type_from_building((BuildingType)building->type);
     if (interaction == INTERACT_NONE) return false;
     bi->purchased_count = 0;
     bi->mission_complete = false;
@@ -215,13 +197,14 @@ bool building_interact_enter(BuildingInteraction *bi,
     bi->shop_menu_active = false;
     bi->special_investigated = false;
     bi->fine_node = -1;
+    bi->hazard_node = -1;
     bi->reputation_priced = false;
     bi->type = interaction;
-    bi->building_index = bg_idx;
+    bi->building_index = index;
     bi->player_gold = player_gold;
     bi->active = true;
 
-    lib_shop_init(&bi->shop, bld, (uint16_t)(offset ^ 0x1337));
+    lib_shop_init(&bi->shop, building, seed);
 
     switch (bi->type) {
         case INTERACT_SHOP:
@@ -239,7 +222,7 @@ bool building_interact_enter(BuildingInteraction *bi,
             bi->dialogue.current_node = bi->shop.dialogue.node_count - 1;
             break;
         default:
-            build_generic_dialogue(bi, bld->name);
+            build_generic_dialogue(bi, building->name);
             break;
     }
 
@@ -271,6 +254,12 @@ void building_interact_choose(BuildingInteraction *bi, unsigned choice) {
         node->choice_count > 0U && choice < node->choice_count &&
         choice == node->choice_count - 1U)
         bi->fine_refused = true;
+    /* Only a party that looks around is hurt, not one that leaves. */
+    if (bi->type == INTERACT_INDUSTRIAL && bi->hazard_node >= 0 && node &&
+        node->type == DIALOGUE_NODE_CHOICE &&
+        node->choice_count <= DIALOGUE_MAX_CHOICES && choice < node->choice_count &&
+        node->choices[choice].target_node == (unsigned)bi->hazard_node)
+        bi->industrial_hazard = true;
     bi->shop_menu_active = false;
     if (node && node->type == DIALOGUE_NODE_CHOICE &&
         node->choice_count <= DIALOGUE_MAX_CHOICES && choice < node->choice_count &&

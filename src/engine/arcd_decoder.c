@@ -55,7 +55,10 @@ static bool build_table(ArcD *s, uint8_t *tbl, uint16_t sc) {
     /* The table has room for 32 code-length entries.  sc comes directly from
        the compressed stream, so reject malformed counts before indexing
        syms[] below. */
-    if (sc == 0 || sc > 32) return false;
+    if (sc > 32) return false;
+    /* A block without matches stores no lengths or offsets for them. The
+       original decoder then leaves the previous table as it was. */
+    if (sc == 0) return true;
     memset(tbl, 0, 128);
     int n = sc - 1;
 
@@ -175,8 +178,12 @@ int arcd_decode(const uint8_t *src, size_t src_size,
     s.dst_pos = 0;
     s.dst_len = decomp_size;
     s.input_truncated = false;
+    memset(s.tables, 0, sizeof(s.tables));
 
-    s.d6 = ((uint32_t)read_src_byte(&s) << 8) | read_src_byte(&s);
+    /* Two separate statements: C leaves the order of two calls in a single
+       expression unspecified, and GCC evaluates the second one first. */
+    s.d6 = (uint32_t)read_src_byte(&s) << 8;
+    s.d6 |= read_src_byte(&s);
     s.d7 = 0;
 
     while (s.dst_pos < decomp_size) {
@@ -210,7 +217,8 @@ int arcd_decode(const uint8_t *src, size_t src_size,
 
         for (int bi = 0; bi < (int)bc; bi++) {
             int16_t off = huff_decode(&s, s.tables + 0);
-            if (off <= 0) return -1;
+            /* Offset 0 is valid: it repeats the previously written byte. */
+            if (off < 0) return -1;
             int64_t ref_value = (int64_t)s.dst_pos - off - 1;
             if (ref_value < 0 || (size_t)ref_value >= s.dst_pos) return -1;
             size_t ref = (size_t)ref_value;

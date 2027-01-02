@@ -1,81 +1,113 @@
 #ifndef LIBERATION_CITYGEN_GRID_H
 #define LIBERATION_CITYGEN_GRID_H
 
-#include <stdint.h>
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
 #define CITYGRID_WIDTH  64
 #define CITYGRID_HEIGHT 64
 #define CITYGRID_CELLS  (CITYGRID_WIDTH * CITYGRID_HEIGHT)
-#define CITYGRID_PLANES 3
 
-#define CITYGRID_META_SIZE 8
+#define CITYGRID_CITIES 9          /* each mission spans nine cities */
+#define CITYGRID_MAX_ADDRESSES 115
+#define CITYGRID_MAX_STREETS 51
+#define CITYGRID_MAX_PEOPLE 40
+#define CITYGRID_MAX_GATES 16
+#define CITYGRID_MAX_SAVED_PATROLS 16
 
-#define CITYGRID_CELL_EMPTY  0x0D
-#define CITYGRID_CELL_ROAD   0x0D
-#define CITYGRID_CELL_WALL   0x00
+/* What stands on a cell of the finished city. */
+typedef enum {
+    CITYGRID_PREMISES  = 0x01, /* shop, bar, bank, office...; detail 1 = door */
+    CITYGRID_HOUSE     = 0x02, /* detail 1 = front door, 2 = back door */
+    CITYGRID_BORDER    = 0x06, /* detail 0x20/0x21 = road out of the city */
+    CITYGRID_START     = 0x0A, /* where the taxi sets the droids down */
+    CITYGRID_PHONE     = 0x0B,
+    CITYGRID_LAMP      = 0x0D,
+    CITYGRID_POST_BOX  = 0x0E,
+    CITYGRID_OPEN      = 0x10,
+    CITYGRID_CORNER    = 0x11, /* pavement corner */
+    CITYGRID_ROAD      = 0x12,
+    CITYGRID_ARCH      = 0x13, /* premises built over a street */
+    CITYGRID_RAIL_A    = 0x16,
+    CITYGRID_RAIL_B    = 0x17,
+    CITYGRID_RAIL_C    = 0x18,
+    CITYGRID_BRIDGE    = 0x19, /* railing carried over a street */
+    CITYGRID_RAIL_AB   = 0x1A,
+    CITYGRID_RAIL_BC   = 0x1B,
+} CityGridKind;
 
-#define CITYGRID_DIR_N 0
-#define CITYGRID_DIR_E 1
-#define CITYGRID_DIR_S 2
-#define CITYGRID_DIR_W 3
-
-#define CITYGRID_MAX_BUILDINGS 256
-#define CITYGRID_CONN_TABLE_SIZE 51
+/* A building on the map. Addresses 1..premises are premises, the rest are
+ * houses; that number is also what owners[] holds for their cells. */
+typedef struct {
+    uint16_t pos;    /* street cell outside the door */
+    uint8_t  number; /* street number, bit 7 set when the plot uses it */
+    uint8_t  trade;  /* bits 0-3: 7 is a home; bit 4 back door, 5 visitor */
+} CityGridAddress;
 
 typedef struct {
-    int8_t  dx;
-    int8_t  dy;
-    int16_t offset;
-} CityGridDirection;
+    uint16_t pos;  /* cell, with the height in bits 12-13 */
+    uint8_t  type;
+    uint8_t  slot;
+    uint8_t  kind;
+    uint8_t  data;
+} CityGridPerson;
 
 typedef struct {
-    uint16_t grid_offset;
-    uint8_t  connection;
-    uint8_t  direction;
-} CityGridBuilding;
+    bool present;
+    uint8_t record; /* index in the plot list, bit 7 set for the second list */
+    uint16_t pos;
+} CityGridVisitor;
+
+typedef struct { uint16_t pos; uint8_t owner; } CityGridGate;
+
+/* One of PlotGen's building lists: 8 bytes per building, followed by 8 bytes
+ * per room. The generator writes the chosen address back into the records. */
+typedef struct {
+    uint8_t *records;
+    size_t bytes;
+    unsigned count;
+} CityGridPlotList;
 
 typedef struct {
-    uint8_t plane0[CITYGRID_CELLS];
-    uint8_t plane1[CITYGRID_CELLS];
-    uint8_t plane2[CITYGRID_CELLS];
-    /* Stable source building IDs retained when generation cells are finalized. */
-    uint8_t building_ids[CITYGRID_CELLS];
+    bool present;
+    uint16_t pos;
+    uint8_t type, state;
+} CityGridSavedPatrol;
 
-    uint8_t plane0_backup[CITYGRID_CELLS];
+typedef struct {
+    uint16_t mission;
+    uint16_t city;           /* 0-8 */
+    CityGridPlotList plot[2];
+    uint8_t police_heat, gang_heat;
+    uint8_t people_seed;
+    int start;               /* cell to start in, 0 to choose one, -1 for none */
+    bool revisit;            /* same city as last time: use saved patrols */
+    CityGridSavedPatrol saved[CITYGRID_MAX_SAVED_PATROLS];
+} CityGridInput;
 
-    uint8_t meta[CITYGRID_META_SIZE * CITYGRID_META_SIZE * 2];
+typedef struct {
+    uint8_t cells[CITYGRID_CELLS];   /* CityGridKind */
+    uint8_t details[CITYGRID_CELLS]; /* direction in bits 0-1, detail above */
+    uint8_t owners[CITYGRID_CELLS];  /* street number or address number */
 
-    CityGridBuilding buildings[CITYGRID_MAX_BUILDINGS];
-    uint8_t conn_table[CITYGRID_CONN_TABLE_SIZE];
+    uint16_t mission, city;
+    int16_t start;
+    uint8_t main_streets, side_streets;
+    uint8_t premises, houses;
+    CityGridAddress addresses[CITYGRID_MAX_ADDRESSES];
+    uint8_t street_names[CITYGRID_MAX_STREETS];
 
-    uint16_t prng_state;
-    uint16_t seed_hi;
-    uint16_t seed_lo;
-    uint16_t seed_combined;
-
-    uint16_t difficulty;
-    uint16_t road_mask;
-    uint16_t road_count;
-    uint8_t  building_counter_a;
-    uint8_t  building_counter_b;
-    uint8_t  road_id;
-    int16_t  retry_limit;
-    int16_t  entry_point;
-
-    uint8_t  feature_cell_type;
-    uint8_t  feature_count;
-    uint32_t feature_mode; /* low flags + high word for the selected cell offset */
-    uint8_t  feature_building_id;
+    unsigned person_count;
+    CityGridPerson people[CITYGRID_MAX_PEOPLE];
+    CityGridVisitor visitors[2];
+    unsigned gate_count;
+    CityGridGate gates[CITYGRID_MAX_GATES];
 } CityGridState;
 
-uint16_t citygrid_prng(CityGridState *s);
+extern const int8_t citygrid_neighbours[CITYGRID_CITIES][4];
 
-void citygrid_init(CityGridState *s, uint16_t seed_hi, uint16_t seed_lo,
-                   uint16_t difficulty);
-void citygrid_generate(CityGridState *s);
-
-#include "liberation_citygen.h"
-void citygrid_map_buildings(CityGridState *s, const CityGrid *buildings);
+void citygrid_input_init(CityGridInput *in, uint16_t mission, uint16_t city);
+bool citygrid_generate(CityGridState *out, const CityGridInput *in);
 
 #endif

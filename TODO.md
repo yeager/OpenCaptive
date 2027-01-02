@@ -1,5 +1,13 @@
 # OpenCaptive — TODO
 
+## Captive with the original programs
+
+- [ ] Play a whole mission by hand: destroy bases, leave them, board the space
+      station and free Trill.
+- [ ] Use the Amiga and Atari ST files the same way (only the DOS files work).
+
+The sections about native Captive below concern OpenCaptive's own version.
+
 ## Native save dialog
 
 - [x] Mark a selected invalid save with a red warning and explain that it
@@ -1728,6 +1736,12 @@
 - [x] Implement fade in/out transitions between game states
 
 ## Liberation parity — missing features
+
+- [x] Liberation city and mission loop: CityGen is ported and checked against
+      the original, PlotGen runs from the player's files, and an automatic
+      player completes missions 1-255 on both difficulties.
+- [ ] Draw Liberation building interiors. Visits are menus today; the
+      original BuildingGen is loaded but not run.
 
 ### Original font rendering (replaces invented glyph tables)
 - [x] Add verified SHA-256 entries for `0Liberation.FNT` / `1Liberation.FNT`

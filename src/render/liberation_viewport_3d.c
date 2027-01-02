@@ -134,15 +134,23 @@ static void fill_triangle(Lib3dState *state, int x0, int y0, float z0,
             : (double)x0 + ((double)x1 - x0) * beta;
         int xa, xb;
         if (!clip_horizontal_span(xa_d, xb_d, &xa, &xb)) continue;
-        float za = z0 + (float)((z2 - z0) * alpha);
-        float zb = second_half ? z1 + (float)((z2 - z1) * beta) :
-                                z0 + (float)((z1 - z0) * beta);
+        /* Depth is not linear across the screen, but its reciprocal is. */
+        double ia = 1.0 / z0 + (1.0 / z2 - 1.0 / z0) * alpha;
+        double ib = second_half ? 1.0 / z1 + (1.0 / z2 - 1.0 / z1) * beta :
+                                  1.0 / z0 + (1.0 / z1 - 1.0 / z0) * beta;
 
-        if (xa > xb) { int t = xa; xa = xb; xb = t; float f = za; za = zb; zb = f; }
+        /* Step from the unclipped span ends so that a wall reaching outside
+         * the viewport keeps its true depth inside it. */
+        double span = xb_d - xa_d;
+        double inv_step = span != 0.0 ? (ib - ia) / span : 0.0;
+        if (xa > xb) { int t = xa; xa = xb; xb = t; }
+        double inv_lo = ia < ib ? ia : ib, inv_hi = ia < ib ? ib : ia;
 
         for (int x = xa; x <= xb; x++) {
-            float t = (xb != xa) ? (float)(x - xa) / (xb - xa) : 0;
-            float z = za + (zb - za) * t;
+            double inv = ia + ((double)x - xa_d) * inv_step;
+            if (inv < inv_lo) inv = inv_lo;
+            if (inv > inv_hi) inv = inv_hi;
+            float z = (float)(1.0 / inv);
             int idx = y * LIB3D_VP_WIDTH + x;
             if (z < state->zbuffer[idx]) {
                 state->zbuffer[idx] = z;
@@ -167,6 +175,47 @@ static void fill_polygon(Lib3dState *state, const Lib3dVisPoly *poly,
             state->projected[i2].sx, state->projected[i2].sy, state->projected[i2].z,
             color);
     }
+}
+
+/* Clip a polygon that crosses the near plane and project the visible part.
+ * Dropping the whole polygon instead made every wall beside the camera
+ * disappear. Returns the number of vertices appended, or zero. */
+static int project_near_clipped(Lib3dState *state, const X3gObject *obj,
+                                const X3gPolygon *poly,
+                                float obj_x, float obj_y, float obj_z,
+                                float *avg_z) {
+    const float near_z = (float)LIB3D_NEAR_CLIP;
+    Lib3dVec3 in[8], out[9];
+    int count = poly->vertex_count, kept = 0;
+    for (int v = 0; v < count; v++) {
+        transform_vertex(state, &obj->vertices[poly->vertex_indices[v]],
+                         obj_x, obj_y, obj_z, &in[v]);
+        if (!isfinite(in[v].x) || !isfinite(in[v].y) || !isfinite(in[v].z))
+            return 0;
+    }
+    for (int v = 0; v < count; v++) {
+        const Lib3dVec3 *a = &in[v], *b = &in[(v + 1) % count];
+        bool a_in = a->z >= near_z, b_in = b->z >= near_z;
+        if (a_in && kept < 9) out[kept++] = *a;
+        if (a_in != b_in && kept < 9) {
+            float t = (near_z - a->z) / (b->z - a->z);
+            out[kept].x = a->x + (b->x - a->x) * t;
+            out[kept].y = a->y + (b->y - a->y) * t;
+            out[kept++].z = near_z;
+        }
+    }
+    /* Visible polygons hold eight vertices, so an octagon that gains one
+     * while being clipped cannot be represented. */
+    if (kept < 3 || kept > 8 ||
+        state->proj_count + (unsigned)kept > LIB3D_MAX_PROJECTED) return 0;
+    *avg_z = 0.0f;
+    for (int v = 0; v < kept; v++) {
+        if (!project(state, &out[v], &state->projected[state->proj_count + (unsigned)v]))
+            return 0;
+        *avg_z += out[v].z;
+    }
+    state->proj_count += (unsigned)kept;
+    return kept;
 }
 
 void lib3d_render_object(Lib3dState *state, const X3gObject *obj,
@@ -196,6 +245,7 @@ void lib3d_render_object(Lib3dState *state, const X3gObject *obj,
 
         bool all_behind = true;
         bool invalid_vertex = false;
+        bool clipped = false;
         float avg_z = 0;
         for (int v = 0; v < poly->vertex_count; v++) {
             unsigned object_vertex = poly->vertex_indices[v];
@@ -204,9 +254,12 @@ void lib3d_render_object(Lib3dState *state, const X3gObject *obj,
                 continue;
             }
             unsigned vi = base_idx + object_vertex;
-            if (vi >= state->proj_count ||
-                !isfinite(state->projected[vi].z)) {
+            if (vi >= state->proj_count) {
                 invalid_vertex = true;
+                continue;
+            }
+            if (!isfinite(state->projected[vi].z)) {
+                clipped = true;
                 continue;
             }
             if (state->projected[vi].z >= LIB3D_NEAR_CLIP)
@@ -214,12 +267,21 @@ void lib3d_render_object(Lib3dState *state, const X3gObject *obj,
             avg_z += state->projected[vi].z;
         }
         if (all_behind || invalid_vertex || !isfinite(avg_z)) continue;
-        avg_z /= poly->vertex_count;
+        unsigned first_clipped = state->proj_count;
+        int vertex_count = poly->vertex_count;
+        if (clipped) {
+            vertex_count = project_near_clipped(state, obj, poly,
+                                                obj_x, obj_y, obj_z, &avg_z);
+            if (vertex_count == 0) continue;
+        }
+        avg_z /= (float)vertex_count;
 
         Lib3dVisPoly *vp = &state->visible[state->vis_count++];
-        vp->vertex_count = poly->vertex_count;
-        for (int v = 0; v < poly->vertex_count; v++)
-            vp->vertex_indices[v] = (uint16_t)(base_idx + poly->vertex_indices[v]);
+        vp->vertex_count = (uint8_t)vertex_count;
+        for (int v = 0; v < vertex_count; v++)
+            vp->vertex_indices[v] = (uint16_t)(clipped
+                ? first_clipped + (unsigned)v
+                : base_idx + poly->vertex_indices[v]);
         vp->color = poly->color;
         vp->flags = poly->flags;
         vp->normal_x = poly->normal_x;

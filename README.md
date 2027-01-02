@@ -4,19 +4,28 @@
 
 A modern C/SDL3 reimplementation of **Captive** (1990) and **Liberation: Captive 2** (1993) by Antony Crowther, published by Mindscape.
 
-OpenCaptive is under active development. Captive's native Mission 0001 path
-supports holomap navigation, orbit, landing, first-base entry, movement and
-save/Continue without DOSBox. The first-base iris and droid chip controls are
-available. Other generated bases can be entered, but some routes still require
-pause recovery and natural return remains unverified. Full original computer behavior,
-full campaign parity and original CAPPO save compatibility remain unfinished.
+With the DOS files, **Captive** plays with its original programs. OpenCaptive
+contains a small PC (processor, VGA, AdLib, Sound Blaster, mouse, keyboard) that
+runs your own copies of `FILEPLAY.EXE`, `CAPPO.EXE` and `GM.EXE`, so the intro,
+space flight, bases, droids, shops, music and missions are the original ones. No
+DOSBox is needed. Save games go to OpenCaptive's save folder as `CAPTIVE0.SAV`
+to `CAPTIVE9.SAV`; your game files are never changed. Use the mouse as in 1990.
+W/S/A/D walk and Q/E turn, F11 is full screen, and F10 returns to the menu. A
+complete play-through of a mission has not been done yet.
+
+OpenCaptive's own rewrite of Captive is still in the menu as an unfinished
+version, and with `--captive-remake`. Its Mission 0001 path supports holomap
+navigation, orbit, landing, first-base entry, movement and save/Continue. Some
+routes still require pause recovery and natural return remains unverified. The
+text about the native game below is about this version.
 
 Native music uses locally supplied MIDI tracks through the shared OPL player.
 Audio is paced by device consumption. Full-mix listening verification remains
 open. Original game media must be supplied locally and is excluded from releases.
 
-Liberation has verified CD32 data, presentation, format and city-system
-components. Its full campaign and original gameplay parity remain in progress.
+**Liberation** can be played from the first mission to the last with the Amiga
+files. Building interiors are menus, not rooms to walk in. The CD32 version has
+not been played through.
 
 The native holomap checks the discovered-marker mask and saves it with the
 game. F5 and F9 save and load from the holomap as well as the dungeon.
@@ -378,16 +387,12 @@ For the repeatable Captive DOSBox-X startup and troubleshooting procedure, see
 ./build/opencaptive --data ~/.opencaptive
 ```
 
-To play the original Captive runtime in DOSBox-X instead of the native
-reimplementation, pass the local directory containing `CAPTIVE.BAT`:
+To play the original Captive in DOSBox-X instead of the built-in PC, pass the local directory containing `CAPTIVE.BAT`:
 
 ```bash
 ./build/opencaptive --captive-emulator \
   --data-dir ~/.opencaptive/captivedebug/captive
 ```
-
-The same **Play Original in DOSBox-X** action is available at the bottom of
-the start menu and uses the configured data directory.
 
 After the original landing action has produced a valid dungeon map, press
 **F11** to continue that captured map in native play. The emulator stops, and
@@ -699,7 +704,7 @@ src/
               x3g, Img, FNT), VFS, SHA-256, i18n, ISO9660, ADF
   custom/     Optional features (replay, cross-save)
 include/      Public headers
-tests/        62 test source files (62 CTest targets)
+tests/        test sources, one CTest target each
 docs/         Format documentation, disassembly notes
 po/           Translation files (19 languages)
 data/         Bundled fonts (DejaVu Sans Mono Bold)

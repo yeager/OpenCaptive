@@ -4,13 +4,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
-#include "liberation_citygen_grid.h"
-#include "liberation_citygen.h"
 #include "liberation_city_nav.h"
 
 #define LIB_SAVE_MAGIC "LSAV"
-#define LIB_SAVE_VERSION 9
-#define LIB_SAVE_PREVIOUS_VERSION 8
+#define LIB_SAVE_VERSION 10
+#define LIB_SAVE_PREVIOUS_VERSION 9
+#define LIB_SAVE_PROGRESS_VERSION 10
 #define LIB_SAVE_CRIME_VERSION 9
 #define LIB_SAVE_REPUTATION_VERSION 5
 #define LIB_SAVE_BODY_PART_VERSION 6
@@ -23,6 +22,7 @@
 #define LIB_SAVE_MAX_DROIDS 4
 #define LIB_SAVE_MAX_MISSIONS 256
 #define LIB_SAVE_MAX_SHARED_ITEMS 40
+#define LIB_SAVE_MAX_PROGRESS 256
 
 typedef struct {
     char name[16];
@@ -65,6 +65,10 @@ typedef struct {
     int16_t  reputation;
     uint8_t  crime_level;
     uint8_t  wanted;
+    /* What the droids have learnt in this mission, from
+     * lib_session_get_progress. Empty in older saves. */
+    uint16_t progress_size;
+    uint8_t  progress[LIB_SAVE_MAX_PROGRESS];
 } LibSaveData;
 
 bool lib_save_write(const LibSaveData *data, const char *path);

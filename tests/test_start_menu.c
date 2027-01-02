@@ -111,14 +111,14 @@ int main(void) {
         menu_logo_h = 6 + (int)(menu.logo_img_h * scale);
     }
     assert(start_menu_handle_click(&menu, 480.0f, (float)(menu_logo_h + 456)) ==
-           MENU_RESULT_START_CAPTIVE_EMULATOR);
+           MENU_RESULT_START_CAPTIVE_REMAKE);
     menu.selected_item = 6;
     SDL_Event event = key_event(SDLK_DOWN);
     assert(start_menu_handle_event(&menu, &event) == MENU_RESULT_NONE);
     assert(menu.selected_item == 8);
     event = key_event(SDLK_RETURN);
     assert(start_menu_handle_event(&menu, &event) ==
-           MENU_RESULT_START_CAPTIVE_EMULATOR);
+           MENU_RESULT_START_CAPTIVE_REMAKE);
     menu.show_setup_popup = true;
     menu.show_setup_popup = false;
     menu.show_version_popup = true;

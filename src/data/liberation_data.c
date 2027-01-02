@@ -1,4 +1,5 @@
 #include "liberation_data.h"
+#include "arcd_decoder.h"
 #include "rnc_decoder.h"
 #include "sha256.h"
 #include <limits.h>
@@ -18,6 +19,9 @@ static const char intro_presentation_sha256[] =
     "e7e35f1b491fafd95da260abcb1c1c402140601840c5f98ae7282069fd30b269";
 static const char city_presentation_sha256[] =
     "b94a450c12428af9a22b8bb8c31fca74cdc2b2bd3be3dc9c7a1eadd7e6576101";
+/* BuildingGen 1.x, the same file on every Amiga floppy set seen so far. */
+static const char building_generator_sha256[] =
+    "fadf3d0089ce9a2d515253eb7fbda77699eca99f024571a747659e1fe1427964";
 /* CD32 resource content hashes. */
 static const char *const resource_sha256[LIBERATION_RESOURCE_COUNT] = {
     [LIBERATION_RESOURCE_GAME_BINARY] =
@@ -39,6 +43,7 @@ static const char *const resource_sha256[LIBERATION_RESOURCE_COUNT] = {
         "c9a86d8912e1b99198589eb7f96cda948dee36659c6fae819fd2a9c8c3970a20",
     [LIBERATION_RESOURCE_FONT_1] =
         "8856f947e6cc680c58afa81c065fe408e9fc552d90ded2c627b4b243f9915b12",
+    [LIBERATION_RESOURCE_BUILDING_GENERATOR] = building_generator_sha256,
 };
 
 /* Amiga OCS/AGA floppy resource hashes.  CityGen and PlotGen are byte-
@@ -59,7 +64,24 @@ static const char *const amiga_resource_sha256[LIBERATION_RESOURCE_COUNT] = {
         "4dbdbd20f26b6f4c8cfd637f5b917d71876e1130ef0282ead4c1a0dde41ecced",
     [LIBERATION_RESOURCE_MISSION_MENU] =
         "9664753e362deccbcd1f4a55e4c63ae4a6763de620306373a275fb7052b4e11b",
+    [LIBERATION_RESOURCE_FONT_0] =
+        "bc0797e794234a64521c49c340772b0710ac43f103811451d6dbcb87e0247671",
+    [LIBERATION_RESOURCE_FONT_1] =
+        "809efe6551f1e50f42f3865b4d05295b6633188d7929280f5d8319ac3889f51e",
+    [LIBERATION_RESOURCE_BUILDING_GENERATOR] = building_generator_sha256,
 };
+
+/* The game was pressed more than once; the other floppy files are the same. */
+static const char amiga_game_binary_alternative_sha256[] =
+    "74ce3642156039ad9fe390894f4d7d76daa83bbeab95609cc71a422fc3568e75";
+
+static uint8_t *read_amiga_resource(const DataVFS *vfs, int resource, size_t *size) {
+    if (!amiga_resource_sha256[resource]) return NULL;
+    uint8_t *file = vfs_find_sha256(vfs, amiga_resource_sha256[resource], size);
+    if (!file && resource == LIBERATION_RESOURCE_GAME_BINARY)
+        file = vfs_find_sha256(vfs, amiga_game_binary_alternative_sha256, size);
+    return file;
+}
 
 /* Red Book audio tracks 2-11 of the CD32 disc (Europe, Rev 3), in disc order.
  * Verified against the original disc image; track 1 is the data track above. */
@@ -139,7 +161,7 @@ static void load_optional_presentation_frames(LiberationData *data) {
 }
 
 /* Decode the authentic UI font once at open.  FONT_0 is an optional resource,
- * so a source without a recovered font hash (the Amiga floppies) simply leaves
+ * so a source whose font is not recognised simply leaves
  * ui_font_loaded false and callers keep their fallback. */
 static void load_optional_ui_font(LiberationData *data) {
     data->ui_font_loaded = false;
@@ -151,15 +173,29 @@ static void load_optional_ui_font(LiberationData *data) {
     free(font);
 }
 
-/* Parse the authentic building/location description table (DTE).  The resource
- * is stored as raw text, so it is parsed directly.  lib_text_table_parse keeps
+/* The text files are plain on the CD32 disc and packed on the Amiga disks. */
+static uint8_t *read_text(LiberationData *data, LiberationResource resource, size_t *size) {
+    uint8_t *raw = liberation_data_read(data, resource, size);
+    size_t plain_size = raw ? arcd_decompressed_size(raw, *size) : 0;
+    if (!plain_size) return raw;
+    uint8_t *plain = malloc(plain_size);
+    bool ok = plain && arcd_decode(raw, *size, plain, plain_size) == (int)plain_size;
+    free(raw);
+    if (!ok) {
+        free(plain);
+        return NULL;
+    }
+    *size = plain_size;
+    return plain;
+}
+
+/* Parse the authentic building/location description table (DTE).  lib_text_table_parse keeps
  * pointers into the buffer, so the decoded data is retained for the table's
  * lifetime and freed in liberation_data_close. */
 static void load_descriptions(LiberationData *data) {
     data->descriptions_loaded = false;
     size_t size = 0;
-    uint8_t *text = liberation_data_read(data, LIBERATION_RESOURCE_DIALOGUE_TEXT,
-                                         &size);
+    uint8_t *text = read_text(data, LIBERATION_RESOURCE_DIALOGUE_TEXT, &size);
     if (!text) return;
     if (lib_text_table_parse(&data->descriptions, text, size)) {
         data->descriptions_data = text;
@@ -175,8 +211,7 @@ static void load_descriptions(LiberationData *data) {
 static void load_city_text(LiberationData *data) {
     data->city_text_loaded = false;
     size_t size = 0;
-    uint8_t *text = liberation_data_read(data, LIBERATION_RESOURCE_CITY_TEXT,
-                                         &size);
+    uint8_t *text = read_text(data, LIBERATION_RESOURCE_CITY_TEXT, &size);
     if (!text) return;
     if (cte_table_parse(&data->city_text, text, size)) {
         data->city_text_data = text;
@@ -205,7 +240,7 @@ static bool liberation_cd32_available(const DataVFS *vfs) {
 
 static bool liberation_amiga_available(const DataVFS *vfs) {
     for (int i = 0; i < LIBERATION_RESOURCE_REQUIRED_COUNT; ++i) {
-        uint8_t *file = vfs_find_sha256(vfs, amiga_resource_sha256[i], NULL);
+        uint8_t *file = read_amiga_resource(vfs, i, NULL);
         if (!file) return false;
         free(file);
     }
@@ -268,7 +303,7 @@ bool liberation_data_open_source(LiberationData *data, const DataVFS *vfs,
     }
     int found = 0;
     for (int i = 0; i < LIBERATION_RESOURCE_REQUIRED_COUNT; i++) {
-        uint8_t *file = vfs_find_sha256(vfs, amiga_resource_sha256[i], NULL);
+        uint8_t *file = read_amiga_resource(vfs, i, NULL);
         if (file) { found++; free(file); }
     }
 
@@ -295,7 +330,7 @@ uint8_t *liberation_data_read(const LiberationData *data,
     if (!data || !data->verified || resource < 0 ||
         resource >= LIBERATION_RESOURCE_COUNT) return NULL;
     if (data->source == LIBERATION_SOURCE_AMIGA_ADF && data->vfs)
-        return vfs_find_sha256(data->vfs, amiga_resource_sha256[resource], out_size);
+        return read_amiga_resource(data->vfs, resource, out_size);
     return iso_read_file_sha256(&data->iso, resource_sha256[resource], out_size);
 }
 
