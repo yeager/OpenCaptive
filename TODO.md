@@ -1,5 +1,13 @@
 # OpenCaptive — TODO
 
+## Captive with the original programs
+
+- [ ] Play a whole mission by hand: destroy bases, leave them, board the space
+      station and free Trill.
+- [ ] Use the Amiga and Atari ST files the same way (only the DOS files work).
+
+The sections about native Captive below concern OpenCaptive's own version.
+
 ## Native save dialog
 
 - [x] Mark a selected invalid save with a red warning and explain that it

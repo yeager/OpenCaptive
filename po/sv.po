@@ -1156,3 +1156,6 @@ msgstr "Klicka här för att ansluta ett droidchip"
 
 msgid "Navigation data updated."
 msgstr "Navigeringsdata har uppdaterats."
+
+msgid "CAPTIVE: OPENCAPTIVE'S OWN VERSION (UNFINISHED)"
+msgstr "CAPTIVE: OPENCAPTIVES EGEN VERSION (OFÄRDIG)"

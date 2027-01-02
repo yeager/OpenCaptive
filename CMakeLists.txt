@@ -170,6 +170,9 @@ set(OPENCAPTIVE_SOURCES
     src/game/liberation_building_interact.c
     src/game/liberation_mission.c
     src/game/liberation_session.c
+    src/game/captive_original.c
+    src/engine/captive_pc.c
+    src/engine/x86_cpu.c
     src/engine/liberation_modules.c
     src/engine/m68k_cpu.c
     src/game/liberation_descriptions.c
@@ -551,6 +554,16 @@ add_executable(test_m68k_cpu tests/test_m68k_cpu.c src/engine/m68k_cpu.c
     src/engine/liberation_modules.c)
 target_include_directories(test_m68k_cpu PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME m68k_cpu COMMAND test_m68k_cpu)
+
+add_executable(test_x86_cpu tests/test_x86_cpu.c src/engine/x86_cpu.c)
+target_include_directories(test_x86_cpu PRIVATE ${CMAKE_SOURCE_DIR}/include)
+add_test(NAME x86_cpu COMMAND test_x86_cpu)
+
+add_executable(test_captive_pc tests/test_captive_pc.c src/engine/captive_pc.c
+    src/engine/x86_cpu.c src/audio/opl2_emu.c)
+target_include_directories(test_captive_pc PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_captive_pc PRIVATE ${MATH_LIBRARY})
+add_test(NAME captive_pc COMMAND test_captive_pc)
 
 add_executable(test_liberation_save tests/test_liberation_save.c
     src/game/liberation_save.c src/game/liberation_city_nav.c

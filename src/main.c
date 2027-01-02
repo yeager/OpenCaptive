@@ -70,6 +70,7 @@
 #include "captive_dungeon_bridge.h"
 #include "captive_password_dialog.h"
 #include "captive_emulator.h"
+#include "captive_original.h"
 #include "viewport.h"
 #include "frame_compare.h"
 #include "custom_features.h"
@@ -1309,85 +1310,6 @@ static void captive_accept_live_frame(GameState *gs,
         printf("CAPPO landed state authenticated from DOSBox-X VGA\n");
     }
 }
-
-#if defined(_WIN32) || defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE)
-static bool captive_start_live_session(const char *data_path, GameState *gs) {
-    (void)data_path;
-    (void)gs;
-    return false;
-}
-#else
-static bool captive_start_live_session(const char *data_path, GameState *gs) {
-    if (!data_path || !gs || captive_live_session_active) return false;
-
-    OpenCaptiveConfig saved_config = gs->config;
-    memset(&captive_live_session, 0, sizeof(captive_live_session));
-    captive_live_session.process_id = -1;
-    captive_live_session.command_fd = -1;
-    if (!captive_emulator_session_start(data_path, &captive_live_session))
-        return false;
-    captive_live_session_active = true;
-
-    /* The expect harness runs CAPTIVE.BAT and advances CAPPO to its genuine
-     * mission map before it publishes the first full DOS memory image. Give
-     * it up to 60 seconds; a failed/closed emulator is cleaned up below. */
-    uint32_t started = SDL_GetTicks();
-    while (!captive_emulator_session_dump_ready(&captive_live_session) &&
-           SDL_GetTicks() - started < 60000U) {
-        int status = 0;
-        pid_t child = waitpid((pid_t)captive_live_session.process_id,
-                              &status, WNOHANG);
-        if (child == (pid_t)captive_live_session.process_id) {
-            captive_live_session.process_id = -1;
-            break;
-        }
-        SDL_Delay(50);
-    }
-    uint8_t *memory = captive_emulator_session_dump_ready(
-                          &captive_live_session)
-                          ? load_captive_dos_dump(captive_live_session.dump_path)
-                          : NULL;
-    if (!memory) {
-        captive_emulator_session_stop(&captive_live_session);
-        captive_live_session_active = false;
-        return false;
-    }
-
-    free(captive_dos_memory);
-    captive_dos_memory = memory;
-    captive_dos_memory_active = true;
-    captive_dos_runtime_reported = false;
-    captive_dos_ds_segment = CAPTIVE_DOS_DGROUP_SEGMENT;
-    uint16_t runtime_ds = 0;
-    if (captive_find_navigation_runtime_segment(
-            memory, DOS_VGA_MEMORY_SIZE, &runtime_ds)) {
-        captive_dos_ds_segment = runtime_ds;
-        printf("Resolved live CAPPO navigation segment from authenticated point and callback tables: DS:%04X\n",
-               runtime_ds);
-    } else {
-        printf("Could not uniquely resolve live CAPPO navigation segment; phase and dungeon import checks remain disabled\n");
-    }
-    struct stat dump_stat;
-    captive_dos_dump_mtime_ns =
-        stat(captive_live_session.dump_path, &dump_stat) == 0
-            ? captive_dos_dump_stamp(&dump_stat) : 0;
-    /* Do not leave native music buffered while the DOS session owns audio. */
-    music_stop(&music_sys);
-    if (sound_sys.stream) SDL_ClearAudioStream(sound_sys.stream);
-    captive_landed_reference_active = false;
-    captive_orbit_arrived = false;
-    captive_flight_path_set = false;
-    captive_landing_requested = false;
-    captive_init_native_state(gs);
-    gs->config = saved_config;
-    gs->mode = STATE_HOLAMAP;
-    captive_holamap_reset(gs);
-    captive_accept_live_frame(gs, memory);
-    printf("Started authentic Captive session in embedded DOSBox-X bridge\n");
-    return true;
-}
-#endif
-
 
 static bool captive_isolated_landing;
 static bool captive_isolated_orbit_available;
@@ -21558,6 +21480,31 @@ static void captive_render_flight_view(uint32_t *pixels) {
     captive_draw_native_cancel_button(pixels);
 }
 
+/* Play Captive with the original DOS programs. False when the window was
+ * closed and OpenCaptive should end. */
+static bool play_captive_original(OpenCaptiveRenderer *renderer, const OpenCaptiveConfig *config,
+                                  const DataVFS *vfs, const StartMenu *menu, bool intro,
+                                  const char *capture_path, double capture_seconds) {
+    CaptiveOriginalOptions options = {
+        .save_directory = app_save_directory,
+        .intro = intro,
+        .music = menu->music_enabled,
+        .effects = menu->sfx_enabled,
+        .volume = menu->master_volume,
+        .capture_path = capture_path,
+        .capture_seconds = capture_seconds,
+    };
+    music_stop(&music_sys);
+    CaptiveOriginalResult result = captive_original_run(renderer, config, vfs, &options);
+    if (result == CAPTIVE_ORIGINAL_FAILED) {
+        fprintf(stderr, "Captive stopped: %s\n", captive_original_error());
+        if (!capture_path)
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, _("Captive stopped"),
+                                     captive_original_error(), renderer->window);
+    }
+    return result != CAPTIVE_ORIGINAL_QUIT;
+}
+
 int main(int argc, char *argv[]) {
     static char default_data_path[512];
     get_default_data_path(default_data_path, sizeof(default_data_path));
@@ -21591,6 +21538,9 @@ int main(int argc, char *argv[]) {
     bool show_liberation_mission_menu_requested = false;
     bool captive_emulator_requested = false;
     bool captive_dungeon_requested = false;
+    bool captive_original_requested = false, captive_remake_requested = false;
+    bool captive_game_named = false;
+    double capture_seconds = 10;
     bool captive_native_route_check_requested = false;
     bool captive_route_planner_check_requested = false;
     bool captive_flight_sweep_requested = false;
@@ -21643,6 +21593,9 @@ int main(int argc, char *argv[]) {
                 "  --contrast <n>        Contrast 0-100 (default 50)\n"
                 "  --game <name>         Start game directly: captive, liberation\n"
                 "  --captive-dungeon    Enter a native Captive dungeon generated by the GM.EXE port\n"
+                "  --captive-original   Play Captive with the original DOS programs (the default with DOS data)\n"
+                "  --captive-remake     Play OpenCaptive's own, unfinished version of Captive\n"
+                "  --capture-seconds N  Play time before --capture-frame with --captive-original\n"
                 "  --captive-emulator   Launch the original Captive in DOSBox-X (use --data <CAPTIVE.BAT dir>)\n"
                 "  --captive-authentic  Alias for --captive-emulator\n"
                 "  --lang <code>         Language: en, sv, de, fr, es, it, etc.\n"
@@ -21688,7 +21641,7 @@ int main(int argc, char *argv[]) {
                 "                         Compare one native frame rectangle exactly\n\n"
                 "  --compare-frames-regions <expected> <actual> <ex> <ey> <ax> <ay> <w> <h>\n"
                 "                         Compare same-sized regions at independent offsets\n\n"
-                "  --skip-intro          Skip Liberation's original intro (automation only)\n\n"
+                "  --skip-intro          Start without the original intro\n\n"
                 "  --show-liberation-mission-menu\n"
                 "                         Show the verified original Liberation menu (automation only)\n\n"
                 "Game data:\n"
@@ -21852,11 +21805,26 @@ int main(int argc, char *argv[]) {
             if (strcmp(game, "captive") == 0) {
                 requested_game = GAME_CAPTIVE;
                 start_directly = true;
+                captive_game_named = true;
             } else if (strcmp(game, "liberation") == 0) {
                 requested_game = GAME_LIBERATION;
                 start_directly = true;
             } else {
                 fprintf(stderr, "Unknown game: %s (expected captive or liberation)\n", game);
+                return 2;
+            }
+        } else if (strcmp(argv[i], "--captive-original") == 0) {
+            requested_game = GAME_CAPTIVE;
+            start_directly = true;
+            captive_original_requested = true;
+        } else if (strcmp(argv[i], "--captive-remake") == 0) {
+            requested_game = GAME_CAPTIVE;
+            start_directly = true;
+            captive_remake_requested = true;
+        } else if (strcmp(argv[i], "--capture-seconds") == 0 && i + 1 < argc) {
+            capture_seconds = atof(argv[++i]);
+            if (!(capture_seconds >= 0 && capture_seconds <= 3600)) {
+                fprintf(stderr, "Invalid capture time (expected 0-3600 seconds)\n");
                 return 2;
             }
         } else if (strcmp(argv[i], "--captive-dungeon") == 0) {
@@ -22183,7 +22151,20 @@ int main(int argc, char *argv[]) {
     /* Keep command-line launches deterministic and useful for scripts and
      * desktop shortcuts.  The original HUD and intro are decoded from media;
      * do not seed the former generated dungeon beneath them. */
-    if (start_directly && requested_game == GAME_CAPTIVE) {
+    bool play_original = start_directly && requested_game == GAME_CAPTIVE &&
+        (captive_original_requested ||
+         (captive_game_named && !captive_remake_requested && !captive_dungeon_requested &&
+          !captive_flight_sweep_requested && !captive_native_route_check_requested &&
+          !captive_native_flow_check_requested && !captive_continue_check_requested &&
+          !captive_runtime_map_import_requested && !capture_frame_path &&
+          !custom.replay_record && !custom.replay_playback && !getenv("CAPTIVE_MOVES"))) &&
+        captive_original_available(&vfs);
+    if (captive_original_requested && !play_original) {
+        fprintf(stderr, "No DOS version of Captive (CAPPO.EXE, GM.EXE, CAPICS) in the data directory\n");
+        capture_failed = true;
+    } else if (play_original) {
+        gs.mode = STATE_MENU;
+    } else if (start_directly && requested_game == GAME_CAPTIVE) {
         if (!validate_data_path(&vfs)) {
             show_missing_data_dialog_diag(config.data_path, vfs.num_zips);
             capture_failed = capture_frame_path != NULL;
@@ -22386,6 +22367,15 @@ int main(int argc, char *argv[]) {
         SDL_SetWindowRelativeMouseMode(renderer.window, true);
 
     bool running = true;
+    if (play_original) {
+        running = play_captive_original(&renderer, &config, &vfs, &menu,
+                                        !skip_liberation_intro_requested,
+                                        capture_frame_path, capture_seconds);
+        if (capture_frame_path) {
+            capture_failed = running; /* a picture ends the program */
+            running = false;
+        }
+    }
     bool droid_name_text_active = false;
     if (capture_failed) {
         running = false;
@@ -29132,6 +29122,25 @@ int main(int argc, char *argv[]) {
                         }
                         break;
                     }
+                    /* "Captive" is the original game when its programs are
+                     * there. The other entry is OpenCaptive's own version. */
+                    if (result == MENU_RESULT_START_CAPTIVE &&
+                        !captive_native_flow_check_requested && !captive_continue_check_requested) {
+                        vfs_free(&vfs);
+                        vfs_init(&vfs, menu.data_path);
+                        if (captive_original_available(&vfs)) {
+                            apply_menu_config(&config, &menu, &custom);
+                            renderer_set_effects(&renderer, config.bilinear, config.scanlines,
+                                                 config.crt_curvature, config.brightness,
+                                                 config.contrast, config.gamma);
+                            renderer_apply_display(&renderer, &config);
+                            running = play_captive_original(&renderer, &config, &vfs, &menu,
+                                                            !skip_liberation_intro_requested, NULL, 0);
+                            break;
+                        }
+                    } else if (result == MENU_RESULT_START_CAPTIVE_REMAKE) {
+                        result = MENU_RESULT_START_CAPTIVE;
+                    }
                     switch (result) {
                         case MENU_RESULT_START_CAPTIVE:
                             quicksave_slot = custom.quicksave ? 0 : -1;
@@ -29308,27 +29317,6 @@ int main(int argc, char *argv[]) {
                                 fade_target = gs.mode;
                                 gs.mode = STATE_LOADING;
                                 loading_frames = 0;
-                            }
-                            break;
-                        case MENU_RESULT_START_CAPTIVE_EMULATOR:
-                            apply_menu_config(&config, &menu, &custom);
-                            gs.config = config;
-                            vfs_free(&vfs);
-                            vfs_init(&vfs, config.data_path);
-                            captive_load_navigation_points(&vfs);
-                            if (!captive_start_live_session(config.data_path,
-                                                            &gs)) {
-                                SDL_ShowSimpleMessageBox(
-                                    SDL_MESSAGEBOX_ERROR,
-                                    "Unable to start Captive emulator session",
-                                    "Check that the configured local game "
-                                    "folder contains CAPTIVE.BAT and that "
-                                    "DOSBox-X and Expect are installed. The "
-                                    "original files are read in place.",
-                                    renderer.window);
-                            } else {
-                                /* The original emulator owns game audio. */
-                                music_stop(&music_sys);
                             }
                             break;
                         case MENU_RESULT_QUIT:

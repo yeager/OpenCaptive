@@ -35,8 +35,10 @@ src/
   engine/     - Game engine: start_menu, combat, save_load, inventory, shop, puzzle,
                 droid_ui, terminal, map_gen, spawn, arcd_decoder,
                 liberation_citygen_grid (port of CityGen), liberation_modules + m68k_cpu
-                (run the original plot and name generators from the user's files)
-  game/       - Liberation runtime: session (the game loop), mission, city_nav, dialogue, shop, building_interact, combat,
+                (run the original plot and name generators from the user's files),
+                x86_cpu + captive_pc (a small PC that runs the original Captive DOS programs)
+  game/       - captive_original (Captive's window, input, sound and saves for captive_pc);
+                Liberation runtime: session (the game loop), mission, city_nav, dialogue, shop, building_interact, combat,
                 npc_dialogue, save
   render/     - Rendering: hud, holamap, captive_compositor, renderer, viewport,
                 liberation_viewport_3d
@@ -48,7 +50,7 @@ src/
                 minimap, audio_reverb, upscale_xbrz
   platform/   - Platform-specific: macos_menu
 include/      - All public headers
-tests/        - 59 test source files (58 CTest targets)
+tests/        - test sources, one CTest target each
 tools/        - 25 standalone utilities (hash_find, hash_extract, extractors, dumpers)
 docs/         - Technical documentation
 po/           - Translation files (19 languages)

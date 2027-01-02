@@ -542,12 +542,10 @@ OpenCaptive also has an explicit emulator launch mode for the original game:
   --data-dir /path/to/original/captive-data
 ```
 
-The menu entry and command-line mode use the same local game directory and
-original batch file. They do not copy game data into the repository or send it
-elsewhere. The native start menu remains available as the reimplementation
-path.
+This mode uses the local game directory and the original batch file. The start
+menu's Captive entry plays the same programs without DOSBox-X.
 
-In **Play Original in DOSBox-X**, press keypad 9 to start the original landing
+In the DOSBox-X mode, press keypad 9 to start the original landing
 action. When CAPPO has produced its dungeon map, press **F11** to continue in
 the native game. OpenCaptive accepts only one uniquely identified live map
 whose position and map contents pass its structural checks, then stops DOSBox-X

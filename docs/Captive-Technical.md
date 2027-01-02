@@ -279,7 +279,10 @@ silently being used. The helper rejects direct `CAPPO.EXE` launches because
 they skip the original video-mode initialization and are not valid parity
 runs.
 
-The OpenCaptive start menu and `--game captive` both use the native runtime.
+The OpenCaptive start menu and `--game captive` run the original programs in the
+built-in PC (`src/engine/captive_pc.c`, `src/engine/x86_cpu.c`, and the SDL part
+in `src/game/captive_original.c`) when the DOS files are there. The separate menu
+entry and `--captive-remake` use the native runtime.
 To launch the supplied original game separately, use
 `--captive-emulator --data-dir DATA_DIR`; `--captive-authentic` is an alias.
 The equivalent helper is `tools/run_captive_dosbox_x.sh DATA_DIR`. Both routes

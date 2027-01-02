@@ -1,5 +1,14 @@
 # OpenCaptive — Completed work
 
+Captive runs its original DOS programs inside OpenCaptive. `x86_cpu.c` is an
+80186 interpreter, compared with another emulator on 80,000 random
+instructions, and `captive_pc.c` is the PC around it: DOS files, VGA with page
+flip, timer, keyboard, mouse, AdLib, Sound Blaster and speaker. Checked with the
+original files: intro, music and effects, flight to Butre, landing at its base,
+walking, droid screens, saving, loading, replacing a save, and quitting. The
+result screens, the rescue and the start of Mission 0002 were reached by setting
+the program's state, not by playing a whole mission.
+
 Liberation can be played from its first mission to its last with the Amiga
 files. Cities come from a port of CityGen (2304 of 2304 cities identical to the
 original module's output). Missions, newspaper texts and names come from the
